@@ -1,18 +1,18 @@
 """add grupo, grupo_membro and convite_grupo
 
 Revision ID: a8b9c0d1e2f3
-Revises: e5f6a7b8c9d0
+Revises: 4e2b7c9d1a56
 Create Date: 2026-10-20 09:00:00.000000+00:00
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-
 revision: str = "a8b9c0d1e2f3"
-down_revision: Union[str, None] = "e5f6a7b8c9d0"
+down_revision: Union[str, None] = "4e2b7c9d1a56"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -27,7 +27,10 @@ def upgrade() -> None:
         sa.Column("data_inicio", sa.Date(), nullable=True),
         sa.Column("data_fim", sa.Date(), nullable=True),
         sa.Column(
-            "created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
         ),
         sa.ForeignKeyConstraint(["organizacao_id"], ["organizacao.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
