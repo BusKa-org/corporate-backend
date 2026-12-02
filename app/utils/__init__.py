@@ -8,15 +8,15 @@ from .validators import (
     validate_cpf,
     validate_pagination,
     validate_phone,
+    validate_uuid,
 )
 
 __all__ = [
-    # Logging
     "audit_logger",
     "AuditLogger",
     "setup_logging",
     "setup_request_id_middleware",
-    # Validators
+    "validate_uuid",
     "validate_cpf",
     "validate_phone",
     "validate_cnh",
