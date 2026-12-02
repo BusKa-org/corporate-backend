@@ -27,22 +27,21 @@ PYTHON := $(shell \
 	fi \
 )
 
-# buska-core isn't on any package index (see BusKa-org/buska-core's
-# README). Skips the download if vendor/ is already populated — rm -rf
-# vendor/ to force a re-fetch after bumping .buska-core-version. Requires
-# `gh auth login` once.
+BUSKA_CORE_WHEEL = vendor/buska_core-$(patsubst v%,%,$(shell cat .buska-core-version))-py3-none-any.whl
+
+# buska-core isn't on any package index; needs `gh auth login` once.
 fetch-buska-core:
-	@if ls vendor/buska_core-*.whl >/dev/null 2>&1; then \
+	@if [ -f "$(BUSKA_CORE_WHEEL)" ]; then \
 		echo "buska-core wheel already in vendor/, skipping."; \
 	else \
-		mkdir -p vendor; \
+		rm -rf vendor; mkdir -p vendor; \
 		gh release download "$$(cat .buska-core-version)" \
 			--repo BusKa-org/buska-core --pattern "*.whl" --dir vendor --clobber; \
 	fi
 
 install: fetch-buska-core
 	@if [ -n "$$VIRTUAL_ENV" ]; then \
-		pip install -e .; \
+		pip install $(BUSKA_CORE_WHEEL) && pip install -e .; \
 	else \
 		echo "WARNING: no virtual environment found, running with uv" >&2; \
 		uv sync; \
