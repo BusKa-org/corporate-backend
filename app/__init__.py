@@ -187,7 +187,19 @@ def create_app(
     init_scheduler(app, scheduler)
 
     # Security headers
-    setup_security_headers(app)
+    # Same CSP as before buska-core: the Swagger UI at /docs needs inline scripts and unpkg.
+    setup_security_headers(
+        app,
+        csp_extra_sources={
+            "script-src": ["https://unpkg.com"],
+            "style-src": ["https://unpkg.com"],
+            "img-src": ["https://tile.openstreetmap.org", "https:"],
+            "connect-src": ["https:"],
+        },
+        allow_unsafe_inline_scripts=True,
+        allow_unsafe_inline_styles=True,
+        allow_unsafe_eval=True,
+    )
 
     if not settings.DEBUG:
         security_warnings = check_production_security(app)
