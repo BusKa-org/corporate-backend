@@ -26,16 +26,8 @@ dependencies = [
     "flask-limiter[redis]>=4.1.1",
 ]
 
-# buska-core isn't on any package index — no PyPI listing, no self-hosted
-# server to run. `.buska-core-version` pins the release tag; `make
-# fetch-buska-core` (also a dependency of `install`/`install-dev`/
-# `docker-build`, and called in CI via the shared BusKa-org/buska-core/
-# .github/actions/fetch-buska-core action) downloads that release's wheel
-# into ./vendor (gitignored). This points uv at the downloaded file.
-# Bumping the version means updating BOTH `.buska-core-version` AND the
-# filename below. The Dockerfile uses plain `pip`, which doesn't read this
-# table — it installs the same vendored wheel directly instead (see
-# Dockerfile).
+# buska-core isn't on any index: `make fetch-buska-core` puts the wheel in vendor/.
+# Bump this filename together with .buska-core-version.
 [tool.uv.sources]
 buska-core = { path = "vendor/buska_core-0.2.0-py3-none-any.whl" }
 

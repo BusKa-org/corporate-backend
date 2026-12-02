@@ -12,12 +12,7 @@ COPY pyproject.toml ./
 COPY vendor/ ./vendor/
 COPY app/ ./app/
 
-# buska-core isn't on any package index; vendor/ is populated by the
-# "Fetch buska-core" CI step before `docker build` runs (fetch logic lives
-# in BusKa-org/buska-core/.github/actions/fetch-buska-core, see
-# .github/workflows/ci.yml's build job). Installing it first means the
-# `pip install -e .` below is satisfied locally and never hits the network
-# for it.
+# buska-core isn't on any index: vendor/ is filled by `make fetch-buska-core` or the CI fetch step.
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir vendor/*.whl && \
     pip install --no-cache-dir -e .
