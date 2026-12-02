@@ -292,6 +292,10 @@ def test_pai_invalido_e_recusado(gestor, other_gestor):
     # Quem já tem filhos não pode virar filho.
     com_filhos = gestor.client.put(f"/v1/grupos/{raiz}", json={"grupo_pai_id": solto})
     assert com_filhos.status_code == 400
+    inexistente = gestor.client.put(
+        f"/v1/grupos/{solto}", json={"grupo_pai_id": "00000000-0000-4000-8000-000000000000"}
+    )
+    assert inexistente.status_code == 400
 
 
 def test_trocar_e_remover_o_pai_pelo_put(gestor):

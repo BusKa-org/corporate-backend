@@ -49,7 +49,9 @@ def _validar_pai(grupo: Grupo) -> None:
     if grupo.grupo_pai_id == grupo.id:
         raise ValidationError("Um grupo não pode ser pai de si mesmo")
 
-    pai = db.session.get(Grupo, grupo.grupo_pai_id)
+    # No autoflush: flushing the pending edit first turns a bad parent id into an FK error.
+    with db.session.no_autoflush:
+        pai = db.session.get(Grupo, grupo.grupo_pai_id)
     if pai is None or pai.organizacao_id != grupo.organizacao_id:
         raise ValidationError("Grupo pai inválido")
     if pai.grupo_pai_id is not None:
