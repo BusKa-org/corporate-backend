@@ -104,7 +104,6 @@ mebuska-corporate/
 │   │   └── contracts/      # Swagger models (documentation only)
 │   ├── core/
 │   │   ├── config.py       # Configuration
-│   │   ├── exceptions.py   # Typed exceptions
 │   │   └── error_handlers.py
 │   ├── models/             # SQLAlchemy models
 │   ├── schemas/            # Marshmallow validation + serialization

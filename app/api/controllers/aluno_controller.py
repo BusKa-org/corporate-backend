@@ -1,12 +1,12 @@
 from typing import Any
 
+from buska_core.exceptions import ValidationError
 from flask import Response, request, send_file
 from flask_jwt_extended import get_jwt_identity, jwt_required
 from flask_restx import Namespace, Resource, reqparse
 from werkzeug.datastructures import FileStorage
 
 from app.api.contracts import aluno_contract
-from app.core.exceptions import ValidationError
 from app.schemas.aluno_schema import (
     AlunoListResponseSchema,
     AlunoMeUpdateRequestSchema,

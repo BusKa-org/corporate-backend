@@ -3,8 +3,8 @@
 from datetime import UTC, datetime
 
 import pytest
+from buska_core.exceptions import NotFoundError, ValidationError
 
-from app.core.exceptions import NotFoundError, ValidationError
 from app.models.credencial_embarque import CredencialEmbarque
 from app.models.enum import StatusViagem
 from app.services import credencial_embarque_service

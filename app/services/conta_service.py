@@ -9,11 +9,11 @@ import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 
+from buska_core.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
+from buska_core.transaction import transactional
 from sqlalchemy import select
 from werkzeug.security import check_password_hash
 
-from app.core.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
-from app.core.transaction import transactional
 from app.models.base import db
 from app.models.consentimento import REVOGACAO, Consentimento
 from app.models.credencial_embarque import CredencialEmbarque
@@ -128,7 +128,7 @@ def excluir_conta(user_id: str, email: str, senha: str) -> None:
     email_original = user.email
     aluno_id = user.id
 
-    with transactional():
+    with transactional(db.session):
         # Raises 409 while in a trip; else gives the legs back like the student cancelling.
         # Confirmations are left alone: the bulk delete below removes them.
         solicitacoes_service.liberar_aluno(

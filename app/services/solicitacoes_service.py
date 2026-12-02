@@ -2,10 +2,10 @@
 
 import uuid
 
+from buska_core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
+from buska_core.transaction import transactional
 from sqlalchemy import select
 
-from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
-from app.core.transaction import transactional
 from app.models.base import db
 from app.models.enum import StatusSolicitacao, StatusViagem, TipoViagem, UserRole, UserStatus
 from app.models.onibus import Onibus
@@ -76,7 +76,7 @@ def solicitar_viagem(user_id: str, rota_id: str) -> SolicitacaoViagem:
     if rota.tipo == TipoViagem.FIXA:
         raise ValidationError("Rota de horário fixo, use a confirmação de presença")
 
-    with transactional():
+    with transactional(db.session):
         # Route first, as in rotas_service: a switch-off either sees this round or runs before it.
         travar_e_reler_rota(rota)
         if not rota.ligada:
@@ -179,7 +179,7 @@ def cancelar_solicitacao(user_id: str, viagem_id: str) -> SolicitacaoViagem:
     if not viagem:
         raise NotFoundError("Viagem não encontrada")
 
-    with transactional():
+    with transactional(db.session):
         viagem = travar_viagem(viagem)
         return cancelar_na_viagem_travada(aluno, viagem)
 

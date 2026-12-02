@@ -4,9 +4,9 @@ import re
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from buska_core.exceptions import ForbiddenError, NotFoundError
 from flask_jwt_extended import create_access_token
 
-from app.core.exceptions import ForbiddenError, NotFoundError
 from app.models.consentimento import REVOGACAO, Consentimento
 from app.models.credencial_embarque import CredencialEmbarque
 from app.models.enum import StatusSolicitacao, StatusViagem, UserStatus

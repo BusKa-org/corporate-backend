@@ -3,10 +3,10 @@
 from datetime import datetime, time
 from typing import Any
 
+from buska_core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
+from buska_core.transaction import transactional
 from sqlalchemy import select
 
-from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
-from app.core.transaction import transactional
 from app.models.base import db
 from app.models.enum import DiaDaSemana, UserRole
 from app.models.onibus import JanelaDisponibilidade, Onibus
@@ -94,7 +94,7 @@ def criar_janela(user_id: str, onibus_id: str, data: dict[str, Any]) -> JanelaDi
     if hora_fim <= hora_inicio:
         raise ValidationError("O horário de fim deve ser posterior ao horário de início")
 
-    with transactional():
+    with transactional(db.session):
         # Lock vehicle and driver so concurrent creations cannot slip past the conflict check
         db.session.execute(select(Onibus.id).where(Onibus.id == onibus.id).with_for_update())
         motorista_id = viagens_service.exigir_motorista_ativo(
@@ -134,5 +134,5 @@ def remover_janela(user_id: str, onibus_id: str, janela_id: str) -> None:
     if not janela or janela.onibus_id != onibus.id:
         raise NotFoundError("Janela de disponibilidade não encontrada")
 
-    with transactional():
+    with transactional(db.session):
         db.session.delete(janela)

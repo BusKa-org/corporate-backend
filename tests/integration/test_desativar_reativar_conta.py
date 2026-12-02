@@ -1,8 +1,8 @@
 from datetime import date, timedelta
 
 import pytest
+from buska_core.exceptions import ForbiddenError, ValidationError
 
-from app.core.exceptions import ForbiddenError, ValidationError
 from app.models.enum import StatusSolicitacao, StatusViagem, UserStatus
 from app.models.user import User
 from app.models.viagem import AlunosConfirmados, SolicitacaoViagem, Viagem

@@ -4,11 +4,11 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
+from buska_core.exceptions import AppError, ForbiddenError, NotFoundError, ValidationError
 from firebase_admin import messaging
 from sqlalchemy import event
 from sqlalchemy.orm import Session, SessionTransaction
 
-from app.core.exceptions import AppError, ForbiddenError, NotFoundError, ValidationError
 from app.models.base import db
 from app.models.enum import StatusSolicitacao, StatusViagem, UserRole, UserStatus
 from app.models.notificacao import Notificacao

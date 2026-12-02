@@ -8,8 +8,8 @@ separate connections, fighting for the last seat.
 import threading
 
 import pytest
+from buska_core.exceptions import ConflictError
 
-from app.core.exceptions import ConflictError
 from app.models.enum import StatusSolicitacao
 from app.models.viagem import SolicitacaoViagem
 from app.services.capacidade_service import validar_e_reservar

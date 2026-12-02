@@ -5,11 +5,11 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from buska_core.exceptions import NotFoundError
 from flask import current_app
 from sqlalchemy import Float, Select, Time, and_, case, cast, func, literal, select, union_all
 from sqlalchemy.orm import aliased
 
-from app.core.exceptions import NotFoundError
 from app.models.base import db
 from app.models.enum import StatusSolicitacao, StatusViagem
 from app.models.geo import Ponto
@@ -129,7 +129,7 @@ def relatorio_periodo_gestor(gestor_id: str, data_inicio: str, data_fim: str) ->
 
     except Exception as e:
         logger.error(f"Erro ao gerar relatorio do gestor {gestor_id}: {e}")
-        from app.core.exceptions import AppError
+        from buska_core.exceptions import AppError
 
         raise AppError("Erro ao processar relatório do período", 500)
 

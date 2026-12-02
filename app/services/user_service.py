@@ -5,11 +5,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from sqlalchemy import and_, or_, select
-from sqlalchemy.orm import with_polymorphic
-from werkzeug.security import check_password_hash, generate_password_hash
-
-from app.core.exceptions import (
+from buska_core.exceptions import (
     AppError,
     ConflictError,
     ForbiddenError,
@@ -17,6 +13,11 @@ from app.core.exceptions import (
     UnauthorizedError,
     ValidationError,
 )
+from buska_core.validation import validate_email, validate_password
+from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import with_polymorphic
+from werkzeug.security import check_password_hash, generate_password_hash
+
 from app.models.base import db
 from app.models.enum import StatusViagem, UserRole, UserStatus
 from app.models.onibus import JanelaDisponibilidade
@@ -29,8 +30,6 @@ from app.utils import (
     audit_logger,
     tempo,
     validate_cpf,
-    validate_email,
-    validate_password,
     validate_uuid,
 )
 
@@ -268,7 +267,7 @@ def change_password(user_id: str, data: dict[str, Any]) -> None:
     if not current_password or not new_password:
         raise ValidationError("Senha atual e nova senha são obrigatórias")
 
-    new_password = validate_password(new_password, "Nova senha")
+    new_password = validate_password(new_password, field_name="Nova senha")
 
     if new_password == current_password:
         raise ValidationError("Nova senha deve ser diferente da senha atual")

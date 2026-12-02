@@ -19,10 +19,10 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from buska_core.exceptions import AppError, ForbiddenError, NotFoundError, ValidationError
+from buska_core.transaction import transactional
 from flask import current_app
 
-from app.core.exceptions import AppError, ForbiddenError, NotFoundError, ValidationError
-from app.core.transaction import transactional
 from app.models.base import db
 from app.models.credencial_embarque import CredencialEmbarque
 from app.models.enum import StatusOcorrencia, StatusViagem, TipoOcorrencia, UserRole
@@ -233,7 +233,7 @@ def avancar_ponto(
     """
     viagem = _viagem_do_motorista(user_id, viagem_id, EM_PERCURSO)
 
-    with transactional():
+    with transactional(db.session):
         atual = _ponto_atual(viagem)
         if not atual:
             raise ValidationError("Todos os pontos do roteiro já foram transpostos")
@@ -487,7 +487,7 @@ def confirmar_embarque(user_id: IdLike, viagem_id: IdLike, qr: str) -> dict[str,
     viagem = _viagem_do_motorista(user_id, viagem_id, EM_PERCURSO)
     atual = _parada_em_atendimento(viagem)
 
-    with transactional():
+    with transactional(db.session):
         resultado = _embarque_por_qr(viagem, qr, atual.ponto_id, tempo.agora_utc())
 
     assert resultado is not None
@@ -513,7 +513,7 @@ def recusar_embarque(
     atual = _parada_em_atendimento(viagem)
 
     momento = tempo.agora_utc()
-    with transactional():
+    with transactional(db.session):
         credencial = _credencial_do_qr(qr, viagem, momento, conferir_codigo=False)
         registro = _travar_registro(viagem.id, credencial.aluno_id)
         registro = _conferir(registro, credencial, atual.ponto_id)
@@ -566,7 +566,7 @@ def confirmar_manual(user_id: IdLike, viagem_id: IdLike, aluno_id: IdLike) -> di
     viagem = _viagem_do_motorista(user_id, viagem_id, EM_PERCURSO)
     atual = _parada_em_atendimento(viagem)
 
-    with transactional():
+    with transactional(db.session):
         resultado = _embarque_manual(viagem, aluno_id, atual.ponto_id, tempo.agora_utc(), user_id)
 
     assert resultado is not None
@@ -648,7 +648,7 @@ def sincronizar(
                     "EVENTO_NO_FUTURO",
                     422,
                 )
-            with transactional():
+            with transactional(db.session):
                 situacao = _aplicar_evento(viagem, evento, momento, user_id)
             resultados.append({"evento_id": evento_id, "situacao": situacao})
         except AppError as e:

@@ -16,10 +16,10 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
+from buska_core.exceptions import ForbiddenError, NotFoundError, ValidationError
+from buska_core.transaction import transactional
 from flask import current_app
 
-from app.core.exceptions import ForbiddenError, NotFoundError, ValidationError
-from app.core.transaction import transactional
 from app.models.base import db
 from app.models.credencial_embarque import CredencialEmbarque
 from app.models.enum import StatusViagem, UserRole
@@ -35,7 +35,7 @@ def gerar_credencial(viagem_id: str, aluno_id: str, ponto_embarque_id: str) -> C
 
     Raises: NotFoundError, ValidationError
     """
-    with transactional():
+    with transactional(db.session):
         viagem = db.session.get(Viagem, viagem_id)
         if not viagem:
             raise NotFoundError("Viagem não encontrada")

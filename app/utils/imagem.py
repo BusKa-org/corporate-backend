@@ -6,7 +6,7 @@ without decoding the image. A file with a broken structure raises ValidationErro
 
 import zlib
 
-from app.core.exceptions import ValidationError
+from buska_core.exceptions import ValidationError
 
 IMAGEM_INVALIDA = "Imagem inválida ou corrompida"
 

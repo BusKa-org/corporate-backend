@@ -1,6 +1,6 @@
 import pytest
+from buska_core.exceptions import ValidationError
 
-from app.core.exceptions import ValidationError
 from app.utils.imagem import dimensoes, remover_metadados
 from tests.helpers import imagens
 

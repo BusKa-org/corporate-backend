@@ -3,10 +3,10 @@
 from datetime import date
 
 import pytest
+from buska_core.exceptions import ConflictError, NotFoundError, ValidationError
 from sqlalchemy import delete, update
 from sqlalchemy.orm.attributes import set_committed_value
 
-from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.models.enum import StatusViagem
 from app.models.rota import Rota
 from app.models.viagem import Viagem

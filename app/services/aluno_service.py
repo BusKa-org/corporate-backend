@@ -5,15 +5,15 @@ import os
 import tempfile
 from typing import IO, Any, cast
 
-from flask import current_app
-from sqlalchemy import select
-
-from app.core.exceptions import (
+from buska_core.exceptions import (
     AppError,
     ForbiddenError,
     NotFoundError,
     ValidationError,
 )
+from flask import current_app
+from sqlalchemy import select
+
 from app.models.base import db
 from app.models.enum import StatusSolicitacao, StatusViagem, UserRole, UserStatus
 from app.models.geo import Endereco, Ponto

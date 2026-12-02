@@ -7,8 +7,8 @@ capacity is forced in each test, because the factory picks a random one.
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from buska_core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
 
-from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.models.enum import StatusSolicitacao, StatusViagem
 from app.models.viagem import SolicitacaoViagem
 from app.services import solicitacoes_service

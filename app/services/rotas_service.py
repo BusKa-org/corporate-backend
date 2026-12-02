@@ -3,16 +3,16 @@
 import logging
 from typing import Any
 
-from flask import current_app
-from sqlalchemy import and_, or_, select
-
-from app.core.exceptions import (
+from buska_core.exceptions import (
     AppError,
     ConflictError,
     ForbiddenError,
     NotFoundError,
     ValidationError,
 )
+from flask import current_app
+from sqlalchemy import and_, or_, select
+
 from app.models.base import db
 from app.models.enum import DiaDaSemana, SentidoViagem, StatusViagem, TipoViagem, UserRole
 from app.models.geo import Ponto

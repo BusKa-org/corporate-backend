@@ -27,9 +27,7 @@ app/
 ├── scheduler_main.py    # Entry point of the separate scheduler process
 ├── core/
 │   ├── config.py         # Environment settings
-│   ├── exceptions.py     # Typed exception classes
-│   ├── error_handlers.py # Maps exceptions to HTTP responses
-│   └── transaction.py    # Transaction helper
+│   └── error_handlers.py # Extends buska_core.error_handlers
 ├── models/
 │   ├── base.py            # SQLAlchemy db instance
 │   ├── enum.py            # Enums (DiaDaSemana, StatusViagem, UserRole, TipoInstituicao, ...)
@@ -107,7 +105,7 @@ Joined-table inheritance on `usuario_id`.
 
 Client-specific work does not get added directly to `app/`. It registers
 through the plugin mechanism in [`plugins.md`](plugins.md):
-`_discover_plugins()` in `app/__init__.py` loads `register(app, api)`
+`discover_plugins(PLUGIN_GROUP)` (from `buska_core.plugins`) in `app/__init__.py` loads `register(app, api)`
 callables published under the `mebuska.plugins` entry-point group by a
 deployment repo (e.g. `mebuska-deploy` for PaqTcPB), and every client's
 routes live under its own `/v1/<sigla>/` namespace so they cannot collide

@@ -4,8 +4,8 @@ import uuid
 from datetime import date, time
 
 import pytest
+from buska_core.exceptions import ConflictError, NotFoundError, ValidationError
 
-from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.models.enum import DiaDaSemana, SentidoViagem, StatusViagem
 from app.models.rota import DiasOperacao, HorarioRota, Rota
 from app.models.viagem import Viagem

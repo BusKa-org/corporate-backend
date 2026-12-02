@@ -2,10 +2,10 @@
 
 from typing import Any
 
+from buska_core.exceptions import ConflictError, NotFoundError, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.models.base import db
 from app.models.enum import UserStatus
 from app.models.projeto import Projeto

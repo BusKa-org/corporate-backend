@@ -2,11 +2,11 @@
 
 from typing import Any
 
+from buska_core.exceptions import ForbiddenError
+from buska_core.transaction import transactional
 from flask import current_app
 from sqlalchemy.dialects.postgresql import insert
 
-from app.core.exceptions import ForbiddenError
-from app.core.transaction import transactional
 from app.models.base import db
 from app.models.enum import UserRole
 from app.models.parametros_operacao import ParametrosOperacao
@@ -52,7 +52,7 @@ def atualizar(user_id: str, data: dict[str, Any]) -> ParametrosOperacao:
     comando = comando.on_conflict_do_update(
         index_elements=[ParametrosOperacao.organizacao_id], set_=valores
     )
-    with transactional():
+    with transactional(db.session):
         db.session.execute(comando)
 
     parametros = db.session.get(ParametrosOperacao, user.organizacao_id, populate_existing=True)

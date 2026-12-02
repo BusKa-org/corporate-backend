@@ -106,11 +106,11 @@ aborts application startup, and the traceback names the offending module. This
 is intentional: a half-registered API that silently lacks routes is worse than a
 process that refuses to start.
 
-**Discovery is logged.** `_discover_plugins()` emits an INFO record naming every
+**Discovery is logged.** `buska_core.plugins.discover_plugins()` emits an INFO record naming every
 entry point it found, *before* loading any of them:
 
 ```
-INFO  app  - Plugins discovered  {"plugins": ["sap", "telemetria"]}
+INFO  buska_core.plugins  - Plugins discovered  {"group": "mebuska.plugins", "plugins": ["sap", "telemetria"]}
 ```
 
 The structured `plugins` field renders in the production JSON log; the

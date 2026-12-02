@@ -5,9 +5,9 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 import pytest
+from buska_core.exceptions import NotFoundError
 from sqlalchemy import update
 
-from app.core.exceptions import NotFoundError
 from app.models.enum import StatusViagem, UserStatus
 from app.models.notificacao import Notificacao
 from app.models.viagem import AlunosConfirmados, Viagem

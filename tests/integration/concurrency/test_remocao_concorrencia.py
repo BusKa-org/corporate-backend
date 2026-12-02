@@ -8,9 +8,9 @@ import threading
 import time
 
 import pytest
+from buska_core.exceptions import NotFoundError
 from sqlalchemy import delete, select, text
 
-from app.core.exceptions import NotFoundError
 from app.models.base import db
 from app.models.onibus import Onibus
 from app.models.rota import Rota

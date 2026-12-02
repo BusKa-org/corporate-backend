@@ -3,8 +3,8 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from buska_core.exceptions import ForbiddenError, NotFoundError
 
-from app.core.exceptions import ForbiddenError, NotFoundError
 from app.models.telemetria import TelemetriaVeiculo
 from app.services import telemetria_service
 

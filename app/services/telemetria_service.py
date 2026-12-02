@@ -13,10 +13,10 @@ import uuid
 from datetime import datetime
 from typing import Any
 
+from buska_core.exceptions import ForbiddenError, NotFoundError
 from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import distinct_on, insert as pg_insert
 
-from app.core.exceptions import ForbiddenError, NotFoundError
 from app.models.base import db
 from app.models.enum import UserRole
 from app.models.onibus import Onibus

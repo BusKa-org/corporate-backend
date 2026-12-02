@@ -3,10 +3,11 @@ import logging
 import os
 from collections.abc import Callable
 from datetime import timedelta
-from importlib.metadata import entry_points
 from typing import Any
 
 import firebase_admin
+from buska_core.plugins import discover_plugins
+from buska_core.security import check_production_security, setup_security_headers
 from dotenv import load_dotenv
 from firebase_admin import credentials
 from flask import Flask, Response, jsonify
@@ -14,6 +15,7 @@ from flask_cors import CORS
 from flask_jwt_extended import JWTManager
 from flask_restx import Api
 
+from app.core.config import Settings
 from app.core.error_handlers import (
     register_api_error_handlers,
     register_error_handlers,
@@ -40,30 +42,15 @@ from .api.controllers.routing_controller import api as routing_ns
 from .api.controllers.telemetria_controller import api as telemetria_ns
 from .api.controllers.user_controller import api as user_ns
 from .api.controllers.viagens_controller import api as viagem_ns
-from .core.config import Settings
 from .models import Ocorrencia  # noqa: F401 — registers table with SQLAlchemy
 from .models.base import db
 from .services import consentimento_service
-from .utils import (
-    check_production_security,
-    setup_logging,
-    setup_request_id_middleware,
-    setup_security_headers,
-)
+from .utils import setup_logging, setup_request_id_middleware
 
 jwt = JWTManager()
 logger = logging.getLogger(__name__)
 
-
-def _discover_plugins() -> list[Callable[[Flask, Api], None]]:
-    """Load registration callables published under the 'mebuska.plugins' group.
-
-    Deployment repos (e.g. mebuska-deploy) declare their plugins in
-    pyproject.toml so the product never imports client code by name.
-    """
-    eps = sorted(entry_points(group="mebuska.plugins"), key=lambda ep: ep.name)
-    logger.info("Plugins discovered", extra={"plugins": [ep.name for ep in eps]})
-    return [ep.load() for ep in eps]
+PLUGIN_GROUP = "mebuska.plugins"
 
 
 def create_app(
@@ -74,7 +61,7 @@ def create_app(
     plugins: list[Callable[[Flask, Api], None]] | None = None,
 ) -> Flask:
     load_dotenv()
-    settings = Settings()
+    settings = Settings.load()
     app = Flask(__name__)
     app.url_map.strict_slashes = False
 
@@ -200,7 +187,19 @@ def create_app(
     init_scheduler(app, scheduler)
 
     # Security headers
-    setup_security_headers(app)
+    # Same CSP as before buska-core: the Swagger UI at /docs needs inline scripts and unpkg.
+    setup_security_headers(
+        app,
+        csp_extra_sources={
+            "script-src": ["https://unpkg.com"],
+            "style-src": ["https://unpkg.com"],
+            "img-src": ["https://tile.openstreetmap.org", "https:"],
+            "connect-src": ["https:"],
+        },
+        allow_unsafe_inline_scripts=True,
+        allow_unsafe_inline_styles=True,
+        allow_unsafe_eval=True,
+    )
 
     if not settings.DEBUG:
         security_warnings = check_production_security(app)
@@ -264,7 +263,7 @@ Inclua o header: `Authorization: Bearer <seu_token>`
     api.add_namespace(projetos_ns, path="/v1/projetos")
 
     # Client-specific extensions — see `plugins` param contract on the signature.
-    for register in (_discover_plugins() if plugins is None else plugins):
+    for register in (discover_plugins(PLUGIN_GROUP) if plugins is None else plugins):
         register(app, api)
 
     # Error handlers

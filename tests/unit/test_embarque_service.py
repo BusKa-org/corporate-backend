@@ -3,8 +3,8 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from buska_core.exceptions import AppError
 
-from app.core.exceptions import AppError
 from app.models.enum import StatusViagem
 from app.services import embarque_service
 

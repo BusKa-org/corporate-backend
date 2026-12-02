@@ -4,7 +4,8 @@ import logging
 import math
 from datetime import datetime, timedelta
 
-from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
+from buska_core.exceptions import ConflictError, ForbiddenError, NotFoundError
+
 from app.models.base import db
 from app.models.enum import StatusSolicitacao, StatusViagem, UserRole, UserStatus
 from app.models.user import Aluno, Gestor, Motorista, User

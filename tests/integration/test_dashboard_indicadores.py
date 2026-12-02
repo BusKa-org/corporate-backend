@@ -9,9 +9,9 @@ import io
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from buska_core.exceptions import ForbiddenError
 from marshmallow import ValidationError as MarshmallowValidationError
 
-from app.core.exceptions import ForbiddenError
 from app.models.enum import StatusSolicitacao, StatusViagem
 from app.models.onibus import Onibus
 from app.models.viagem import AlunosConfirmados, SolicitacaoViagem, Viagem, ViagemPonto

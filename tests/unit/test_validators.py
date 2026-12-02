@@ -1,8 +1,8 @@
 import uuid
 
 import pytest
+from buska_core.exceptions import ValidationError
 
-from app.core.exceptions import ValidationError
 from app.utils.validators import validate_uuid
 
 

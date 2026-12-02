@@ -13,10 +13,10 @@ reopen the seat because the buffer is already closed and no one declares anymore
 import logging
 import uuid
 
+from buska_core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
+from buska_core.transaction import transactional
 from sqlalchemy import select
 
-from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
-from app.core.transaction import transactional
 from app.models.base import db
 from app.models.enum import StatusSolicitacao, StatusViagem, UserStatus
 from app.models.rota import Rota
@@ -127,7 +127,7 @@ def validar_e_reservar(
     """
     negada = False
 
-    with transactional():
+    with transactional(db.session):
         # shortcut: o RF-14 cita Redis; aqui as declarações concorrentes serializam
         # neste lock da viagem. Trocar por contador por segmento se virar gargalo.
         viagem = db.session.execute(

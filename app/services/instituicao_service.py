@@ -3,16 +3,16 @@
 import logging
 from typing import Any
 
-from sqlalchemy import or_
-from sqlalchemy.exc import IntegrityError
-
-from app.core.exceptions import (
+from buska_core.exceptions import (
     AppError,
     ConflictError,
     ForbiddenError,
     NotFoundError,
     ValidationError,
 )
+from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
+
 from app.models.base import db
 from app.models.enum import UserRole
 from app.models.geo import Endereco, Instituicao, Ponto
