@@ -828,7 +828,7 @@ def test_convite_com_grupos_coloca_a_pessoa_nos_grupos_ao_concluir(
 
 def test_convite_recusa_grupo_de_outra_organizacao_ou_encerrado(gestor, other_gestor, _db):
     de_outra_org = _grupo(other_gestor, "Outra")
-    encerrado = _grupo(gestor, "Velho", data_fim=(date.today() - timedelta(days=1)).isoformat())
+    encerrado = _grupo(gestor, "Velho", data_fim=(date.today() - timedelta(days=2)).isoformat())
 
     resultados = _convidar(
         gestor,
@@ -849,7 +849,7 @@ def test_grupo_encerrado_depois_do_convite_e_ignorado_ao_concluir(gestor, client
     grupo_velho = _grupo(gestor, "Vai encerrar")
     _convidar(gestor, [{"email": "h@parque.test", "grupo_ids": [grupo_ok, grupo_velho]}])
     convite = _convite(_db, "h@parque.test")
-    ontem = (date.today() - timedelta(days=1)).isoformat()
+    ontem = (date.today() - timedelta(days=2)).isoformat()
     gestor.client.put(f"/v1/grupos/{grupo_velho}", json={"data_fim": ontem})
 
     resposta = _concluir(

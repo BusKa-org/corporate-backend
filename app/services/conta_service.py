@@ -7,7 +7,7 @@ linked to an id without personal data. Whatever has no statistical value is dele
 import hashlib
 import logging
 import secrets
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from werkzeug.security import check_password_hash
@@ -19,7 +19,7 @@ from app.models.consentimento import REVOGACAO, Consentimento
 from app.models.credencial_embarque import CredencialEmbarque
 from app.models.enum import StatusViagem, UserRole, UserStatus
 from app.models.geo import Endereco, Ponto
-from app.models.grupo import GrupoMembro
+from app.models.grupo import GrupoMembro, hoje
 from app.models.notificacao import Notificacao
 from app.models.password_reset import PasswordResetToken
 from app.models.retencao_legal import RetencaoLegal
@@ -87,7 +87,7 @@ def _apagar_dados_sem_valor_estatistico(aluno_id) -> None:
     # O vínculo fica como histórico do grupo, mas a pessoa deixa de ser membro atual.
     GrupoMembro.query.filter(
         GrupoMembro.usuario_id == aluno_id, GrupoMembro.data_fim.is_(None)
-    ).update({"data_fim": date.today()}, synchronize_session=False)
+    ).update({"data_fim": hoje()}, synchronize_session=False)
 
     # Presence on a finished trip stays (statistics). The rest goes.
     viagens_finalizadas = db.session.query(Viagem.id).filter(

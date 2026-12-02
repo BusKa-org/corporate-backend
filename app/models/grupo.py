@@ -11,7 +11,14 @@ from datetime import date
 
 from sqlalchemy.dialects.postgresql import UUID
 
+from app.utils import tempo
+
 from .base import db
+
+
+def hoje() -> date:
+    """Today at the organization, not on the server clock (often UTC)."""
+    return tempo.agora_local().date()
 
 
 class Grupo(db.Model):
@@ -37,11 +44,11 @@ class Grupo(db.Model):
 
     @property
     def encerrado(self) -> bool:
-        return self.data_fim is not None and self.data_fim < date.today()
+        return self.data_fim is not None and self.data_fim < hoje()
 
     @property
     def ativo(self) -> bool:
-        comecou = self.data_inicio is None or self.data_inicio <= date.today()
+        comecou = self.data_inicio is None or self.data_inicio <= hoje()
         return comecou and not self.encerrado
 
 
@@ -66,7 +73,7 @@ class GrupoMembro(db.Model):
     usuario_id = db.Column(
         UUID(as_uuid=True), db.ForeignKey("aluno.usuario_id", ondelete="CASCADE"), nullable=False
     )
-    data_inicio = db.Column(db.Date, nullable=False, default=date.today)
+    data_inicio = db.Column(db.Date, nullable=False, default=hoje)
     data_fim = db.Column(db.Date)
 
 

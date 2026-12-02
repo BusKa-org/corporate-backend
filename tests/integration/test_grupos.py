@@ -1,6 +1,7 @@
 """Grupos de passageiros: cadastro, membros com histórico e relatório de viagens."""
 
-from datetime import date, timedelta
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app.models.convite import Convite
 from app.models.enum import StatusViagem
@@ -8,7 +9,8 @@ from app.models.grupo import Grupo, GrupoMembro, RegraEmailGrupo
 from tests.factories.viagem_factory import AlunosConfirmadosFactory, ViagemFactory
 
 SENHA = "StrongPass123!"
-HOJE = date.today()
+# The app counts days in the organization's time zone, not the server's.
+HOJE = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
 
 
 def _criar_grupo(gestor, nome="Visitantes", **campos):

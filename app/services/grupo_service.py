@@ -11,7 +11,7 @@ from app.core.transaction import transactional
 from app.models.base import db
 from app.models.convite import Convite
 from app.models.enum import StatusViagem, UserStatus
-from app.models.grupo import Grupo, GrupoMembro, RegraEmailGrupo, convite_grupo
+from app.models.grupo import Grupo, GrupoMembro, RegraEmailGrupo, convite_grupo, hoje
 from app.models.user import Aluno, User
 from app.models.viagem import AlunosConfirmados, Viagem
 from app.services.user_service import _get_gestor_or_403
@@ -201,7 +201,7 @@ def remover_membro(gestor_id: str, grupo_id: str, usuario_id: str) -> None:
         raise NotFoundError("O passageiro não participa deste grupo")
 
     with transactional():
-        vinculo.data_fim = date.today()
+        vinculo.data_fim = hoje()
 
     audit_logger.log_user_action(
         action="remover_membro_grupo",
@@ -223,9 +223,9 @@ def listar_membros(gestor_id: str, grupo_id: str) -> list[dict[str, Any]]:
         grupo_ids.append(filho.id)
 
     # O período de um vínculo termina na saída da pessoa, no fim do grupo dele ou hoje, o que vier antes.
-    hoje = date.today()
+    dia = hoje()
     fim_do_periodo = func.least(
-        func.coalesce(GrupoMembro.data_fim, hoje), func.coalesce(Grupo.data_fim, hoje), hoje
+        func.coalesce(GrupoMembro.data_fim, dia), func.coalesce(Grupo.data_fim, dia), dia
     )
 
     linhas = (
