@@ -380,6 +380,17 @@ def test_periodo_de_cada_vinculo_usa_as_datas_do_grupo_dele(gestor, aluno, _db):
     assert linha["atual"] is False
 
 
+def test_relatorio_do_pai_para_no_fim_do_pai(gestor, aluno, _db):
+    pai = _criar_grupo(gestor, "Pai", data_fim=(HOJE - timedelta(days=3)).isoformat())
+    filho = _criar_grupo(gestor, "Filho", grupo_pai_id=pai)
+    _vinculo(_db, filho, aluno.user, HOJE - timedelta(days=10))
+    _confirmar(_db, aluno.user, 5, StatusViagem.FINALIZADA)
+    _confirmar(_db, aluno.user, 1, StatusViagem.FINALIZADA)
+
+    assert _membros(gestor, pai)[0]["viagens_finalizadas"] == 1
+    assert _membros(gestor, filho)[0]["viagens_finalizadas"] == 2
+
+
 def test_datas_do_filho_nao_dependem_das_do_pai(gestor):
     pai = _criar_grupo(gestor, "Pai", data_fim=(HOJE + timedelta(days=5)).isoformat())
 
