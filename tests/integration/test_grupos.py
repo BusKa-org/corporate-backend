@@ -209,6 +209,18 @@ def test_relatorio_para_no_fim_do_grupo_e_volta_a_contar_ao_estender(gestor, alu
     assert membro["atual"] is True
 
 
+def test_relatorio_comeca_no_inicio_do_grupo_se_for_depois_do_vinculo(gestor, aluno, _db):
+    inicio = (HOJE - timedelta(days=4)).isoformat()
+    grupo_id = _criar_grupo(gestor, data_inicio=inicio)
+    _vinculo(_db, grupo_id, aluno.user, HOJE - timedelta(days=10))
+    _confirmar(_db, aluno.user, 6, StatusViagem.FINALIZADA)
+    _confirmar(_db, aluno.user, 2, StatusViagem.FINALIZADA)
+
+    membro = _membros(gestor, grupo_id)[0]
+
+    assert membro["viagens_finalizadas"] == 1
+
+
 def test_vinculos_antigos_contam_cada_um_o_seu_periodo(gestor, aluno, _db):
     grupo_id = _criar_grupo(gestor)
     _vinculo(_db, grupo_id, aluno.user, HOJE - timedelta(days=20), HOJE - timedelta(days=15))

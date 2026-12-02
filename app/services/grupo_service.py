@@ -226,6 +226,9 @@ def listar_membros(gestor_id: str, grupo_id: str) -> list[dict[str, Any]]:
 
     # O período de um vínculo termina na saída da pessoa, no fim do grupo dele ou hoje, o que vier antes.
     dia = hoje()
+    inicio_do_periodo = func.greatest(
+        GrupoMembro.data_inicio, func.coalesce(Grupo.data_inicio, GrupoMembro.data_inicio)
+    )
     fim_do_periodo = func.least(
         func.coalesce(GrupoMembro.data_fim, dia), func.coalesce(Grupo.data_fim, dia), dia
     )
@@ -249,7 +252,7 @@ def listar_membros(gestor_id: str, grupo_id: str) -> list[dict[str, Any]]:
         .outerjoin(
             Viagem,
             (Viagem.id == AlunosConfirmados.viagem_id)
-            & (Viagem.data >= GrupoMembro.data_inicio)
+            & (Viagem.data >= inicio_do_periodo)
             & (Viagem.data <= fim_do_periodo),
         )
         .filter(GrupoMembro.grupo_id.in_(grupo_ids))
