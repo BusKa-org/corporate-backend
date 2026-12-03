@@ -84,7 +84,7 @@ def _apagar_dados_sem_valor_estatistico(aluno_id) -> None:
     CredencialEmbarque.query.filter_by(aluno_id=aluno_id).delete()
     PasswordResetToken.query.filter_by(user_id=aluno_id).delete()
     RotaAluno.query.filter_by(aluno_id=aluno_id).delete()
-    # O vínculo fica como histórico do grupo, mas a pessoa deixa de ser membro atual.
+    # Memberships stay as group history, but the person stops being a current member.
     GrupoMembro.query.filter(
         GrupoMembro.usuario_id == aluno_id, GrupoMembro.data_fim.is_(None)
     ).update({"data_fim": hoje()}, synchronize_session=False)

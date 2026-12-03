@@ -1,9 +1,9 @@
-"""Grupo de passageiros dentro de uma organização, com histórico de participação.
+"""Passenger groups within an organization, with membership history.
 
-O grupo pode ter datas. Sem `data_fim`, vale até o gestor encerrar ou apagar.
-Pode ter um pai (um nível só). Quem está num subgrupo conta como membro do pai.
-Cada passagem de uma pessoa pelo grupo é uma linha em `grupo_membro`. Quem sai
-ganha `data_fim`, e quem volta ganha uma linha nova.
+A group may have dates; without `data_fim` it lasts until the manager ends or deletes it.
+It may have a parent (one level only); a subgroup member also counts as a parent member.
+Each stint of a person in a group is one `grupo_membro` row: leaving sets `data_fim`,
+rejoining adds a new row.
 """
 
 import uuid
@@ -31,7 +31,7 @@ class Grupo(db.Model):
     organizacao_id = db.Column(
         UUID(as_uuid=True), db.ForeignKey("organizacao.id", ondelete="CASCADE"), nullable=False
     )
-    # Um nível só: o pai é um grupo raiz. O banco barra apagar pai que ainda tem filhos.
+    # One level only: the parent is a root group. RESTRICT blocks deleting a parent with children.
     grupo_pai_id = db.Column(
         UUID(as_uuid=True),
         db.ForeignKey("grupo.id", ondelete="RESTRICT", name="fk_grupo_grupo_pai"),
@@ -55,7 +55,7 @@ class Grupo(db.Model):
 class GrupoMembro(db.Model):
     __tablename__ = "grupo_membro"
     __table_args__ = (
-        # Só um vínculo aberto por pessoa e grupo.
+        # At most one open membership per person and group.
         db.Index(
             "uq_grupo_membro_aberto",
             "grupo_id",
@@ -78,7 +78,7 @@ class GrupoMembro(db.Model):
 
 
 class RegraEmailGrupo(db.Model):
-    """Domínio de e-mail que sugere um grupo no convite. A regra só sugere, nunca aplica."""
+    """E-mail domain that suggests a group on an invitation. It only suggests, never applies."""
 
     __tablename__ = "regra_email_grupo"
     __table_args__ = (
@@ -90,12 +90,12 @@ class RegraEmailGrupo(db.Model):
     grupo_id = db.Column(
         UUID(as_uuid=True), db.ForeignKey("grupo.id", ondelete="CASCADE"), nullable=False
     )
-    # Minúsculo e sem "@", por exemplo "nubank.com".
+    # Lowercase without "@", e.g. "nubank.com".
     dominio = db.Column(db.String(255), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now(), nullable=False)
 
 
-# Grupos em que a pessoa convidada entra ao concluir o cadastro.
+# Groups the invited person joins when finishing sign-up.
 convite_grupo = db.Table(
     "convite_grupo",
     db.Column(

@@ -790,7 +790,7 @@ def test_pin_sem_email_configurado_nao_envia_nada(
     assert emails_enviados == []
 
 
-# ---------- convite com grupos ----------
+# ---------- invitation with groups ----------
 
 
 def _grupo(gestor, nome, **campos):

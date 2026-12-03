@@ -12,7 +12,7 @@ class GrupoCreateRequestSchema(BaseSchema):
 
 
 class GrupoUpdateRequestSchema(BaseSchema):
-    """Sem load_default: o que não vier no corpo continua como está."""
+    """No load_default: fields missing from the body stay unchanged."""
 
     nome = fields.String(validate=validate.Length(min=1, max=100))
     grupo_pai_id = fields.String(allow_none=True)
