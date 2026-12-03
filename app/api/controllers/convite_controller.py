@@ -75,7 +75,7 @@ class ConviteSugestaoGruposResource(Resource):
     )
     @jwt_required()
     def get(self) -> tuple[dict[str, Any], int]:
-        """(Gestor) Grupos sugeridos para o domínio do e-mail. Só sugere, nada é gravado. ?email="""
+        """(Manager) Groups suggested for the e-mail's domain. Suggests only, writes nothing. ?email="""
         filtros = sugestao_grupos_query_schema.load(request.args.to_dict())
         grupos = grupo_service.sugerir_grupos(get_jwt_identity(), filtros["email"])
         return {"items": grupo_response_schema.dump(grupos, many=True), "total": len(grupos)}, 200
