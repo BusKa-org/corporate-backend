@@ -4,6 +4,7 @@ from flask import request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 from flask_restx import Namespace, Resource
 
+from app.api.contracts import grupo_contract
 from app.schemas.grupo_schema import (
     GrupoCreateRequestSchema,
     GrupoResponseSchema,
@@ -17,6 +18,10 @@ from app.services import grupo_service
 
 api = Namespace("grupos", description="Grupos de passageiros")
 
+# API contracts (Swagger documentation)
+models = grupo_contract.register_models(api)
+
+# Validation schemas (Marshmallow)
 grupo_create_schema = GrupoCreateRequestSchema()
 grupo_update_schema = GrupoUpdateRequestSchema()
 membro_add_schema = MembroAddRequestSchema()
@@ -29,6 +34,7 @@ regra_response_schema = RegraEmailResponseSchema()
 @api.route("")
 class GrupoListResource(Resource):
     @api.doc("listar_grupos", responses={200: "Grupos da organização", 403: "Não é gestor"})
+    @api.response(200, "Success", models["grupo_list_response"])
     @jwt_required()
     def get(self) -> tuple[dict[str, Any], int]:
         """(Manager) Lists the organization's groups"""
@@ -39,6 +45,8 @@ class GrupoListResource(Resource):
         "criar_grupo",
         responses={201: "Grupo criado", 400: "Dados inválidos", 409: "Nome já usado"},
     )
+    @api.expect(models["grupo_create_request"])
+    @api.response(201, "Created", models["grupo_response"])
     @jwt_required()
     def post(self) -> tuple[dict[str, Any], int]:
         """(Manager) Creates a group. Body: nome, descricao?, data_inicio?, data_fim?, grupo_pai_id?"""
@@ -53,6 +61,8 @@ class GrupoResource(Resource):
         "atualizar_grupo",
         responses={200: "Grupo atualizado", 404: "Não encontrado", 409: "Nome já usado"},
     )
+    @api.expect(models["grupo_update_request"])
+    @api.response(200, "Success", models["grupo_response"])
     @jwt_required()
     def put(self, grupo_id: str) -> tuple[dict[str, Any], int]:
         """(Manager) Updates only the fields sent. End or renew by sending data_fim."""
@@ -74,6 +84,7 @@ class GrupoResource(Resource):
 @api.route("/<string:grupo_id>/membros")
 class GrupoMembrosResource(Resource):
     @api.doc("listar_membros_do_grupo", responses={200: "Vínculos do grupo"})
+    @api.response(200, "Success", models["membro_list_response"])
     @jwt_required()
     def get(self, grupo_id: str) -> tuple[dict[str, Any], int]:
         """(Manager) Group and subgroup memberships, current and past, with trips in the period"""
@@ -91,6 +102,7 @@ class GrupoMembrosResource(Resource):
             409: "Já é membro ou grupo encerrado",
         },
     )
+    @api.expect(models["membro_add_request"])
     @jwt_required()
     def post(self, grupo_id: str) -> tuple[dict[str, str], int]:
         """(Manager) Adds a passenger to the group. Body: {"usuario_id"}"""
@@ -112,6 +124,7 @@ class GrupoMembroResource(Resource):
 @api.route("/<string:grupo_id>/regras-email")
 class GrupoRegrasEmailResource(Resource):
     @api.doc("listar_regras_email_do_grupo", responses={200: "Domínios que sugerem este grupo"})
+    @api.response(200, "Success", models["regra_email_list_response"])
     @jwt_required()
     def get(self, grupo_id: str) -> tuple[dict[str, Any], int]:
         """(Manager) E-mail domains that suggest this group on invitations"""
@@ -122,6 +135,8 @@ class GrupoRegrasEmailResource(Resource):
         "criar_regra_email_do_grupo",
         responses={201: "Regra criada", 400: "Domínio inválido", 409: "Domínio já cadastrado"},
     )
+    @api.expect(models["regra_email_create_request"])
+    @api.response(201, "Created", models["regra_email_response"])
     @jwt_required()
     def post(self, grupo_id: str) -> tuple[dict[str, Any], int]:
         """(Manager) Adds a domain that suggests this group. Body: {"dominio": "@nubank.com"}"""

@@ -73,6 +73,7 @@ class ConviteSugestaoGruposResource(Resource):
         "sugerir_grupos_do_convite",
         responses={200: "Grupos sugeridos", 400: "E-mail inválido", 403: "Não é gestor"},
     )
+    @api.param("email", "E-mail do convidado", _in="query")
     @jwt_required()
     def get(self) -> tuple[dict[str, Any], int]:
         """(Manager) Groups suggested for the e-mail's domain. Suggests only, writes nothing. ?email="""

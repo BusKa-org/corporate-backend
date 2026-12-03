@@ -16,6 +16,10 @@ def register_models(api):
             "cpf": fields.String(description="CPF"),
             "telefone": fields.String(description="Telefone"),
             "instituicao_id": fields.String(description="UUID da instituição da organização"),
+            "grupo_ids": fields.List(
+                fields.String,
+                description="UUIDs de grupos da organização; a pessoa entra neles ao concluir",
+            ),
         },
     )
 
@@ -59,6 +63,7 @@ def register_models(api):
             "vencido": fields.Boolean(description="PENDENTE com a validade vencida"),
             "created_at": fields.DateTime(description="Data de criação"),
             "concluido_em": fields.DateTime(description="Data de conclusão do cadastro"),
+            "grupo_ids": fields.List(fields.String, description="UUIDs dos grupos do convite"),
         },
     )
 
