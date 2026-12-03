@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app.models.convite import Convite
-from app.models.enum import StatusViagem
+from app.models.enum import StatusViagem, UserStatus
 from app.models.grupo import Grupo, GrupoMembro, RegraEmailGrupo
 from tests.factories.viagem_factory import AlunosConfirmadosFactory, ViagemFactory
 
@@ -73,6 +73,18 @@ def test_so_gestor_mexe_em_grupos(aluno, motorista):
     assert aluno.client.post("/v1/grupos", json={"nome": "X"}).status_code == 403
     assert aluno.client.get("/v1/grupos").status_code == 403
     assert motorista.client.get("/v1/grupos").status_code == 403
+
+
+def test_gestor_nao_ativo_so_le_grupos(gestor, aluno, _db):
+    grupo_id = _criar_grupo(gestor)
+    gestor.user.status = UserStatus.PENDING_SIGNUP
+    _db.session.commit()
+
+    assert gestor.client.get("/v1/grupos").status_code == 200
+    assert gestor.client.post("/v1/grupos", json={"nome": "Outro"}).status_code == 403
+    assert gestor.client.put(f"/v1/grupos/{grupo_id}", json={"nome": "X"}).status_code == 403
+    assert _adicionar(gestor, grupo_id, aluno.user).status_code == 403
+    assert gestor.client.delete(f"/v1/grupos/{grupo_id}").status_code == 403
 
 
 def test_outra_organizacao_nao_ve_nem_altera(gestor, other_gestor):

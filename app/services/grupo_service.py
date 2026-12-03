@@ -81,7 +81,9 @@ def _validar_nome_livre(grupo: Grupo) -> None:
 
 
 def criar_grupo(gestor_id: str, dados: dict[str, Any]) -> Grupo:
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem criar grupos")
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem criar grupos", require_active=True
+    )
     _validar_datas(dados.get("data_inicio"), dados.get("data_fim"))
 
     grupo = Grupo(
@@ -114,7 +116,9 @@ def listar_grupos(gestor_id: str) -> list[Grupo]:
 
 def atualizar_grupo(gestor_id: str, grupo_id: str, dados: dict[str, Any]) -> Grupo:
     """Updates only the fields sent. Sending `data_fim: null` reopens the group."""
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem editar grupos")
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem editar grupos", require_active=True
+    )
     grupo = _grupo_da_organizacao(gestor, grupo_id)
 
     with transactional():
@@ -138,7 +142,9 @@ def atualizar_grupo(gestor_id: str, grupo_id: str, dados: dict[str, Any]) -> Gru
 
 def apagar_grupo(gestor_id: str, grupo_id: str) -> None:
     """Deletes the group and, by cascade, its membership history. Blocked if it has subgroups."""
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem apagar grupos")
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem apagar grupos", require_active=True
+    )
     grupo = _grupo_da_organizacao(gestor, grupo_id)
     if _tem_filhos(grupo):
         raise ConflictError("Apague os subgrupos antes de apagar este grupo")
@@ -166,7 +172,9 @@ def _vinculo_aberto(grupo_id, usuario_id) -> GrupoMembro | None:
 
 
 def adicionar_membro(gestor_id: str, grupo_id: str, usuario_id: str) -> GrupoMembro:
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem adicionar membros")
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem adicionar membros", require_active=True
+    )
     grupo = _grupo_da_organizacao(gestor, grupo_id)
     if grupo.encerrado:
         raise ConflictError("O grupo está encerrado")
@@ -195,7 +203,9 @@ def adicionar_membro(gestor_id: str, grupo_id: str, usuario_id: str) -> GrupoMem
 
 def remover_membro(gestor_id: str, grupo_id: str, usuario_id: str) -> None:
     """Closes the open membership. History is kept; rejoining creates a new one."""
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem remover membros")
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem remover membros", require_active=True
+    )
     grupo = _grupo_da_organizacao(gestor, grupo_id)
 
     vinculo = _vinculo_aberto(grupo.id, validate_uuid(usuario_id, "Passageiro"))
@@ -303,7 +313,9 @@ def _normalizar_dominio(texto: str) -> str:
 
 
 def criar_regra_email(gestor_id: str, grupo_id: str, dados: dict[str, Any]) -> RegraEmailGrupo:
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem cadastrar regras de e-mail")
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem cadastrar regras de e-mail", require_active=True
+    )
     grupo = _grupo_da_organizacao(gestor, grupo_id)
     dominio = _normalizar_dominio(dados["dominio"])
 
@@ -334,7 +346,9 @@ def listar_regras_email(gestor_id: str, grupo_id: str) -> list[RegraEmailGrupo]:
 
 
 def apagar_regra_email(gestor_id: str, grupo_id: str, regra_id: str) -> None:
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem apagar regras de e-mail")
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem apagar regras de e-mail", require_active=True
+    )
     grupo = _grupo_da_organizacao(gestor, grupo_id)
 
     regra = db.session.get(RegraEmailGrupo, validate_uuid(regra_id, "Regra"))

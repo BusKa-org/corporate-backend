@@ -731,7 +731,7 @@ acompanha quem participou de cada um e quantas viagens fez no período.
 | Status | Quando |
 |---|---|
 | 400 | id que não é UUID; dados inválidos; pai inválido; domínio ou e-mail inválido |
-| 403 | não é gestor |
+| 403 | não é gestor; escrita por gestor que não está `ACTIVE` |
 | 404 | grupo, passageiro ou regra de outra organização ou inexistente; passageiro que não participa do grupo |
 | 409 | nome já usado; já é membro; grupo encerrado; grupo com subgrupos; domínio já cadastrado |
 
