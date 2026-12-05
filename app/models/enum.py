@@ -94,6 +94,26 @@ class StatusOcorrencia(enum.Enum):
     RESOLVIDA = "RESOLVIDA"
 
 
+class TipoPoliticaTicket(enum.Enum):
+    RECARGA = "RECARGA"
+    COTA = "COTA"
+    ILIMITADO = "ILIMITADO"
+
+
+class JanelaCota(enum.Enum):
+    DIA = "DIA"
+    SEMANA = "SEMANA"
+    MES = "MES"
+    HORAS = "HORAS"
+
+
+class TipoMovimentoTicket(enum.Enum):
+    GASTO = "GASTO"
+    DEVOLUCAO = "DEVOLUCAO"
+    CONCESSAO = "CONCESSAO"
+    NO_SHOW = "NO_SHOW"
+
+
 class StatusMotorista(enum.Enum):
     ATIVO = "ATIVO"
     EM_ROTA = "EM_ROTA"

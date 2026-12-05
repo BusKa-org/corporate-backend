@@ -425,6 +425,7 @@ def _criar_horario(rota_id: Any, data: dict[str, Any]) -> HorarioRota:
         rota_id=rota_id,
         horario_saida=data.get("horario_saida"),
         sentido=SentidoViagem(data.get("sentido")),
+        custo_tickets=data.get("custo_tickets", 1),
     )
     _preencher_dias(novo_horario, data["dias"])
     db.session.add(novo_horario)
@@ -529,10 +530,15 @@ def update_horario(
     try:
         if _horario_tem_viagens(horario):
             horario.ativo = False
-            horario = _criar_horario(horario.rota_id, data)
+            novos_dados = dict(data)
+            if "custo_tickets" not in novos_dados:
+                novos_dados["custo_tickets"] = horario.custo_tickets
+            horario = _criar_horario(horario.rota_id, novos_dados)
         else:
             horario.horario_saida = data.get("horario_saida")
             horario.sentido = SentidoViagem(data.get("sentido"))
+            if "custo_tickets" in data:
+                horario.custo_tickets = data["custo_tickets"]
             horario.dias.clear()
             db.session.flush()
             _preencher_dias(horario, dias_list)

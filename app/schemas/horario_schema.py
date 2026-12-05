@@ -19,6 +19,10 @@ class HorarioCreateRequestSchema(BaseSchema):
         validate=validate.Length(min=1, error="Selecione pelo menos um dia da semana"),
         metadata={"description": "Lista de dias da semana"},
     )
+    custo_tickets = fields.Integer(
+        validate=validate.Range(min=1, max=100),
+        metadata={"description": "Tickets que cada viagem deste horário custa"},
+    )
 
     @post_load
     def remover_dias_repetidos(self, data: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
@@ -34,6 +38,7 @@ class HorarioResponseSchema(BaseSchema):
     id = fields.String()
     horario_saida = fields.Time()
     sentido = fields.Enum(SentidoViagem)
+    custo_tickets = fields.Integer()
     dias = fields.Method("get_dias")
 
     def get_dias(self, obj):
