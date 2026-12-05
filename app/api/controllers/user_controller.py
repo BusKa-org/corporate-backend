@@ -266,9 +266,9 @@ class UserChangePassword(Resource):
         "change_user_password",
         responses={
             200: "Password changed successfully",
-            400: "Validation error",
-            401: "Incorrect current password",
-            429: "Too many attempts - rate limited",
+            400: "Validation error or incorrect current password",
+            401: "Missing, invalid or revoked token",
+            429: "Too many attempts: rate limit, or 5 wrong current passwords in a row",
         },
     )
     @api.expect(models["change_password_request"])
