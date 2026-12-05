@@ -9,8 +9,9 @@ import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 
+from buska_core.auth import verify_password
+from buska_core.notifications import send_email
 from sqlalchemy import select
-from werkzeug.security import check_password_hash
 
 from app.core.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
 from app.core.transaction import transactional
@@ -29,7 +30,6 @@ from app.services import solicitacoes_service
 from app.services.aluno_service import apagar_foto
 from app.services.consentimento_service import VERSAO_TERMO_VIGENTE
 from app.utils import audit_logger
-from app.utils.email_sender import send_email
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +115,7 @@ def excluir_conta(user_id: str, email: str, senha: str) -> None:
     assert isinstance(user, Aluno)
 
     email_confere = email.strip().lower() == user.email.lower()
-    senha_confere = check_password_hash(user.senha_hash, senha)
+    senha_confere = verify_password(user.senha_hash, senha)
     if not email_confere or not senha_confere:
         audit_logger.log_security_event(
             event_type="failed_account_deletion",

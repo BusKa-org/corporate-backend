@@ -160,6 +160,12 @@ def _db(app):
         db.drop_all()
 
 
+@pytest.fixture(autouse=True)
+def _sem_consulta_de_senha_vazada(monkeypatch):
+    # The new-password rules ask haveibeenpwned.com; tests never reach the network.
+    monkeypatch.setattr("buska_core.auth.passwords.is_password_breached", lambda *a: False)
+
+
 @pytest.fixture()
 def client(app, _db):
     return app.test_client()

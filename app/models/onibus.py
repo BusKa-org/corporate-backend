@@ -1,5 +1,6 @@
 import uuid
 
+from buska_core.models import OnibusMixin
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -7,7 +8,7 @@ from .base import db
 from .enum import DiaDaSemana
 
 
-class Onibus(db.Model):
+class Onibus(OnibusMixin, db.Model):
     __tablename__ = "onibus"
 
     id = db.Column(
@@ -20,12 +21,6 @@ class Onibus(db.Model):
     organizacao_id = db.Column(
         UUID(as_uuid=True), db.ForeignKey("organizacao.id", ondelete="CASCADE"), nullable=False
     )
-
-    placa = db.Column(db.String(10), unique=True, nullable=False)
-    modelo = db.Column(db.String(50))
-    capacidade = db.Column(db.Integer, nullable=False)
-
-    created_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now())
 
     def __repr__(self):
         return f"<Onibus {self.placa}>"

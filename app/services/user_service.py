@@ -5,21 +5,22 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, cast
 
+from buska_core import auth as core_auth
+from flask_jwt_extended import create_access_token
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import with_polymorphic
-from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.core.exceptions import (
     AppError,
     ConflictError,
     ForbiddenError,
     NotFoundError,
-    UnauthorizedError,
     ValidationError,
 )
 from app.models.base import db
 from app.models.enum import StatusViagem, UserRole, UserStatus
 from app.models.onibus import JanelaDisponibilidade
+from app.models.password_reset import PasswordResetToken
 from app.models.rota import Rota
 from app.models.user import Aluno, Gestor, Motorista, User
 from app.models.viagem import Viagem
@@ -131,7 +132,7 @@ def update_user(user_id: str, data: dict[str, Any]) -> User:
 
     if password := data.get("password"):
         password = validate_password(password)
-        user.senha_hash = generate_password_hash(password)
+        user.senha_hash = core_auth.hash_password(password)
 
     if telefone := data.get("telefone"):
         user.telefone = telefone.strip()
@@ -197,7 +198,7 @@ def create_motorista(gestor_id: str, data: dict[str, Any]) -> Motorista:
             organizacao_id=gestor.organizacao_id,
             nome=data["nome"],
             email=email,
-            senha_hash=generate_password_hash(password),
+            senha_hash=core_auth.hash_password(password),
             cpf=cpf_clean,
             telefone=data.get("telefone", "").strip(),
             role=UserRole.MOTORISTA,
@@ -258,8 +259,11 @@ def update_motorista(gestor_id: str, motorista_id: str, data: dict[str, Any]) ->
     return motorista
 
 
-def change_password(user_id: str, data: dict[str, Any]) -> None:
-    """Change user password (requires current password verification)."""
+def change_password(user_id: str, data: dict[str, Any]) -> str:
+    """Change the password (asks for the current one) and return a fresh JWT.
+
+    Tokens issued before the change, including the caller's, stop working.
+    """
     user = _get_user_or_404(user_id)
 
     current_password = data.get("current_password")
@@ -268,35 +272,21 @@ def change_password(user_id: str, data: dict[str, Any]) -> None:
     if not current_password or not new_password:
         raise ValidationError("Senha atual e nova senha são obrigatórias")
 
-    new_password = validate_password(new_password, "Nova senha")
-
-    if new_password == current_password:
-        raise ValidationError("Nova senha deve ser diferente da senha atual")
-
-    if not check_password_hash(user.senha_hash, current_password):
-        audit_logger.log_security_event(
-            event_type="failed_password_change",
-            severity="medium",
-            user_id=user_id,
-            details={"reason": "incorrect_current_password"},
-        )
-        raise UnauthorizedError("A senha atual está incorreta")
-
-    try:
-        user.senha_hash = generate_password_hash(new_password)
-        db.session.commit()
-
-        audit_logger.log_user_action(
-            action="change_password",
-            user_id=user_id,
-            resource_type="user",
-            resource_id=user_id,
-        )
-
-    except Exception:
-        db.session.rollback()
-        logger.exception("Error changing password")
-        raise AppError("Erro ao atualizar senha", 500)
+    core_auth.change_password(
+        db.session,
+        user=user,
+        current_password=current_password,
+        new_password=new_password,
+        confirmation=new_password,
+        token_model=PasswordResetToken,
+    )
+    audit_logger.log_user_action(
+        action="change_password",
+        user_id=user_id,
+        resource_type="user",
+        resource_id=user_id,
+    )
+    return create_access_token(identity=str(user.id), additional_claims={"role": str(user.role)})
 
 
 def get_motoristas_by_municipio(

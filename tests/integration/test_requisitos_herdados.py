@@ -56,12 +56,15 @@ def test_rf03_recuperacao_gera_token_e_permite_nova_senha(client, gestor, _db):
     assert r.status_code == 200
     assert mock_email.called
 
+    # The token only travels in the e-mail; the database keeps its hash.
+    token = mock_email.call_args.kwargs["body_plain"].split("/redefinir-senha/")[1].split()[0]
     registro = _db.session.query(PasswordResetToken).filter_by(user_id=user.id).one()
+    assert registro.token_hash == PasswordResetToken.hash_token(token)
 
     nova = "OutraSenha456!"
     reset = client.post(
         "/v1/auth/reset-password",
-        json={"token": registro.token, "new_password": nova, "confirm_password": nova},
+        json={"token": token, "new_password": nova, "confirm_password": nova},
     )
     assert reset.status_code == 200, reset.get_data(as_text=True)
 

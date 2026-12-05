@@ -280,8 +280,13 @@ class UserChangePassword(Resource):
         current_user_id = get_jwt_identity()
         payload = change_password_schema.load(request.get_json(silent=True) or {})
 
-        user_service.change_password(current_user_id, payload)
-        return change_password_response_schema.dump({"message": "Senha alterada com sucesso"}), 200
+        token = user_service.change_password(current_user_id, payload)
+        return (
+            change_password_response_schema.dump(
+                {"message": "Senha alterada com sucesso", "token": token}
+            ),
+            200,
+        )
 
 
 @api.route("/fcm-token")
