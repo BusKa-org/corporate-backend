@@ -156,7 +156,7 @@ def test_no_show_paga_a_penalidade(
     assert [m.quantidade for m in _no_shows(_db)] == [1]
 
 
-def test_no_show_sem_penalidade_so_registra(
+def test_no_show_sem_penalidade_nao_grava_movimento(
     _db, organizacao, aluno, motorista, pronto, viagem_futura_agendada_com_motorista
 ):
     politica = _politica(_db, organizacao, no_show_penalidade=0, devolve_ao_finalizar=True)
@@ -166,7 +166,7 @@ def test_no_show_sem_penalidade_so_registra(
     _finalizar(_db, motorista, viagem, embarcou=False, aluno=aluno)
 
     assert _quantidade(_db, aluno, politica) == 2  # o ticket gasto não volta
-    assert [m.quantidade for m in _no_shows(_db)] == [0]
+    assert _no_shows(_db) == []
 
 
 def test_penalidade_nao_deixa_o_saldo_negativo(
@@ -179,7 +179,7 @@ def test_penalidade_nao_deixa_o_saldo_negativo(
     _finalizar(_db, motorista, viagem, embarcou=False, aluno=aluno)
 
     assert _quantidade(_db, aluno, politica) == 0
-    assert [m.quantidade for m in _no_shows(_db)] == [0]
+    assert _no_shows(_db) == []
 
 
 def test_quem_embarcou_nao_e_no_show(
@@ -194,7 +194,7 @@ def test_quem_embarcou_nao_e_no_show(
     assert _no_shows(_db) == []
 
 
-def test_no_show_em_politica_ilimitada_so_registra(
+def test_no_show_em_politica_ilimitada_nao_grava_movimento(
     _db, organizacao, aluno, motorista, pronto, viagem_futura_agendada_com_motorista
 ):
     _politica(_db, organizacao, tipo=TipoPoliticaTicket.ILIMITADO, teto=None, no_show_penalidade=2)
@@ -203,4 +203,4 @@ def test_no_show_em_politica_ilimitada_so_registra(
 
     _finalizar(_db, motorista, viagem, embarcou=False, aluno=aluno)
 
-    assert [m.quantidade for m in _no_shows(_db)] == [0]
+    assert _no_shows(_db) == []

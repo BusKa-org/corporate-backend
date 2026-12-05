@@ -530,7 +530,10 @@ def update_horario(
     try:
         if _horario_tem_viagens(horario):
             horario.ativo = False
-            horario = _criar_horario(horario.rota_id, data)
+            novos_dados = dict(data)
+            if "custo_tickets" not in novos_dados:
+                novos_dados["custo_tickets"] = horario.custo_tickets
+            horario = _criar_horario(horario.rota_id, novos_dados)
         else:
             horario.horario_saida = data.get("horario_saida")
             horario.sentido = SentidoViagem(data.get("sentido"))

@@ -7,6 +7,8 @@ regras de quando cobrar e quando devolver. Quem chama é responsável pela trans
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from sqlalchemy.dialects.postgresql import insert
+
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.core.transaction import transactional
 from app.models.base import db
@@ -117,17 +119,23 @@ def escolher_politica(aluno, viagem, horario) -> PoliticaTicket | None:
 
 def _saldo_atual(usuario_id, politica: PoliticaTicket, agora: datetime) -> SaldoTicket:
     """Linha de saldo travada para escrita, já com a recarga ou a janela aplicada."""
-    saldo = db.session.get(SaldoTicket, (usuario_id, politica.id), with_for_update=True)
-    if saldo is None:
-        saldo = SaldoTicket(
+    # Insert-if-missing first, so two first-time spends never both insert the same key.
+    db.session.execute(
+        insert(SaldoTicket)
+        .values(
             usuario_id=usuario_id,
             politica_id=politica.id,
             quantidade=politica.teto,
             bonus=0,
             referencia_em=agora,
+            aguardando_aviso=False,
         )
-        db.session.add(saldo)
-        return saldo
+        .on_conflict_do_nothing()
+    )
+    saldo = db.session.get(
+        SaldoTicket, (usuario_id, politica.id), with_for_update=True, populate_existing=True
+    )
+    assert saldo is not None  # just inserted, or already there
 
     quantidade, referencia_em = calcular_saldo(
         politica, saldo.quantidade, saldo.referencia_em, agora
@@ -182,8 +190,8 @@ def _tirar(saldo: SaldoTicket, politica: PoliticaTicket, quantidade: int, agora:
 
 def cobrar_confirmacao(aluno, viagem, horario, registro: AlunosConfirmados, agora: datetime):
     """Gasta os tickets da viagem. Sem política aplicável, não cobra nada."""
-    if registro.politica_ticket_id is not None:
-        # Já pagou esta viagem. Confirmar de novo não cobra outra vez.
+    if registro.politica_ticket_id is not None or registro.confirmacao:
+        # Já pagou, ou já estava confirmada (sem política na época): confirmar de novo não cobra.
         return
 
     politica = escolher_politica(aluno, viagem, horario)
@@ -218,14 +226,20 @@ def cobrar_confirmacao(aluno, viagem, horario, registro: AlunosConfirmados, agor
         )
 
 
-def devolver_tickets(registro: AlunosConfirmados, viagem, agora: datetime) -> None:
-    """Devolve o que a confirmação pagou. A parte que passa do teto vai para o bônus."""
+def devolver_tickets(
+    registro: AlunosConfirmados, viagem, agora: datetime, manter_vinculo: bool = False
+) -> None:
+    """Devolve o que a confirmação pagou. A parte que passa do teto vai para o bônus.
+
+    manter_vinculo: a viagem foi feita, então a política continua ligada para o relatório.
+    """
     if registro.politica_ticket_id is None:
         return
 
     politica = db.session.get(PoliticaTicket, registro.politica_ticket_id)
     gastos = registro.tickets_gastos
-    registro.politica_ticket_id = None
+    if not manter_vinculo:
+        registro.politica_ticket_id = None
     registro.tickets_gastos = 0
     if politica is None or gastos == 0:
         return
@@ -252,8 +266,15 @@ def devolver_ao_desmarcar(registro: AlunosConfirmados, viagem, agora: datetime) 
     if prazo is not None and horario is not None:
         faltam = _inicio_da_viagem(viagem, horario) - agora
         if faltam < timedelta(hours=prazo):
+            gastos = registro.tickets_gastos
             registro.politica_ticket_id = None
             registro.tickets_gastos = 0
+            avisar_passageiro(
+                registro.aluno_id,
+                "Ticket não devolvido",
+                f"Você desmarcou a viagem com menos de {prazo}h de antecedência, "
+                f"então {gastos} ticket(s) não voltam.",
+            )
             return
 
     devolver_tickets(registro, viagem, agora)
@@ -271,13 +292,17 @@ def devolver_a_todos_os_confirmados(viagem, agora: datetime) -> None:
 
 def _registrar_no_show(registro: AlunosConfirmados, politica: PoliticaTicket, viagem, agora):
     """Quem confirmou e não embarcou perde o ticket gasto e paga a penalidade da política."""
+    if politica.tipo == TipoPoliticaTicket.ILIMITADO:
+        return
+
     descontado = 0
-    if politica.tipo != TipoPoliticaTicket.ILIMITADO and politica.no_show_penalidade > 0:
+    if politica.no_show_penalidade > 0:
         saldo = _saldo_atual(registro.aluno_id, politica, agora)
         descontado = _tirar(saldo, politica, politica.no_show_penalidade, agora)
-    registrar_movimento(
-        registro.aluno_id, politica.id, viagem.id, TipoMovimentoTicket.NO_SHOW, descontado
-    )
+    if descontado > 0:
+        registrar_movimento(
+            registro.aluno_id, politica.id, viagem.id, TipoMovimentoTicket.NO_SHOW, descontado
+        )
     mensagem = "Você confirmou a viagem e não embarcou, então o ticket não volta."
     if descontado > 0:
         mensagem += f" Foram descontados mais {descontado} ticket(s) de penalidade."
@@ -299,7 +324,7 @@ def tratar_tickets_ao_finalizar(viagem, agora: datetime) -> None:
         if not registro.embarcou:
             _registrar_no_show(registro, politica, viagem, agora)
         elif politica.devolve_ao_finalizar:
-            devolver_tickets(registro, viagem, agora)
+            devolver_tickets(registro, viagem, agora, manter_vinculo=True)
 
 
 # ─── Políticas (gestor) ────────────────────────────────────────────────────────

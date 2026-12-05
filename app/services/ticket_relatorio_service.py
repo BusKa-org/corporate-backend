@@ -179,6 +179,28 @@ def consumo_por_passageiro(
                 "viagens": viagens_por_pessoa.get(usuario_id, 0),
             }
         )
+
+    # Quem fez viagens mas não tem movimento (ex.: política ILIMITADO) também aparece.
+    ja_listados = set()
+    for linha in resultado:
+        ja_listados.add(linha["usuario_id"])
+    for usuario_id, total in viagens_por_pessoa.items():
+        if str(usuario_id) in ja_listados:
+            continue
+        usuario = db.session.get(User, usuario_id)
+        resultado.append(
+            {
+                "usuario_id": str(usuario_id),
+                "nome": usuario.nome if usuario is not None else "",
+                "gastos": 0,
+                "devolvidos": 0,
+                "concedidos": 0,
+                "no_shows": 0,
+                "consumo_liquido": 0,
+                "viagens": total,
+            }
+        )
+    resultado.sort(key=lambda linha: linha["nome"])
     return resultado
 
 

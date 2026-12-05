@@ -13,7 +13,11 @@ from app.schemas.aluno_schema import (
     AlunoResponseSchema,
 )
 from app.schemas.projeto_schema import AlunoProjetoRequestSchema
-from app.schemas.ticket_schema import MovimentoTicketResponseSchema, SaldoTicketResponseSchema
+from app.schemas.ticket_schema import (
+    MovimentoTicketResponseSchema,
+    SaldoTicketResponseSchema,
+    limite_da_requisicao,
+)
 from app.schemas.user_schema import UserStatusQuerySchema
 from app.services import aluno_service, projeto_service, ticket_service
 
@@ -138,11 +142,9 @@ class AlunoMeTicketsMovimentosResource(Resource):
     @jwt_required()
     def get(self) -> tuple[dict[str, Any], int]:
         """Histórico de tickets do passageiro, do mais novo ao mais velho"""
-        try:
-            limite = int(request.args.get("limite", 100))
-        except ValueError:
-            limite = 100
-        linhas = ticket_service.listar_movimentos_do_aluno(get_jwt_identity(), limite)
+        linhas = ticket_service.listar_movimentos_do_aluno(
+            get_jwt_identity(), limite_da_requisicao()
+        )
         return {
             "items": movimento_ticket_response_schema.dump(linhas, many=True),
             "total": len(linhas),

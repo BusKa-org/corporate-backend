@@ -14,6 +14,7 @@ from app.schemas.ticket_schema import (
     PoliticaTicketCreateRequestSchema,
     PoliticaTicketResponseSchema,
     PoliticaTicketUpdateRequestSchema,
+    limite_da_requisicao,
 )
 from app.services import ticket_relatorio_service, ticket_service
 
@@ -96,13 +97,6 @@ class PoliticaTicketResource(Resource):
         return {"message": "Política apagada"}, 200
 
 
-def _limite() -> int:
-    try:
-        return int(request.args.get("limite", 100))
-    except ValueError:
-        return 100
-
-
 @tickets_api.route("/concessoes")
 class ConcessaoResource(Resource):
     @tickets_api.doc(
@@ -135,7 +129,7 @@ class MovimentoListResource(Resource):
             get_jwt_identity(),
             request.args.get("usuario_id"),
             request.args.get("politica_id"),
-            _limite(),
+            limite_da_requisicao(),
         )
         return {
             "items": movimento_response_schema.dump(linhas, many=True),
