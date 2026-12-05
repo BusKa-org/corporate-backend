@@ -1,11 +1,10 @@
 import os
-from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
 
 import psycopg2
 import pytest
 from apscheduler.jobstores.memory import MemoryJobStore
+from buska_core.testing import Actor, AuthenticatedClient, require_test_database
 from dotenv import load_dotenv
 from flask_jwt_extended import create_access_token
 from sqlalchemy.engine import make_url
@@ -32,41 +31,6 @@ from tests.factories.viagem_factory import (
     SolicitacaoViagemFactory,
     ViagemFactory,
 )
-
-
-class AuthenticatedClient:
-    def __init__(self, flask_client, default_headers: dict[str, str]):
-        self._client = flask_client
-        self._default_headers = default_headers
-
-    def _merge(self, headers: dict[str, str] | None):
-        merged = dict(self._default_headers)
-        if headers:
-            merged.update(headers)
-        return merged
-
-    def get(self, *a, headers=None, **kw):
-        return self._client.get(*a, headers=self._merge(headers), **kw)
-
-    def post(self, *a, headers=None, **kw):
-        return self._client.post(*a, headers=self._merge(headers), **kw)
-
-    def put(self, *a, headers=None, **kw):
-        return self._client.put(*a, headers=self._merge(headers), **kw)
-
-    def patch(self, *a, headers=None, **kw):
-        return self._client.patch(*a, headers=self._merge(headers), **kw)
-
-    def delete(self, *a, headers=None, **kw):
-        return self._client.delete(*a, headers=self._merge(headers), **kw)
-
-
-@dataclass
-class Actor:
-    user: Any
-    headers: dict[str, str]
-    client: AuthenticatedClient
-
 
 # The suite must never start the scheduler. The variable can leak from the dev shell.
 os.environ.pop("RUN_SCHEDULER", None)
@@ -157,10 +121,16 @@ def app():
 @pytest.fixture()
 def _db(app):
     with app.app_context():
+        require_test_database(db.engine, _db_name)
         db.create_all()
         yield db
         db.session.remove()
         db.drop_all()
+
+
+@pytest.fixture()
+def db_engine(_db):
+    return _db.engine
 
 
 @pytest.fixture(autouse=True)
