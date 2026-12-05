@@ -5,6 +5,7 @@ from typing import Any
 
 import psycopg2
 import pytest
+from apscheduler.jobstores.memory import MemoryJobStore
 from dotenv import load_dotenv
 from flask_jwt_extended import create_access_token
 from sqlalchemy.engine import make_url
@@ -146,6 +147,8 @@ def app():
             "SQLALCHEMY_TRACK_MODIFICATIONS": False,
             # The suite does many logins in a row; the limit has its own tests.
             "RATELIMIT_ENABLED": False,
+            # Keeps the paused API-side scheduler off the database.
+            "SCHEDULER_JOBSTORES": {"default": MemoryJobStore()},
         }
     )
     return app
