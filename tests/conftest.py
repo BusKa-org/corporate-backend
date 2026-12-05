@@ -75,7 +75,7 @@ load_dotenv()
 # `_db` calls db.drop_all(). Never let that point at the dev/prod database:
 # default to a dedicated "<db>_test" database, and refuse to run at all if
 # the resolved URI doesn't look like a test database.
-_TEST_DB_URI = os.getenv("TEST_DATABASE_URI") or Settings().SQLALCHEMY_DATABASE_URI + "_test"
+_TEST_DB_URI = os.getenv("TEST_DATABASE_URI") or Settings.load().SQLALCHEMY_DATABASE_URI + "_test"
 _db_name = make_url(_TEST_DB_URI).database or ""
 assert _db_name.endswith("_test") or _db_name.startswith(
     "test_"

@@ -4,7 +4,7 @@ import os
 from collections.abc import Callable
 from datetime import timedelta
 from importlib.metadata import entry_points
-from typing import Any
+from typing import Any, cast
 
 import firebase_admin
 from dotenv import load_dotenv
@@ -74,7 +74,7 @@ def create_app(
     plugins: list[Callable[[Flask, Api], None]] | None = None,
 ) -> Flask:
     load_dotenv()
-    settings = Settings()
+    settings = cast(Settings, Settings.load())
     app = Flask(__name__)
     app.url_map.strict_slashes = False
 
