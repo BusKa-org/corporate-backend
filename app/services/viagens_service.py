@@ -1048,15 +1048,15 @@ def atualizar_localizacao(user_id: str, viagem_id: str, data: dict) -> dict:
 
             job_id = f"checkin_{viagem.id}_{conf.aluno_id}"
 
-            if not scheduler.get_job(job_id):
-
-                scheduler.add_job(
-                    id=job_id,
-                    func=realizar_auto_checkin,
-                    args=[str(viagem.id), str(conf.aluno_id), 1],
-                    trigger="date",
-                    run_date=data_execucao,
-                )
+            # The job store is shared by all workers: two pings at once must not collide.
+            scheduler.add_job(
+                id=job_id,
+                func=realizar_auto_checkin,
+                args=[str(viagem.id), str(conf.aluno_id), 1],
+                trigger="date",
+                run_date=data_execucao,
+                replace_existing=True,
+            )
 
         proximo_ponto.aviso_aproximacao_enviado = True
         db.session.commit()

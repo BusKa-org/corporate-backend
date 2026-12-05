@@ -68,6 +68,7 @@ def realizar_auto_checkin(viagem_id: str, aluno_id: str, tentativa: int) -> None
                 args=[viagem_id, aluno_id, tentativa + 1],
                 trigger="date",
                 run_date=nova_data,
+                replace_existing=True,
             )
 
 
