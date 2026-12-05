@@ -279,6 +279,7 @@ def change_password(user_id: str, data: dict[str, Any]) -> str:
         new_password=new_password,
         confirmation=new_password,
         token_model=PasswordResetToken,
+        audit_logger=audit_logger.logger,
     )
     audit_logger.log_user_action(
         action="change_password",
