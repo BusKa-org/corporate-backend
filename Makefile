@@ -15,7 +15,7 @@ DOCKER := $(shell \
 # Development
 # ==========================================
 
-.PHONY: run dev install install-dev
+.PHONY: run dev install install-dev fetch-buska-core
 
 PYTHON := $(shell \
 	if [ -n "$$VIRTUAL_ENV" ]; then \
@@ -27,9 +27,21 @@ PYTHON := $(shell \
 	fi \
 )
 
-install:
+BUSKA_CORE_WHEEL = vendor/buska_core-$(patsubst v%,%,$(shell cat .buska-core-version))-py3-none-any.whl
+
+# buska-core isn't on any package index; needs `gh auth login` once.
+fetch-buska-core:
+	@if [ -f "$(BUSKA_CORE_WHEEL)" ]; then \
+		echo "buska-core wheel already in vendor/, skipping."; \
+	else \
+		rm -rf vendor; mkdir -p vendor; \
+		gh release download "$$(cat .buska-core-version)" \
+			--repo BusKa-org/buska-core --pattern "*.whl" --dir vendor --clobber; \
+	fi
+
+install: fetch-buska-core
 	@if [ -n "$$VIRTUAL_ENV" ]; then \
-		pip install -e .; \
+		pip install $(BUSKA_CORE_WHEEL) && pip install -e .; \
 	else \
 		echo "WARNING: no virtual environment found, running with uv" >&2; \
 		uv sync; \
@@ -51,7 +63,7 @@ scheduler:
 
 dev: run  # Alias for run
 
-install-dev:
+install-dev: fetch-buska-core
 	uv sync --extra dev
 	uv run pre-commit install
 
@@ -193,6 +205,7 @@ help:
 	@echo "  run / dev       Start the development server"
 	@echo "  install         Install production dependencies"
 	@echo "  install-dev     Install dev dependencies + pre-commit hooks"
+	@echo "  fetch-buska-core  Download the pinned buska-core wheel into vendor/"
 	@echo ""
 	@echo "Database:"
 	@echo "  db-up           Start database and redis containers"
@@ -237,7 +250,7 @@ help:
 # docker-down NÃO usa --volumes: banco é preservado entre deploys.
 # Use docker-clean apenas para reset total (apaga dados).
 
-docker-build:
+docker-build: fetch-buska-core
 	docker build -t mebuska-corporate:latest .
 
 docker-up:
@@ -254,7 +267,7 @@ docker-init-db:
 docker-logs:
 	docker compose -f docker-compose.prod.yml logs -f
 
-docker-rebuild:
+docker-rebuild: fetch-buska-core
 	docker compose -f docker-compose.prod.yml down
 	docker build -t mebuska-corporate:latest .
 	docker compose -f docker-compose.prod.yml up -d
