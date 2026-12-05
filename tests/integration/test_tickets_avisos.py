@@ -2,11 +2,18 @@ from datetime import UTC, datetime, time, timedelta
 
 import pytest
 
-from app.models.enum import SentidoViagem, StatusViagem, TipoPoliticaTicket
+from app.models.enum import (
+    SentidoViagem,
+    StatusViagem,
+    TipoMovimentoTicket,
+    TipoPoliticaTicket,
+)
 from app.models.notificacao import Notificacao
-from app.models.ticket import PoliticaTicket, SaldoTicket
+from app.models.ticket import MovimentoTicket, PoliticaTicket, SaldoTicket
 from app.models.viagem import AlunosConfirmados
+from app.tasks import ticket_tasks
 from app.tasks.ticket_tasks import avisar_tickets_recarregados
+from tests.factories.user_factory import AlunoFactory
 
 
 @pytest.fixture(autouse=True)
@@ -35,11 +42,11 @@ def _politica(_db, organizacao, **campos):
     return politica
 
 
-def _confirmar(aluno, viagem, rota_ponto):
-    return aluno.client.put(
-        f"/v1/viagens/{viagem.id}/confirmacao",
-        json={"confirmacao": True, "ponto_embarque_id": str(rota_ponto.ponto_id)},
-    )
+def _confirmar(aluno, viagem, rota_ponto, confirmacao=True):
+    corpo = {"confirmacao": confirmacao}
+    if confirmacao:
+        corpo["ponto_embarque_id"] = str(rota_ponto.ponto_id)
+    return aluno.client.put(f"/v1/viagens/{viagem.id}/confirmacao", json=corpo)
 
 
 def _titulos(_db, aluno):
@@ -189,3 +196,75 @@ def test_no_show_avisa_o_passageiro(
     assert "Viagem sem embarque" in _titulos(_db, aluno)
     registro = _db.session.get(AlunosConfirmados, (viagem.id, aluno.user.id))
     assert registro.embarcou is False
+
+
+def test_tarefa_nao_trava_nas_linhas_que_continuam_zeradas(
+    app, _db, organizacao, aluno, monkeypatch
+):
+    politica = _politica(
+        _db, organizacao, teto=3, recarga_quantidade=1, recarga_intervalo_minutos=60
+    )
+    travado = AlunoFactory(organizacao_id=organizacao.id)
+    _db.session.add(travado)
+    _db.session.commit()
+    _db.session.add(
+        SaldoTicket(
+            usuario_id=travado.id,
+            politica_id=politica.id,
+            quantidade=0,
+            bonus=0,
+            referencia_em=datetime.now(UTC) - timedelta(minutes=10),
+            aguardando_aviso=True,
+        )
+    )
+    _db.session.commit()
+    _saldo_zerado(_db, aluno, politica, datetime.now(UTC) - timedelta(minutes=130))
+    monkeypatch.setattr(ticket_tasks, "LIMITE_POR_EXECUCAO", 1)
+
+    avisar_tickets_recarregados(app)
+
+    assert _titulos(_db, aluno) == ["Tickets recarregados"]
+    assert _saldo(_db, aluno, politica).aguardando_aviso is False
+
+
+def test_no_show_sem_penalidade_nao_grava_movimento_de_zero(
+    _db, organizacao, aluno, motorista, pronto, viagem_futura_agendada_com_motorista
+):
+    _politica(_db, organizacao, teto=3, no_show_penalidade=0)
+    viagem = viagem_futura_agendada_com_motorista
+    _confirmar(aluno, viagem, pronto)
+    viagem.status = StatusViagem.EM_ANDAMENTO
+    _db.session.commit()
+
+    motorista.client.put(f"/v1/viagens/{viagem.id}/acao", json={"acao": "FINALIZAR"})
+
+    _db.session.expire_all()
+    assert MovimentoTicket.query.filter_by(tipo=TipoMovimentoTicket.NO_SHOW).count() == 0
+
+
+def test_no_show_em_politica_ilimitada_nao_avisa_nem_grava(
+    _db, organizacao, aluno, motorista, pronto, viagem_futura_agendada_com_motorista
+):
+    _politica(_db, organizacao, tipo=TipoPoliticaTicket.ILIMITADO, teto=None)
+    viagem = viagem_futura_agendada_com_motorista
+    _confirmar(aluno, viagem, pronto)
+    viagem.status = StatusViagem.EM_ANDAMENTO
+    _db.session.commit()
+
+    motorista.client.put(f"/v1/viagens/{viagem.id}/acao", json={"acao": "FINALIZAR"})
+
+    assert "Viagem sem embarque" not in _titulos(_db, aluno)
+    assert MovimentoTicket.query.filter_by(tipo=TipoMovimentoTicket.NO_SHOW).count() == 0
+
+
+def test_desmarcar_fora_do_prazo_avisa_que_o_ticket_nao_volta(
+    _db, organizacao, aluno, pronto, viagem_futura_agendada_com_motorista
+):
+    politica = _politica(_db, organizacao, teto=3, cancelamento_prazo_horas=24 * 365)
+    viagem = viagem_futura_agendada_com_motorista
+    _confirmar(aluno, viagem, pronto)
+
+    _confirmar(aluno, viagem, pronto, confirmacao=False)
+
+    assert "Ticket não devolvido" in _titulos(_db, aluno)
+    assert _saldo(_db, aluno, politica).quantidade == 2

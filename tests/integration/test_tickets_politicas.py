@@ -290,3 +290,27 @@ def test_alterar_horario_sem_enviar_custo_mantem_o_custo(_db, gestor, horario_ro
 
     assert r.status_code == 200, r.get_data(as_text=True)
     assert r.get_json()["custo_tickets"] == 4
+
+
+@pytest.mark.parametrize(
+    "campo",
+    [
+        "teto",
+        "recarga_quantidade",
+        "recarga_intervalo_minutos",
+        "janela_horas",
+        "no_show_penalidade",
+        "cancelamento_prazo_horas",
+    ],
+)
+def test_politica_recusa_numero_fora_do_inteiro_do_banco(gestor, campo):
+    r = gestor.client.post(URL, json=_corpo(**{campo: 2**31}))
+
+    assert r.status_code == 400, r.get_data(as_text=True)
+
+
+def test_limite_dos_movimentos_aceita_texto_e_trava_no_teto(aluno):
+    sem_numero = aluno.client.get("/v1/alunos/me/tickets/movimentos?limite=abc")
+    gigante = aluno.client.get("/v1/alunos/me/tickets/movimentos?limite=999999")
+
+    assert (sem_numero.status_code, gigante.status_code) == (200, 200)

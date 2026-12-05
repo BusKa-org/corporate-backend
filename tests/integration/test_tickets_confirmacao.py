@@ -97,6 +97,19 @@ def test_confirmar_de_novo_a_mesma_viagem_nao_cobra_outra_vez(
     assert _saldo(_db, aluno, politica).quantidade == 2
 
 
+def test_confirmar_de_novo_viagem_confirmada_sem_politica_nao_cobra(
+    _db, organizacao, aluno, pronto, viagem_futura_agendada_com_motorista
+):
+    viagem = viagem_futura_agendada_com_motorista
+    _confirmar(aluno, viagem, pronto)
+    politica = _politica(_db, organizacao, teto=3)
+
+    _confirmar(aluno, viagem, pronto)
+
+    assert _saldo(_db, aluno, politica) is None
+    assert len(_movimentos(_db, aluno, TipoMovimentoTicket.GASTO)) == 0
+
+
 def test_desmarcar_devolve_o_ticket(
     _db, organizacao, aluno, pronto, viagem_futura_agendada_com_motorista
 ):

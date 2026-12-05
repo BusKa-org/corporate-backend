@@ -5,6 +5,7 @@ import pytest
 from app.models.enum import SentidoViagem, StatusViagem, TipoMovimentoTicket, TipoPoliticaTicket
 from app.models.grupo import Grupo
 from app.models.ticket import MovimentoTicket, PoliticaTicket
+from app.models.viagem import AlunosConfirmados
 from tests.factories.user_factory import AlunoFactory
 from tests.factories.viagem_factory import ViagemFactory
 
@@ -174,3 +175,30 @@ def test_passageiro_nao_ve_o_relatorio(aluno):
 def test_periodo_invertido_da_400(gestor):
     r = gestor.client.get(f"{CONSUMO}?de=2026-12-10&ate=2026-12-01")
     assert r.status_code == 400
+
+
+def test_viagem_devolvida_ao_finalizar_continua_contada(
+    _db, gestor, aluno, organizacao, motorista, pronto, viagem_futura_agendada_com_motorista
+):
+    politica = _politica(_db, organizacao, teto=1, devolve_ao_finalizar=True)
+    viagem = viagem_futura_agendada_com_motorista
+    _confirmar(aluno, viagem, pronto)
+    viagem.status = StatusViagem.EM_ANDAMENTO
+    _db.session.get(AlunosConfirmados, (viagem.id, aluno.user.id)).embarcou = True
+    _db.session.commit()
+    motorista.client.put(f"/v1/viagens/{viagem.id}/acao", json={"acao": "FINALIZAR"})
+
+    assert _linha(gestor.client.get(CONSUMO), politica)["viagens"] == 1
+
+
+def test_passageiro_so_com_viagens_aparece_no_detalhe(
+    _db, gestor, aluno, organizacao, pronto, viagem_futura_agendada_com_motorista
+):
+    ilimitada = _politica(_db, organizacao, tipo=TipoPoliticaTicket.ILIMITADO, teto=None)
+    _confirmar(aluno, viagem_futura_agendada_com_motorista, pronto)
+
+    r = gestor.client.get(f"{CONSUMO}?politica_id={ilimitada.id}")
+
+    assert r.status_code == 200, r.get_data(as_text=True)
+    itens = r.get_json()["items"]
+    assert [(i["usuario_id"], i["viagens"]) for i in itens] == [(str(aluno.user.id), 1)]
