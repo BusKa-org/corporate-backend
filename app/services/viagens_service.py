@@ -30,6 +30,7 @@ from app.models.enum import (
     UserStatus,
 )
 from app.models.geo import Ponto
+from app.models.onibus import Onibus
 from app.models.rota import DiasOperacao, HorarioRota, Rota, RotaAluno, RotaPonto
 from app.models.user import Aluno, Motorista, User
 from app.models.viagem import (
@@ -435,6 +436,53 @@ def _resolver_horario(rota: Rota, dia: DiaDaSemana, horario_rota_id: Any) -> Hor
     raise ValidationError(f"O horário informado não opera em {dia.value}")
 
 
+def _gerar_viagem_garantida(user: User, rota: Rota, data_viagem: date, motorista_id: Any) -> Viagem:
+    """Gestor opens the on-demand round himself: SOLICITADA with no student request.
+
+    Raises: ValidationError, ConflictError, NotFoundError
+    """
+    if user.role != UserRole.GESTOR:
+        raise ForbiddenError("Apenas o gestor pode criar viagem garantida")
+    if not motorista_id:
+        raise ValidationError("Informe o motorista da viagem garantida")
+    if data_viagem != tempo.agora_local().date():
+        raise ValidationError("A viagem garantida sob demanda só pode ser criada para hoje")
+
+    with transactional():
+        # Same lock as solicitar_viagem: a student request and this creation run one after the other.
+        travar_e_reler_rota(rota)
+        if not rota.ligada:
+            raise ValidationError("Rota desligada, não é possível gerar viagens")
+        if rota.veiculo_padrao_id is None:
+            raise ValidationError("Rota sem veículo padrão definido")
+        db.session.execute(
+            select(Onibus.id)
+            .where(Onibus.id == rota.veiculo_padrao_id)
+            .with_for_update(key_share=True)
+        )
+        if buscar_viagem_ativa_do_veiculo(rota.veiculo_padrao_id) is not None:
+            raise ConflictError("O veículo já tem uma rodada sob demanda em andamento")
+
+        motorista_uuid = exigir_motorista_ativo(motorista_id, rota.organizacao_id)
+        viagem = Viagem(
+            rota_id=rota.id,
+            horario_rota_id=None,
+            data=data_viagem,
+            veiculo_id=rota.veiculo_padrao_id,
+            motorista_id=motorista_uuid,
+            status=StatusViagem.SOLICITADA,
+            garantida=True,
+        )
+        db.session.add(viagem)
+        db.session.flush()
+        NotificacaoService._criar_notificacao_interna(
+            usuario_id=str(motorista_uuid),
+            titulo="Viagem garantida",
+            mensagem=f"O gestor criou uma viagem da rota {rota.nome}. Inicie o percurso quando estiver pronto.",
+        )
+        return viagem
+
+
 def gerar_viagem(user_id: str, data_input: dict) -> Viagem:
     """Generate ONE trip for ONE specific route (manual mode).
 
@@ -459,10 +507,7 @@ def gerar_viagem(user_id: str, data_input: dict) -> Viagem:
         raise ForbiddenError("Acesso negado")
 
     if rota.tipo == TipoViagem.SOB_DEMANDA:
-        raise ValidationError(
-            "Viagens de rotas sob demanda são criadas pelas solicitações dos alunos, "
-            "não manualmente."
-        )
+        return _gerar_viagem_garantida(user, rota, data_viagem, motorista_id)
 
     dia_semana = _get_dia_semana_enum(data_viagem)
 
