@@ -77,7 +77,11 @@ def login_user(data: dict[str, Any]) -> dict[str, Any]:
         logger.info(f"Login attempt for non-existent user: {email}")
         raise UnauthorizedError("Credenciais inválidas")
 
-    if not core_auth.verify_password(user.senha_hash, password):
+    # Hashes made before buska_core came from a stripped password.
+    senha_confere = core_auth.verify_password(user.senha_hash, password)
+    if not senha_confere and password != password.strip():
+        senha_confere = core_auth.verify_password(user.senha_hash, password.strip())
+    if not senha_confere:
         audit_logger.log_auth(
             action="login_attempt",
             user_id=str(user.id),

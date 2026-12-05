@@ -90,3 +90,12 @@ def test_troca_de_senha_bloqueia_apos_erros_seguidos(gestor):
         json={"current_password": SENHA_PADRAO, "new_password": "OutraSenha456!"},
     )
     assert r.status_code == 429
+
+
+@pytest.mark.integration
+def test_login_aceita_senha_com_espacos_de_antes_do_buska_core(client, gestor):
+    # Old hashes came from the stripped password, and the old login stripped it too.
+    r = client.post(
+        "/v1/auth/login", json={"email": gestor.user.email, "password": f" {SENHA_PADRAO} "}
+    )
+    assert r.status_code == 200, r.get_data(as_text=True)
