@@ -53,7 +53,7 @@ run:
 
 # Espelha a produção: os jobs rodam em um processo separado da API, nunca
 # dentro dela. Rode em outro terminal, junto com o `make run`.
-# FLASK_DEBUG=0: com ele ligado o flask-apscheduler nunca inicia o scheduler.
+# FLASK_DEBUG=0: with it on, flask-apscheduler never starts the scheduler.
 scheduler:
 	@export RUN_SCHEDULER=true FLASK_DEBUG=0; \
 	if [ -n "$$VIRTUAL_ENV" ]; then \
