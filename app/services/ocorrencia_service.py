@@ -1,7 +1,10 @@
-"""Ocorrência (issue reporting) service."""
+"""Incident (ocorrencia) reporting service."""
 
 import logging
+from datetime import UTC, datetime
 from typing import Any
+
+from flask import current_app
 
 from app.core.exceptions import AppError, ForbiddenError, NotFoundError, ValidationError
 from app.models.base import db
@@ -10,18 +13,41 @@ from app.models.ocorrencia import Ocorrencia
 from app.models.user import User
 from app.models.viagem import Viagem
 from app.utils import audit_logger
+from app.utils.validators import validate_uuid
 
 logger = logging.getLogger(__name__)
+
+
+def _organizacao_da_viagem(viagem: Viagem) -> Any:
+    """The route's organization; the driver's or vehicle's if the route was deleted (SET NULL)."""
+    rota = viagem.rota or (viagem.horario_rota.rota if viagem.horario_rota else None)
+    dono = rota or viagem.motorista or viagem.veiculo
+    return dono.organizacao_id if dono else None
+
+
+def _ocorrencia_da_organizacao_para_update(gestor: User, ocorrencia_id: str) -> Ocorrencia:
+    """Locks the incident if it belongs to the manager's organization."""
+    # Org filter inside the locked query: another org's manager never locks the row.
+    # 404, not 403: listar() hides other organizations' incidents, so don't reveal they exist.
+    # of=Ocorrencia: the joined-eager autor is an outer join, which FOR UPDATE can't lock.
+    ocorrencia = (
+        db.session.query(Ocorrencia)
+        .join(User, Ocorrencia.autor_id == User.id)
+        .filter(Ocorrencia.id == ocorrencia_id, User.organizacao_id == gestor.organizacao_id)
+        .with_for_update(of=Ocorrencia, key_share=True)
+        .populate_existing()
+        .one_or_none()
+    )
+    if not ocorrencia:
+        raise NotFoundError("Ocorrência não encontrada.")
+    return ocorrencia
 
 
 class OcorrenciaService:
 
     @staticmethod
     def criar(user_id: str, dados: dict[str, Any]) -> Ocorrencia:
-        """
-        Aluno ou Motorista reporta um problema.
-        Automatically notifies the gestor of the organizacao.
-        """
+        """Student or Driver reports a problem; the organization's manager is notified."""
         user = db.session.get(User, user_id)
         if not user or user.role not in (UserRole.ALUNO, UserRole.MOTORISTA):
             raise ForbiddenError("Apenas alunos e motoristas podem reportar ocorrências.")
@@ -38,9 +64,11 @@ class OcorrenciaService:
 
         viagem_id = dados.get("viagem_id")
         if viagem_id:
-            viagem = db.session.get(Viagem, viagem_id)
-            if not viagem:
+            viagem = db.session.get(Viagem, validate_uuid(viagem_id, "ID da viagem"))
+            # Another organization's trip gets the same answer as a missing one.
+            if not viagem or _organizacao_da_viagem(viagem) != user.organizacao_id:
                 raise NotFoundError("Viagem não encontrada.")
+            viagem_id = viagem.id
 
         try:
             ocorrencia = Ocorrencia(
@@ -53,7 +81,6 @@ class OcorrenciaService:
             db.session.add(ocorrencia)
             db.session.flush()
 
-            # Notify the gestor of this organizacao
             OcorrenciaService._notificar_gestores(user, ocorrencia)
 
             db.session.commit()
@@ -68,10 +95,10 @@ class OcorrenciaService:
         except AppError:
             db.session.rollback()
             raise
-        except Exception as e:
+        except Exception:
             db.session.rollback()
-            logger.error(f"Erro ao criar ocorrência: {e}")
-            raise AppError(f"Erro ao registrar ocorrência: {str(e)}", 500)
+            logger.exception("Erro ao criar ocorrência")
+            raise AppError("Erro ao registrar ocorrência", 500)
 
     @staticmethod
     def _notificar_gestores(autor: User, ocorrencia: Ocorrencia) -> None:
@@ -96,7 +123,7 @@ class OcorrenciaService:
 
     @staticmethod
     def listar(gestor_id: str, status: str | None = None) -> list[Ocorrencia]:
-        """Gestor lista ocorrências da sua organização."""
+        """Manager lists their organization's incidents."""
         from app.services.user_service import _get_gestor_or_403
 
         gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem listar ocorrências.")
@@ -116,14 +143,14 @@ class OcorrenciaService:
 
     @staticmethod
     def resolver(gestor_id: str, ocorrencia_id: str) -> Ocorrencia:
-        """Gestor marca uma ocorrência como resolvida."""
+        """Manager marks an incident as resolved."""
         from app.services.user_service import _get_gestor_or_403
 
-        _get_gestor_or_403(gestor_id, "Apenas gestores podem resolver ocorrências.")
+        gestor = _get_gestor_or_403(
+            gestor_id, "Apenas gestores podem resolver ocorrências.", require_active=True
+        )
 
-        ocorrencia = db.session.get(Ocorrencia, ocorrencia_id)
-        if not ocorrencia:
-            raise NotFoundError("Ocorrência não encontrada.")
+        ocorrencia = _ocorrencia_da_organizacao_para_update(gestor, ocorrencia_id)
         if ocorrencia.status == StatusOcorrencia.RESOLVIDA:
             raise ValidationError("Ocorrência já foi resolvida.")
 
@@ -131,6 +158,59 @@ class OcorrenciaService:
             ocorrencia.status = StatusOcorrencia.RESOLVIDA
             db.session.commit()
             return ocorrencia
-        except Exception as e:
+        except Exception:
             db.session.rollback()
-            raise AppError(f"Erro ao resolver ocorrência: {str(e)}", 500)
+            logger.exception("Erro ao resolver ocorrência")
+            raise AppError("Erro ao resolver ocorrência", 500)
+
+    @staticmethod
+    def responder(gestor_id: str, ocorrencia_id: str, dados: dict[str, Any]) -> Ocorrencia:
+        """Manager replies to an incident and the author is notified; a new reply replaces it."""
+        from app.services.notificacao_service import NotificacaoService
+        from app.services.user_service import _get_gestor_or_403
+
+        gestor = _get_gestor_or_403(
+            gestor_id, "Apenas gestores podem responder ocorrências.", require_active=True
+        )
+
+        resposta = dados.get("resposta")
+        if not isinstance(resposta, str) or not resposta.strip():
+            raise ValidationError("A resposta não pode ficar vazia.")
+        resposta = resposta.strip()
+        limite = current_app.config["OCORRENCIA_RESPOSTA_MAX_CARACTERES"]
+        if len(resposta) > limite:
+            raise ValidationError(f"A resposta deve ter no máximo {limite} caracteres.")
+
+        ocorrencia = _ocorrencia_da_organizacao_para_update(gestor, ocorrencia_id)
+
+        try:
+            ocorrencia.resposta = resposta
+            ocorrencia.respondida_em = datetime.now(UTC)
+            ocorrencia.respondida_por_id = gestor.id
+            NotificacaoService._criar_notificacao_interna(
+                usuario_id=str(ocorrencia.autor_id),
+                titulo="Sua ocorrência foi respondida",
+                mensagem=resposta,
+            )
+            db.session.commit()
+            audit_logger.log_user_action(
+                action="responder_ocorrencia",
+                user_id=gestor_id,
+                resource_type="ocorrencia",
+                resource_id=str(ocorrencia.id),
+            )
+            return ocorrencia
+        except Exception:
+            db.session.rollback()
+            logger.exception("Erro ao responder ocorrência")
+            raise AppError("Erro ao responder ocorrência", 500)
+
+    @staticmethod
+    def listar_minhas(user_id: str) -> list[Ocorrencia]:
+        """The author lists the incidents they reported, with the manager's reply."""
+        return (
+            db.session.query(Ocorrencia)
+            .filter(Ocorrencia.autor_id == user_id)
+            .order_by(Ocorrencia.created_at.desc())
+            .all()
+        )

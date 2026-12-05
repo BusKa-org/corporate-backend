@@ -3,6 +3,8 @@
 import logging
 from typing import Any
 
+from sqlalchemy import select
+
 from app.core.exceptions import (
     AppError,
     ConflictError,
@@ -13,14 +15,16 @@ from app.core.exceptions import (
 from app.models.base import db
 from app.models.enum import UserRole
 from app.models.onibus import Onibus
+from app.models.rota import Rota
 from app.models.user import User
+from app.utils.validators import validate_uuid
 
 logger = logging.getLogger(__name__)
 
 
 def list_all(user_id: str) -> list[Onibus]:
     """List all buses for user's organizacao."""
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         raise NotFoundError("Usuário não encontrado")
 
@@ -33,11 +37,11 @@ def get_by_id(user_id: str, onibus_id: str) -> Onibus:
 
     Raises: NotFoundError, ForbiddenError
     """
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         raise NotFoundError("Usuário não encontrado")
 
-    onibus = Onibus.query.get(onibus_id)
+    onibus = db.session.get(Onibus, validate_uuid(onibus_id, "ID do ônibus"))
     if not onibus:
         raise NotFoundError("Ônibus não encontrado")
 
@@ -53,7 +57,7 @@ def create_onibus(user_id: str, data: dict[str, Any]) -> Onibus:
 
     Raises: ForbiddenError, ValidationError, ConflictError, AppError
     """
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
 
     if not user or user.role != UserRole.GESTOR:
         raise ForbiddenError("Apenas gestores podem gerenciar a frota")
@@ -79,10 +83,10 @@ def create_onibus(user_id: str, data: dict[str, Any]) -> Onibus:
         db.session.commit()
         return novo_onibus
 
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        logger.error(f"Error creating bus: {e}")
-        raise AppError(f"Erro ao salvar ônibus: {str(e)}", 500)
+        logger.exception("Error creating bus")
+        raise AppError("Erro ao salvar ônibus", 500)
 
 
 def update_onibus(user_id: str, onibus_id: str, data: dict[str, Any]) -> Onibus:
@@ -91,12 +95,12 @@ def update_onibus(user_id: str, onibus_id: str, data: dict[str, Any]) -> Onibus:
 
     Raises: ForbiddenError, NotFoundError, ConflictError, AppError
     """
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
 
     if not user or user.role != UserRole.GESTOR:
         raise ForbiddenError("Apenas gestores podem gerenciar a frota")
 
-    onibus = Onibus.query.get(onibus_id)
+    onibus = db.session.get(Onibus, validate_uuid(onibus_id, "ID do ônibus"))
     if not onibus:
         raise NotFoundError("Ônibus não encontrado")
 
@@ -121,10 +125,10 @@ def update_onibus(user_id: str, onibus_id: str, data: dict[str, Any]) -> Onibus:
     try:
         db.session.commit()
         return onibus
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        logger.error(f"Error updating bus: {e}")
-        raise AppError(f"Erro ao atualizar ônibus: {str(e)}", 500)
+        logger.exception("Error updating bus")
+        raise AppError("Erro ao atualizar ônibus", 500)
 
 
 def delete_onibus(user_id: str, onibus_id: str) -> None:
@@ -133,12 +137,12 @@ def delete_onibus(user_id: str, onibus_id: str) -> None:
 
     Raises: ForbiddenError, NotFoundError, AppError
     """
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
 
     if not user or user.role != UserRole.GESTOR:
         raise ForbiddenError("Apenas gestores podem gerenciar a frota")
 
-    onibus = Onibus.query.get(onibus_id)
+    onibus = db.session.get(Onibus, validate_uuid(onibus_id, "ID do ônibus"))
     if not onibus:
         raise NotFoundError("Ônibus não encontrado")
 
@@ -146,6 +150,15 @@ def delete_onibus(user_id: str, onibus_id: str) -> None:
         raise ForbiddenError("Proibido alterar dados de outra organização")
 
     try:
+        # Routes first, as everywhere else: ON DELETE SET NULL writes them after the onibus row.
+        # shortcut: a route pointed here after this SELECT is written after the onibus row and can
+        # deadlock with a tx holding that route (Postgres aborts one), revisit if deadlocks show up.
+        db.session.execute(
+            select(Rota.id)
+            .where(Rota.veiculo_padrao_id == onibus.id)
+            .order_by(Rota.id)
+            .with_for_update(key_share=True)
+        ).all()
         db.session.delete(onibus)
         db.session.commit()
     except Exception as e:

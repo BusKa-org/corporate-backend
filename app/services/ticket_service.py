@@ -16,9 +16,9 @@ from app.models.rota import HorarioRota, Rota
 from app.models.ticket import MovimentoTicket, PoliticaTicket, SaldoTicket
 from app.models.user import Aluno, User
 from app.models.viagem import AlunosConfirmados
+from app.services import user_service
 from app.services.notificacao_service import NotificacaoService
 from app.services.ticket_saldo import FUSO, calcular_saldo, proxima_recarga_em
-from app.services.user_service import _get_gestor_or_403
 from app.utils import audit_logger, validate_uuid
 
 
@@ -450,7 +450,9 @@ def _copiar_campos(politica: PoliticaTicket, dados: dict[str, Any]) -> None:
 
 
 def criar_politica(gestor_id: str, dados: dict[str, Any]) -> PoliticaTicket:
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem criar políticas de ticket")
+    gestor = user_service._get_gestor_or_403(
+        gestor_id, "Apenas gestores podem criar políticas de ticket"
+    )
 
     politica = PoliticaTicket(organizacao_id=gestor.organizacao_id)
     if dados.get("grupo_id") is not None:
@@ -473,7 +475,9 @@ def criar_politica(gestor_id: str, dados: dict[str, Any]) -> PoliticaTicket:
 
 
 def listar_politicas(gestor_id: str, grupo_id: str | None, usuario_id: str | None):
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem listar políticas de ticket")
+    gestor = user_service._get_gestor_or_403(
+        gestor_id, "Apenas gestores podem listar políticas de ticket"
+    )
     consulta = PoliticaTicket.query.filter_by(organizacao_id=gestor.organizacao_id)
     if grupo_id is not None:
         consulta = consulta.filter_by(grupo_id=validate_uuid(grupo_id, "Grupo"))
@@ -483,13 +487,17 @@ def listar_politicas(gestor_id: str, grupo_id: str | None, usuario_id: str | Non
 
 
 def obter_politica(gestor_id: str, politica_id: str) -> PoliticaTicket:
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem ver políticas de ticket")
+    gestor = user_service._get_gestor_or_403(
+        gestor_id, "Apenas gestores podem ver políticas de ticket"
+    )
     return _politica_da_organizacao(gestor, politica_id)
 
 
 def atualizar_politica(gestor_id: str, politica_id: str, dados: dict[str, Any]) -> PoliticaTicket:
     """Muda só os campos enviados. O alvo (organização, grupo ou pessoa) não muda."""
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem editar políticas de ticket")
+    gestor = user_service._get_gestor_or_403(
+        gestor_id, "Apenas gestores podem editar políticas de ticket"
+    )
     politica = _politica_da_organizacao(gestor, politica_id)
 
     with transactional():
@@ -506,7 +514,9 @@ def atualizar_politica(gestor_id: str, politica_id: str, dados: dict[str, Any]) 
 
 
 def apagar_politica(gestor_id: str, politica_id: str) -> None:
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem apagar políticas de ticket")
+    gestor = user_service._get_gestor_or_403(
+        gestor_id, "Apenas gestores podem apagar políticas de ticket"
+    )
     politica = _politica_da_organizacao(gestor, politica_id)
 
     com_historico = MovimentoTicket.query.filter_by(politica_id=politica.id).first()
@@ -599,7 +609,7 @@ def _membros_atuais(grupo: Grupo) -> list:
 
 
 def conceder_tickets(gestor_id: str, dados: dict[str, Any]) -> dict[str, Any]:
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem conceder tickets")
+    gestor = user_service._get_gestor_or_403(gestor_id, "Apenas gestores podem conceder tickets")
     politica = _politica_da_organizacao(gestor, dados["politica_id"])
     if politica.tipo == TipoPoliticaTicket.ILIMITADO:
         raise ValidationError("Política ILIMITADO não recebe concessão de tickets")
@@ -688,7 +698,9 @@ def _consulta_de_movimentos():
 def listar_movimentos(
     gestor_id: str, usuario_id: str | None, politica_id: str | None, limite: int
 ) -> list[dict[str, Any]]:
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem ver o histórico de tickets")
+    gestor = user_service._get_gestor_or_403(
+        gestor_id, "Apenas gestores podem ver o histórico de tickets"
+    )
     consulta = _consulta_de_movimentos().filter(
         PoliticaTicket.organizacao_id == gestor.organizacao_id
     )

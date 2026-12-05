@@ -1,14 +1,16 @@
-"""Grupos de passageiros: cadastro, membros com histórico e relatório de viagens."""
+"""Passenger groups: CRUD, members with history and the trip report."""
 
-from datetime import date, timedelta
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app.models.convite import Convite
-from app.models.enum import StatusViagem
+from app.models.enum import StatusViagem, UserStatus
 from app.models.grupo import Grupo, GrupoMembro, RegraEmailGrupo
 from tests.factories.viagem_factory import AlunosConfirmadosFactory, ViagemFactory
 
 SENHA = "StrongPass123!"
-HOJE = date.today()
+# The app counts days in the organization's time zone, not the server's.
+HOJE = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
 
 
 def _criar_grupo(gestor, nome="Visitantes", **campos):
@@ -28,7 +30,7 @@ def _membros(gestor, grupo_id):
 
 
 def _vinculo(_db, grupo_id, aluno, inicio, fim=None):
-    """Vínculo com datas escolhidas, para testar períodos sem esperar dias passarem."""
+    """Membership with chosen dates, to test periods without waiting for days to pass."""
     vinculo = GrupoMembro(grupo_id=grupo_id, usuario_id=aluno.id, data_inicio=inicio, data_fim=fim)
     _db.session.add(vinculo)
     _db.session.commit()
@@ -48,7 +50,7 @@ def _confirmar(_db, aluno, dias_atras, status, confirmacao=True, embarcou=False)
     return viagem
 
 
-# ---------- grupos ----------
+# ---------- groups ----------
 
 
 def test_gestor_cria_lista_edita_e_apaga_grupo(gestor):
@@ -73,6 +75,18 @@ def test_so_gestor_mexe_em_grupos(aluno, motorista):
     assert motorista.client.get("/v1/grupos").status_code == 403
 
 
+def test_gestor_nao_ativo_so_le_grupos(gestor, aluno, _db):
+    grupo_id = _criar_grupo(gestor)
+    gestor.user.status = UserStatus.PENDING_SIGNUP
+    _db.session.commit()
+
+    assert gestor.client.get("/v1/grupos").status_code == 200
+    assert gestor.client.post("/v1/grupos", json={"nome": "Outro"}).status_code == 403
+    assert gestor.client.put(f"/v1/grupos/{grupo_id}", json={"nome": "X"}).status_code == 403
+    assert _adicionar(gestor, grupo_id, aluno.user).status_code == 403
+    assert gestor.client.delete(f"/v1/grupos/{grupo_id}").status_code == 403
+
+
 def test_outra_organizacao_nao_ve_nem_altera(gestor, other_gestor):
     grupo_id = _criar_grupo(gestor)
 
@@ -92,7 +106,7 @@ def test_datas_invalidas_e_nome_repetido(gestor, other_gestor):
     outro_id = _criar_grupo(gestor, "Outro")
     assert gestor.client.post("/v1/grupos", json={"nome": "Repetido"}).status_code == 409
     assert gestor.client.put(f"/v1/grupos/{outro_id}", json={"nome": "Repetido"}).status_code == 409
-    # O mesmo nome em outra organização é permitido.
+    # The same name in another organization is allowed.
     _criar_grupo(other_gestor, "Repetido")
 
 
@@ -108,7 +122,7 @@ def test_grupo_ativo_depende_das_datas(gestor):
     assert ativos == {futuro: False, encerrado: False, sem_datas: True}
 
 
-# ---------- membros ----------
+# ---------- members ----------
 
 
 def test_adicionar_remover_e_readicionar_guarda_o_historico(gestor, aluno, _db):
@@ -169,7 +183,7 @@ def test_apagar_grupo_leva_os_vinculos(gestor, aluno, _db):
     assert GrupoMembro.query.count() == 0
 
 
-# ---------- relatório de viagens ----------
+# ---------- trip report ----------
 
 
 def test_relatorio_conta_so_as_viagens_do_periodo_do_vinculo(gestor, aluno, _db):
@@ -207,6 +221,18 @@ def test_relatorio_para_no_fim_do_grupo_e_volta_a_contar_ao_estender(gestor, alu
     assert membro["atual"] is True
 
 
+def test_relatorio_comeca_no_inicio_do_grupo_se_for_depois_do_vinculo(gestor, aluno, _db):
+    inicio = (HOJE - timedelta(days=4)).isoformat()
+    grupo_id = _criar_grupo(gestor, data_inicio=inicio)
+    _vinculo(_db, grupo_id, aluno.user, HOJE - timedelta(days=10))
+    _confirmar(_db, aluno.user, 6, StatusViagem.FINALIZADA)
+    _confirmar(_db, aluno.user, 2, StatusViagem.FINALIZADA)
+
+    membro = _membros(gestor, grupo_id)[0]
+
+    assert membro["viagens_finalizadas"] == 1
+
+
 def test_vinculos_antigos_contam_cada_um_o_seu_periodo(gestor, aluno, _db):
     grupo_id = _criar_grupo(gestor)
     _vinculo(_db, grupo_id, aluno.user, HOJE - timedelta(days=20), HOJE - timedelta(days=15))
@@ -217,7 +243,7 @@ def test_vinculos_antigos_contam_cada_um_o_seu_periodo(gestor, aluno, _db):
 
     membros = _membros(gestor, grupo_id)
 
-    # Ordem: o vínculo mais recente primeiro.
+    # Most recent membership first.
     assert membros[0]["viagens_finalizadas"] == 1
     assert membros[1]["viagens_finalizadas"] == 1
 
@@ -233,7 +259,7 @@ def test_pessoa_em_dois_grupos_tem_a_viagem_contada_nos_dois(gestor, aluno, _db)
     assert _membros(gestor, grupo_b)[0]["viagens_finalizadas"] == 1
 
 
-# ---------- exclusão de conta ----------
+# ---------- account deletion ----------
 
 
 def test_excluir_conta_fecha_os_vinculos_abertos(gestor, aluno, _db):
@@ -249,7 +275,7 @@ def test_excluir_conta_fecha_os_vinculos_abertos(gestor, aluno, _db):
     assert membros[0]["data_fim"] == HOJE.isoformat()
 
 
-# ---------- subgrupos ----------
+# ---------- subgroups ----------
 
 
 def _por_grupo(membros, grupo_nome):
@@ -287,9 +313,13 @@ def test_pai_invalido_e_recusado(gestor, other_gestor):
 
     proprio = gestor.client.put(f"/v1/grupos/{solto}", json={"grupo_pai_id": solto})
     assert proprio.status_code == 400
-    # Quem já tem filhos não pode virar filho.
+    # A group with children cannot become a child.
     com_filhos = gestor.client.put(f"/v1/grupos/{raiz}", json={"grupo_pai_id": solto})
     assert com_filhos.status_code == 400
+    inexistente = gestor.client.put(
+        f"/v1/grupos/{solto}", json={"grupo_pai_id": "00000000-0000-4000-8000-000000000000"}
+    )
+    assert inexistente.status_code == 400
 
 
 def test_trocar_e_remover_o_pai_pelo_put(gestor):
@@ -323,7 +353,7 @@ def test_relatorio_do_pai_inclui_o_filho_e_o_do_filho_nao_inclui_o_pai(gestor, a
     assert no_pai[0]["grupo_nome"] == "Filho"
     assert no_pai[0]["atual"] is True
 
-    # Quem também entra no pai aparece em duas linhas, uma por vínculo.
+    # Someone also in the parent shows up twice, one row per membership.
     assert _adicionar(gestor, pai, aluno.user).status_code == 201
     no_pai = _membros(gestor, pai)
     assert len(no_pai) == 2
@@ -362,6 +392,17 @@ def test_periodo_de_cada_vinculo_usa_as_datas_do_grupo_dele(gestor, aluno, _db):
     assert linha["atual"] is False
 
 
+def test_relatorio_do_pai_para_no_fim_do_pai(gestor, aluno, _db):
+    pai = _criar_grupo(gestor, "Pai", data_fim=(HOJE - timedelta(days=3)).isoformat())
+    filho = _criar_grupo(gestor, "Filho", grupo_pai_id=pai)
+    _vinculo(_db, filho, aluno.user, HOJE - timedelta(days=10))
+    _confirmar(_db, aluno.user, 5, StatusViagem.FINALIZADA)
+    _confirmar(_db, aluno.user, 1, StatusViagem.FINALIZADA)
+
+    assert _membros(gestor, pai)[0]["viagens_finalizadas"] == 1
+    assert _membros(gestor, filho)[0]["viagens_finalizadas"] == 2
+
+
 def test_datas_do_filho_nao_dependem_das_do_pai(gestor):
     pai = _criar_grupo(gestor, "Pai", data_fim=(HOJE + timedelta(days=5)).isoformat())
 
@@ -377,7 +418,7 @@ def test_datas_do_filho_nao_dependem_das_do_pai(gestor):
     assert resposta.status_code == 201
 
 
-# ---------- regras de e-mail e sugestão de grupos ----------
+# ---------- e-mail rules and group suggestions ----------
 
 
 def _regra(gestor, grupo_id, dominio):

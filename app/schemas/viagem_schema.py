@@ -4,11 +4,10 @@ from datetime import date, datetime
 from typing import Any
 
 from marshmallow import ValidationError as MarshmallowValidationError, fields, validates_schema
-from marshmallow.validate import OneOf, Range
+from marshmallow.validate import Length, OneOf, Range
 
 from app.models.enum import StatusViagem
-from app.schemas.common import BaseSchema
-from app.schemas.validators import validate_uuid4
+from app.schemas.common import BaseSchema, PaginacaoQuerySchema
 
 # -------------------------
 # Common helpers / fields
@@ -81,6 +80,7 @@ class ViagemCreateRequestSchema(BaseSchema):
 
     rota_id = fields.UUID(required=True)
     data = fields.Date(required=True)
+    horario_rota_id = fields.UUID(load_default=None, allow_none=True)
 
 
 class ViagemConfirmacaoRequestSchema(BaseSchema):
@@ -103,7 +103,20 @@ class ViagemAcaoRequestSchema(BaseSchema):
     acao = fields.String(required=True, validate=OneOf(["INICIAR", "FINALIZAR"]))
 
 
-class ViagemListQuerySchema(BaseSchema):
+class ViagemCancelarRequestSchema(BaseSchema):
+    """PUT /viagens/<id>/cancelar"""
+
+    motivo = fields.String(load_default=None, allow_none=True, validate=Length(max=255))
+
+
+class LocalizacaoRequestSchema(BaseSchema):
+    """POST /viagens/<id>/localizacao and /localizacao-aluno"""
+
+    latitude = fields.Float(required=True, validate=Range(min=-90, max=90))
+    longitude = fields.Float(required=True, validate=Range(min=-180, max=180))
+
+
+class ViagemListQuerySchema(PaginacaoQuerySchema):
     """GET /viagens?data_inicio=...&status=..."""
 
     # NOTE: these are query params, so everything comes as string.
@@ -111,12 +124,8 @@ class ViagemListQuerySchema(BaseSchema):
     data_fim = DateISOField(required=False, allow_none=True)
 
     status = EnumByNameField(StatusViagem, required=False, allow_none=True)
-    motorista_id = fields.String(required=False, allow_none=True, validate=validate_uuid4)
-    rota_id = fields.String(required=False, allow_none=True, validate=validate_uuid4)
-
-    # Optional pagination (even if you don't use yet, it makes "total" correct later)
-    page = fields.Integer(required=False, load_default=1, validate=Range(min=1))
-    per_page = fields.Integer(required=False, load_default=20, validate=Range(min=1, max=100))
+    motorista_id = fields.UUID(required=False, allow_none=True)
+    rota_id = fields.UUID(required=False, allow_none=True)
 
     @validates_schema
     def validate_date_range(self, data: dict[str, Any], **kwargs) -> None:
@@ -131,6 +140,15 @@ class ViagemListQuerySchema(BaseSchema):
 # ==========================================
 
 
+def _rota_da_viagem(obj):
+    # On-demand trips have no horario_rota; older fixed trips may lack rota_id.
+    if obj.rota:
+        return obj.rota
+    if obj.horario_rota:
+        return obj.horario_rota.rota
+    return None
+
+
 class MessageResponseSchema(BaseSchema):
     message = fields.String(required=True)
 
@@ -138,6 +156,14 @@ class MessageResponseSchema(BaseSchema):
 class ViagemAlunoConfirmacaoResponseSchema(BaseSchema):
     aluno_id = fields.String()
     nome = fields.String(attribute="aluno.nome")
+    # The driver checks the photo at boarding (RF-17) and sees who needs help.
+    foto_url = fields.String(attribute="aluno.foto_url", dump_default=None)
+    necessidades_acessibilidade = fields.List(
+        fields.String(), attribute="aluno.necessidades_acessibilidade"
+    )
+    observacao_acessibilidade = fields.String(
+        attribute="aluno.observacao_acessibilidade", dump_default=None
+    )
     confirmacao = fields.Boolean()
     ponto_embarque = fields.String(attribute="ponto_embarque.apelido")
     ponto_destino = fields.String(attribute="ponto_destino.apelido")
@@ -159,10 +185,10 @@ class ViagemResponseSchema(BaseSchema):
     motorista_nome = fields.String(attribute="motorista.nome", dump_default="Sem Motorista")
     veiculo_placa = fields.String(attribute="veiculo.placa", dump_default="Sem Veículo")
 
-    # Schedule info
     horario_inicio = fields.Method("get_horario_inicio")
     horario_fim = fields.DateTime(attribute="fim_real")
     inicio_real = fields.DateTime()  # Actual start time for elapsed calculation
+    buffer_fim = fields.DateTime()
     tipo = fields.Method("get_tipo")
     rota_id = fields.Method("get_rota_id")
     rota_nome = fields.Method("get_rota_nome")
@@ -172,14 +198,14 @@ class ViagemResponseSchema(BaseSchema):
         fields.Nested(ViagemAlunoConfirmacaoResponseSchema), attribute="alunos_confirmados"
     )
 
-    # Counts for dashboard
     total_alunos = fields.Method("get_total_alunos")
     alunos_confirmados_count = fields.Method("get_alunos_confirmados_count")
 
     def get_total_alunos(self, obj):
         """Total students enrolled in the route."""
-        if obj.horario_rota and obj.horario_rota.rota:
-            return len(obj.horario_rota.rota.alunos_inscritos)
+        rota = _rota_da_viagem(obj)
+        if rota:
+            return len(rota.alunos_inscritos)
         return 0
 
     def get_alunos_confirmados_count(self, obj):
@@ -205,21 +231,19 @@ class ViagemResponseSchema(BaseSchema):
         return None
 
     def get_rota_id(self, obj):
-        if obj.horario_rota and obj.horario_rota.rota:
-            return str(obj.horario_rota.rota.id)
-        return None
+        rota = _rota_da_viagem(obj)
+        return str(rota.id) if rota else None
 
     def get_rota_nome(self, obj):
-        if obj.horario_rota and obj.horario_rota.rota:
-            return obj.horario_rota.rota.nome
-        return None
+        rota = _rota_da_viagem(obj)
+        return rota.nome if rota else None
 
     origem = fields.Method("get_origem")
     destino = fields.Method("get_destino")
 
     def get_origem(self, obj):
-        if obj.horario_rota and obj.horario_rota.rota:
-            rota = obj.horario_rota.rota
+        rota = _rota_da_viagem(obj)
+        if rota:
             if rota.pontos_padrao and len(rota.pontos_padrao) > 0:
                 primeiro_ponto = sorted(rota.pontos_padrao, key=lambda p: p.ordem)[0]
                 if primeiro_ponto.ponto:
@@ -227,8 +251,8 @@ class ViagemResponseSchema(BaseSchema):
         return None
 
     def get_destino(self, obj):
-        if obj.horario_rota and obj.horario_rota.rota:
-            rota = obj.horario_rota.rota
+        rota = _rota_da_viagem(obj)
+        if rota:
             if rota.pontos_padrao and len(rota.pontos_padrao) > 0:
                 ultimo_ponto = sorted(rota.pontos_padrao, key=lambda p: p.ordem)[-1]
                 if ultimo_ponto.ponto:
@@ -238,7 +262,7 @@ class ViagemResponseSchema(BaseSchema):
     alunos_embarcados_count = fields.Method("get_alunos_embarcados_count")
 
     def get_alunos_embarcados_count(self, obj):
-        """Conta apenas os alunos que a catraca/geofencing registrou (embarcou=True)"""
+        """Counts only students the turnstile/geofencing recorded as boarded (embarcou=True)"""
         if obj.alunos_confirmados:
             return sum(1 for a in obj.alunos_confirmados if a.embarcou)
         return 0
@@ -278,10 +302,11 @@ class ViagemAgendaAlunoResponseSchema(BaseSchema):
 
     def get_total_alunos(self, obj):
         """Total students subscribed to the route."""
-        if obj.horario_rota and obj.horario_rota.rota:
+        rota = _rota_da_viagem(obj)
+        if rota:
             from app.models.rota import RotaAluno
 
-            return RotaAluno.query.filter_by(rota_id=obj.horario_rota.rota.id).count()
+            return RotaAluno.query.filter_by(rota_id=rota.id).count()
         return 0
 
     def _find_confirmacao(self, obj):
@@ -304,11 +329,11 @@ class ViagemAgendaAlunoResponseSchema(BaseSchema):
         return obj.horario_rota.sentido.name if obj.horario_rota else None
 
     def get_rota_id(self, obj):
-        rota = obj.horario_rota.rota if obj.horario_rota else None
+        rota = _rota_da_viagem(obj)
         return str(rota.id) if rota else None
 
     def get_rota_nome(self, obj):
-        rota = obj.horario_rota.rota if obj.horario_rota else None
+        rota = _rota_da_viagem(obj)
         return rota.nome if rota else None
 
     def get_status_confirmacao(self, obj):
@@ -318,6 +343,23 @@ class ViagemAgendaAlunoResponseSchema(BaseSchema):
     def get_ponto_embarque_id(self, obj):
         c = self._find_confirmacao(obj)
         return str(c.ponto_embarque_id) if (c and c.ponto_embarque_id) else None
+
+
+# On-demand route declaration (RF-13)
+
+
+class DeclaracaoTrajetoRequestSchema(BaseSchema):
+    """RF-13: origin and destination among the circuit's fixed stops."""
+
+    ponto_origem_id = fields.UUID(required=True)
+    ponto_destino_id = fields.UUID(required=True)
+
+    @validates_schema
+    def validate_pontos(self, data: dict[str, Any], **kwargs) -> None:
+        if data.get("ponto_origem_id") == data.get("ponto_destino_id"):
+            raise MarshmallowValidationError(
+                {"ponto_destino_id": ["A origem e o destino precisam ser pontos diferentes."]}
+            )
 
 
 class ViagemListResponseSchema(BaseSchema):

@@ -1,4 +1,4 @@
-"""Grupos de passageiros: o gestor cria grupos e controla quem participa deles."""
+"""Passenger groups: the manager creates groups and controls who belongs to them."""
 
 import re
 from datetime import date
@@ -11,7 +11,7 @@ from app.core.transaction import transactional
 from app.models.base import db
 from app.models.convite import Convite
 from app.models.enum import StatusViagem, UserStatus
-from app.models.grupo import Grupo, GrupoMembro, RegraEmailGrupo, convite_grupo
+from app.models.grupo import Grupo, GrupoMembro, RegraEmailGrupo, convite_grupo, hoje
 from app.models.user import Aluno, User
 from app.models.viagem import AlunosConfirmados, Viagem
 from app.services.user_service import _get_gestor_or_403
@@ -43,13 +43,15 @@ def _pai_como_uuid(valor: str | None):
 
 
 def _validar_pai(grupo: Grupo) -> None:
-    """Um nível só: o pai é um grupo raiz da mesma organização, e quem tem filhos não tem pai."""
+    """One level only: the parent is a root group of the same organization; a parent has no parent."""
     if grupo.grupo_pai_id is None:
         return
     if grupo.grupo_pai_id == grupo.id:
         raise ValidationError("Um grupo não pode ser pai de si mesmo")
 
-    pai = db.session.get(Grupo, grupo.grupo_pai_id)
+    # No autoflush: flushing the pending edit first turns a bad parent id into an FK error.
+    with db.session.no_autoflush:
+        pai = db.session.get(Grupo, grupo.grupo_pai_id)
     if pai is None or pai.organizacao_id != grupo.organizacao_id:
         raise ValidationError("Grupo pai inválido")
     if pai.grupo_pai_id is not None:
@@ -64,7 +66,7 @@ def _validar_datas(data_inicio: date | None, data_fim: date | None) -> None:
 
 
 def _validar_nome_livre(grupo: Grupo) -> None:
-    # Sem autoflush, o nome repetido chega aqui e não vira erro genérico de integridade.
+    # No autoflush: otherwise a duplicate name surfaces as a generic IntegrityError.
     with db.session.no_autoflush:
         repetido = Grupo.query.filter(
             Grupo.organizacao_id == grupo.organizacao_id,
@@ -75,11 +77,13 @@ def _validar_nome_livre(grupo: Grupo) -> None:
         raise ConflictError("Já existe um grupo com este nome", field="nome")
 
 
-# ─── Grupos ────────────────────────────────────────────────────────────────────
+# ─── Groups ────────────────────────────────────────────────────────────────────
 
 
 def criar_grupo(gestor_id: str, dados: dict[str, Any]) -> Grupo:
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem criar grupos")
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem criar grupos", require_active=True
+    )
     _validar_datas(dados.get("data_inicio"), dados.get("data_fim"))
 
     grupo = Grupo(
@@ -111,8 +115,10 @@ def listar_grupos(gestor_id: str) -> list[Grupo]:
 
 
 def atualizar_grupo(gestor_id: str, grupo_id: str, dados: dict[str, Any]) -> Grupo:
-    """Muda só os campos enviados. Mandar `data_fim: null` reabre o grupo."""
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem editar grupos")
+    """Updates only the fields sent. Sending `data_fim: null` reopens the group."""
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem editar grupos", require_active=True
+    )
     grupo = _grupo_da_organizacao(gestor, grupo_id)
 
     with transactional():
@@ -135,8 +141,10 @@ def atualizar_grupo(gestor_id: str, grupo_id: str, dados: dict[str, Any]) -> Gru
 
 
 def apagar_grupo(gestor_id: str, grupo_id: str) -> None:
-    """Apaga o grupo e, em cascata, o histórico de vínculos dele. Bloqueado se tiver subgrupos."""
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem apagar grupos")
+    """Deletes the group and, by cascade, its membership history. Blocked if it has subgroups."""
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem apagar grupos", require_active=True
+    )
     grupo = _grupo_da_organizacao(gestor, grupo_id)
     if _tem_filhos(grupo):
         raise ConflictError("Apague os subgrupos antes de apagar este grupo")
@@ -152,7 +160,7 @@ def apagar_grupo(gestor_id: str, grupo_id: str) -> None:
     )
 
 
-# ─── Membros ───────────────────────────────────────────────────────────────────
+# ─── Members ───────────────────────────────────────────────────────────────────
 
 
 def _vinculo_aberto(grupo_id, usuario_id) -> GrupoMembro | None:
@@ -164,7 +172,9 @@ def _vinculo_aberto(grupo_id, usuario_id) -> GrupoMembro | None:
 
 
 def adicionar_membro(gestor_id: str, grupo_id: str, usuario_id: str) -> GrupoMembro:
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem adicionar membros")
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem adicionar membros", require_active=True
+    )
     grupo = _grupo_da_organizacao(gestor, grupo_id)
     if grupo.encerrado:
         raise ConflictError("O grupo está encerrado")
@@ -192,8 +202,10 @@ def adicionar_membro(gestor_id: str, grupo_id: str, usuario_id: str) -> GrupoMem
 
 
 def remover_membro(gestor_id: str, grupo_id: str, usuario_id: str) -> None:
-    """Fecha o vínculo aberto. O histórico fica, e quem volta ganha um vínculo novo."""
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem remover membros")
+    """Closes the open membership. History is kept; rejoining creates a new one."""
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem remover membros", require_active=True
+    )
     grupo = _grupo_da_organizacao(gestor, grupo_id)
 
     vinculo = _vinculo_aberto(grupo.id, validate_uuid(usuario_id, "Passageiro"))
@@ -201,7 +213,7 @@ def remover_membro(gestor_id: str, grupo_id: str, usuario_id: str) -> None:
         raise NotFoundError("O passageiro não participa deste grupo")
 
     with transactional():
-        vinculo.data_fim = date.today()
+        vinculo.data_fim = hoje()
 
     audit_logger.log_user_action(
         action="remover_membro_grupo",
@@ -213,20 +225,33 @@ def remover_membro(gestor_id: str, grupo_id: str, usuario_id: str) -> None:
 
 
 def listar_membros(gestor_id: str, grupo_id: str) -> list[dict[str, Any]]:
-    """Vínculos do grupo e dos subgrupos dele, atuais e antigos, com as viagens de cada um."""
+    """Current and past memberships of the group and its subgroups, with trip counts."""
     gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem ver os membros")
     grupo = _grupo_da_organizacao(gestor, grupo_id)
 
-    # Quem está num subgrupo conta como membro do pai.
+    # A subgroup member also counts as a parent member.
     grupo_ids = [grupo.id]
     for filho in Grupo.query.filter(Grupo.grupo_pai_id == grupo.id).all():
         grupo_ids.append(filho.id)
 
-    # O período de um vínculo termina na saída da pessoa, no fim do grupo dele ou hoje, o que vier antes.
-    hoje = date.today()
-    fim_do_periodo = func.least(
-        func.coalesce(GrupoMembro.data_fim, hoje), func.coalesce(Grupo.data_fim, hoje), hoje
-    )
+    # A membership period ends at the earliest of: leaving, its group's end, today.
+    dia = hoje()
+    inicios: list[Any] = [
+        GrupoMembro.data_inicio,
+        func.coalesce(Grupo.data_inicio, GrupoMembro.data_inicio),
+    ]
+    fins: list[Any] = [
+        func.coalesce(GrupoMembro.data_fim, dia),
+        func.coalesce(Grupo.data_fim, dia),
+        dia,
+    ]
+    # A subgroup membership counts for the parent only inside the parent's own period.
+    if grupo.data_inicio is not None:
+        inicios.append(grupo.data_inicio)
+    if grupo.data_fim is not None:
+        fins.append(grupo.data_fim)
+    inicio_do_periodo = func.greatest(*inicios)
+    fim_do_periodo = func.least(*fins)
 
     linhas = (
         db.session.query(
@@ -247,7 +272,7 @@ def listar_membros(gestor_id: str, grupo_id: str) -> list[dict[str, Any]]:
         .outerjoin(
             Viagem,
             (Viagem.id == AlunosConfirmados.viagem_id)
-            & (Viagem.data >= GrupoMembro.data_inicio)
+            & (Viagem.data >= inicio_do_periodo)
             & (Viagem.data <= fim_do_periodo),
         )
         .filter(GrupoMembro.grupo_id.in_(grupo_ids))
@@ -275,7 +300,7 @@ def listar_membros(gestor_id: str, grupo_id: str) -> list[dict[str, Any]]:
     return membros
 
 
-# ─── Regras de e-mail ──────────────────────────────────────────────────────────
+# ─── E-mail rules ──────────────────────────────────────────────────────────────
 
 
 def _normalizar_dominio(texto: str) -> str:
@@ -288,7 +313,9 @@ def _normalizar_dominio(texto: str) -> str:
 
 
 def criar_regra_email(gestor_id: str, grupo_id: str, dados: dict[str, Any]) -> RegraEmailGrupo:
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem cadastrar regras de e-mail")
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem cadastrar regras de e-mail", require_active=True
+    )
     grupo = _grupo_da_organizacao(gestor, grupo_id)
     dominio = _normalizar_dominio(dados["dominio"])
 
@@ -319,7 +346,9 @@ def listar_regras_email(gestor_id: str, grupo_id: str) -> list[RegraEmailGrupo]:
 
 
 def apagar_regra_email(gestor_id: str, grupo_id: str, regra_id: str) -> None:
-    gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem apagar regras de e-mail")
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem apagar regras de e-mail", require_active=True
+    )
     grupo = _grupo_da_organizacao(gestor, grupo_id)
 
     regra = db.session.get(RegraEmailGrupo, validate_uuid(regra_id, "Regra"))
@@ -339,15 +368,15 @@ def apagar_regra_email(gestor_id: str, grupo_id: str, regra_id: str) -> None:
 
 
 def sugerir_grupos(gestor_id: str, email: str) -> list[Grupo]:
-    """Grupos sugeridos para o e-mail, do domínio mais específico para o mais geral.
+    """Groups suggested for the e-mail, most specific domain first. Writes nothing.
 
-    `ana@aluno.nubank.com` casa as regras `aluno.nubank.com` e `nubank.com`. Grupo encerrado
-    fica de fora, e um grupo com regra nos dois domínios aparece uma vez. Não grava nada.
+    `ana@aluno.nubank.com` matches rules `aluno.nubank.com` and `nubank.com`. Ended groups
+    are skipped, and a group matching both domains appears once.
     """
     gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem pedir sugestões de grupo")
     dominio = validate_email(email).split("@")[1]
 
-    # Tira o rótulo da esquerda enquanto sobrar um ponto, então "com" nunca é candidato.
+    # Drop the leftmost label while a dot remains, so a bare TLD like "com" never matches.
     candidatos: list[str] = []
     rotulos = dominio.split(".")
     while len(rotulos) >= 2:
@@ -373,11 +402,11 @@ def sugerir_grupos(gestor_id: str, email: str) -> list[Grupo]:
     return sugeridos
 
 
-# ─── Convite ───────────────────────────────────────────────────────────────────
+# ─── Invitation ────────────────────────────────────────────────────────────────
 
 
 def grupos_do_convite(valores: Any, organizacao_id) -> list[Grupo]:
-    """Grupos pedidos no convite. Cada um precisa ser da organização e não estar encerrado."""
+    """Groups requested on an invitation. Each must belong to the organization and not be ended."""
     if valores is None:
         return []
     if not isinstance(valores, list):
@@ -396,7 +425,7 @@ def grupos_do_convite(valores: Any, organizacao_id) -> list[Grupo]:
 
 
 def entrar_nos_grupos_do_convite(convite: Convite, aluno: Aluno) -> None:
-    """Chamado dentro da transação que conclui o convite. Grupo que encerrou nesse meio tempo é ignorado."""
+    """Runs inside the transaction that completes the invitation. Groups ended meanwhile are skipped."""
     grupos = (
         Grupo.query.join(convite_grupo, convite_grupo.c.grupo_id == Grupo.id)
         .filter(convite_grupo.c.convite_id == convite.id)
