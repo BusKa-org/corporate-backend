@@ -29,6 +29,20 @@ from app.utils import audit_logger, validate_cpf, validate_email, validate_passw
 logger = logging.getLogger(__name__)
 
 
+def senha_como_cadastrada(senha_hash: str, senha: str) -> str:
+    """The typed password in the form that matches the hash.
+
+    Hashes made before buska_core came from the stripped password, so a password typed
+    with surrounding spaces is retried stripped.
+    """
+    aparada = senha.strip()
+    if aparada == senha or core_auth.verify_password(senha_hash, senha):
+        return senha
+    if core_auth.verify_password(senha_hash, aparada):
+        return aparada
+    return senha
+
+
 def login_user(data: dict[str, Any]) -> dict[str, Any]:
     """
     Authenticate user and return JWT token.
@@ -77,11 +91,9 @@ def login_user(data: dict[str, Any]) -> dict[str, Any]:
         logger.info(f"Login attempt for non-existent user: {email}")
         raise UnauthorizedError("Credenciais inválidas")
 
-    # Hashes made before buska_core came from a stripped password.
-    senha_confere = core_auth.verify_password(user.senha_hash, password)
-    if not senha_confere and password != password.strip():
-        senha_confere = core_auth.verify_password(user.senha_hash, password.strip())
-    if not senha_confere:
+    if not core_auth.verify_password(
+        user.senha_hash, senha_como_cadastrada(user.senha_hash, password)
+    ):
         audit_logger.log_auth(
             action="login_attempt",
             user_id=str(user.id),

@@ -28,6 +28,7 @@ from app.models.user import Aluno, User
 from app.models.viagem import AlunosConfirmados, Viagem
 from app.services import solicitacoes_service
 from app.services.aluno_service import apagar_foto
+from app.services.auth_service import senha_como_cadastrada
 from app.services.consentimento_service import VERSAO_TERMO_VIGENTE
 from app.utils import audit_logger
 
@@ -115,7 +116,7 @@ def excluir_conta(user_id: str, email: str, senha: str) -> None:
     assert isinstance(user, Aluno)
 
     email_confere = email.strip().lower() == user.email.lower()
-    senha_confere = verify_password(user.senha_hash, senha)
+    senha_confere = verify_password(user.senha_hash, senha_como_cadastrada(user.senha_hash, senha))
     if not email_confere or not senha_confere:
         audit_logger.log_security_event(
             event_type="failed_account_deletion",
