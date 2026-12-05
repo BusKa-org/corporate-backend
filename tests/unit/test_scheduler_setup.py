@@ -70,6 +70,10 @@ def test_init_scheduler_registra_todos_os_jobs(scheduler_app, sched, monkeypatch
     _iniciar(scheduler_app, sched, True, monkeypatch)
 
     assert {job.id for job in sched.get_jobs()} == JOBS_ESPERADOS
+    # The shared job store pickles each job: no Flask app in args, func importable by name.
+    for job in sched.get_jobs():
+        assert job.args == ()
+        assert ":" in job.func_ref
 
 
 def test_init_scheduler_nao_registra_nada_sem_run_scheduler(scheduler_app, sched, monkeypatch):
