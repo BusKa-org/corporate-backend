@@ -712,7 +712,7 @@ def listar_movimentos(
         consulta = consulta.filter(
             MovimentoTicket.politica_id == validate_uuid(politica_id, "Política")
         )
-    consulta = consulta.order_by(MovimentoTicket.created_at.desc()).limit(min(limite, 500))
+    consulta = consulta.order_by(MovimentoTicket.created_at.desc()).limit(max(1, min(limite, 500)))
     return _linhas_de_movimento(consulta.all())
 
 
@@ -724,6 +724,6 @@ def listar_movimentos_do_aluno(user_id: str, limite: int) -> list[dict[str, Any]
         _consulta_de_movimentos()
         .filter(MovimentoTicket.usuario_id == aluno.usuario_id)
         .order_by(MovimentoTicket.created_at.desc())
-        .limit(min(limite, 500))
+        .limit(max(1, min(limite, 500)))
     )
     return _linhas_de_movimento(consulta.all())

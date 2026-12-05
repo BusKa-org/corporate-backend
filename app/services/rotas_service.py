@@ -534,7 +534,8 @@ def update_horario(
         else:
             horario.horario_saida = data.get("horario_saida")
             horario.sentido = SentidoViagem(data.get("sentido"))
-            horario.custo_tickets = data.get("custo_tickets", 1)
+            if "custo_tickets" in data:
+                horario.custo_tickets = data["custo_tickets"]
             horario.dias.clear()
             db.session.flush()
             _preencher_dias(horario, dias_list)

@@ -81,7 +81,7 @@ def calcular_saldo(politica, quantidade: int, referencia_em: datetime, agora: da
     """Devolve (quantidade, referencia_em) de agora. Quem chama grava o resultado."""
     if politica.tipo == TipoPoliticaTicket.COTA:
         inicio = _inicio_da_janela(politica, agora)
-        if referencia_em < inicio:
+        if inicio <= agora and referencia_em < inicio:
             return politica.teto, inicio
         return min(quantidade, politica.teto), referencia_em
     return _recarregar(politica, quantidade, referencia_em, agora)
