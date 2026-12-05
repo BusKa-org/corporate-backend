@@ -152,6 +152,9 @@ def create_app(
     jwt.init_app(app)
     limiter.init_app(app)
 
+    # An overridden DB URI (embedding host, test harness) must move the job store with it.
+    if not os.getenv("SCHEDULER_JOBSTORE_URL"):
+        settings.SCHEDULER_JOBSTORE_URL = app.config["SQLALCHEMY_DATABASE_URI"]
     init_scheduler(
         app, scheduler, settings=settings, register_jobs=partial(registrar_jobs, app.config)
     )
