@@ -277,3 +277,16 @@ def test_gestor_de_outra_organizacao_nao_muda_o_custo(
         f"/v1/viagens/{viagem_futura_agendada_com_motorista.id}/custo", json={"custo_tickets": 2}
     )
     assert r.status_code == 404
+
+
+def test_alterar_horario_sem_enviar_custo_mantem_o_custo(_db, gestor, horario_rota):
+    horario_rota.custo_tickets = 4
+    _db.session.commit()
+
+    r = gestor.client.put(
+        f"/v1/rotas/{horario_rota.rota_id}/horarios/{horario_rota.id}",
+        json={"horario_saida": "07:30", "sentido": "VOLTA", "dias": ["TER"]},
+    )
+
+    assert r.status_code == 200, r.get_data(as_text=True)
+    assert r.get_json()["custo_tickets"] == 4

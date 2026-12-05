@@ -162,3 +162,12 @@ def test_proxima_janela_da_cota():
     politica = _cota(JanelaCota.DIA)
     proxima = proxima_recarga_em(politica, 0, _local(23, 0), _local(23, 15))
     assert proxima == _local(23, 0) + timedelta(days=1)
+
+
+def test_cota_por_horas_antes_da_vigencia_mantem_o_saldo_gasto():
+    politica = _cota(JanelaCota.HORAS, janela_horas=6, vigencia_inicio=date(2026, 11, 23))
+    gasto_em = _local(20, 10)
+
+    quantidade, referencia = calcular_saldo(politica, 0, gasto_em, _local(21, 10))
+
+    assert (quantidade, referencia) == (0, gasto_em)

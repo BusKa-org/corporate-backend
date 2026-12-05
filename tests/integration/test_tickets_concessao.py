@@ -209,3 +209,12 @@ def test_passageiro_ve_so_o_proprio_historico(_db, gestor, aluno, other_aluno, o
 
     assert meu["total"] == 1
     assert de_outro["total"] == 0
+
+
+@pytest.mark.parametrize("limite", [-1, 0])
+def test_movimentos_com_limite_nao_positivo_nao_quebra(gestor, aluno, limite):
+    r = gestor.client.get(f"{MOVIMENTOS}?limite={limite}")
+    assert r.status_code == 200, r.get_data(as_text=True)
+
+    r = aluno.client.get(f"/v1/alunos/me/tickets/movimentos?limite={limite}")
+    assert r.status_code == 200, r.get_data(as_text=True)
