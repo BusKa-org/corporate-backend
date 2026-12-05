@@ -46,8 +46,11 @@ def iniciar_percurso(user_id: str, viagem_id: str) -> Viagem:
         db.session.rollback()
         raise ConflictError(f"A viagem não pode iniciar o percurso no status {viagem.status.value}")
 
-    parametros = parametros_operacao_service.parametros_da_organizacao(viagem.rota.organizacao_id)
-    _exigir_minimo_alunos(viagem, parametros.minimo_alunos)
+    if not viagem.garantida:
+        parametros = parametros_operacao_service.parametros_da_organizacao(
+            viagem.rota.organizacao_id
+        )
+        _exigir_minimo_alunos(viagem, parametros.minimo_alunos)
 
     # Same lock order as controlar_viagem (trip, then driver).
     motorista = (
@@ -183,7 +186,7 @@ def fechar_buffers_expirados() -> int:
         parametros = parametros_operacao_service.parametros_da_organizacao(
             viagem.rota.organizacao_id
         )
-        if len(declaradas) < parametros.minimo_alunos:
+        if not viagem.garantida and len(declaradas) < parametros.minimo_alunos:
             # RF-15, secondary flow 1: too few routes accepted, the vehicle goes back to idle.
             viagem.status = StatusViagem.CANCELADA
             for solicitacao in declaradas:

@@ -81,6 +81,7 @@ class ViagemCreateRequestSchema(BaseSchema):
     rota_id = fields.UUID(required=True)
     data = fields.Date(required=True)
     horario_rota_id = fields.UUID(load_default=None, allow_none=True)
+    motorista_id = fields.UUID(load_default=None, allow_none=True)
 
 
 class ViagemConfirmacaoRequestSchema(BaseSchema):
@@ -188,6 +189,7 @@ class ViagemResponseSchema(BaseSchema):
     horario_fim = fields.DateTime(attribute="fim_real")
     inicio_real = fields.DateTime()  # Actual start time for elapsed calculation
     buffer_fim = fields.DateTime()
+    garantida = fields.Boolean()
     tipo = fields.Method("get_tipo")
     rota_id = fields.Method("get_rota_id")
     rota_nome = fields.Method("get_rota_nome")

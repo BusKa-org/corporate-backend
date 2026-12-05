@@ -11,6 +11,9 @@ def register_models(api):
         {
             "rota_id": fields.String(required=True, description="UUID da rota"),
             "data": fields.String(required=True, description="Data (YYYY-MM-DD)"),
+            "motorista_id": fields.String(
+                description="UUID do motorista; obrigatório em rota sob demanda (viagem garantida)"
+            ),
             "horario_rota_id": fields.String(
                 description=(
                     "UUID do horário; obrigatório quando a rota tem mais de um horário "
@@ -86,6 +89,9 @@ def register_models(api):
             "horario_fim": fields.DateTime(description="Fim real da viagem"),
             "buffer_fim": fields.DateTime(
                 description="Fim do buffer de embarque (sob demanda, BUFFER_ABERTO)"
+            ),
+            "garantida": fields.Boolean(
+                description="Viagem sob demanda criada pelo gestor, sem mínimo de alunos"
             ),
             "motorista_nome": fields.String(description="Nome do motorista"),
             "veiculo_placa": fields.String(description="Placa do veículo"),

@@ -33,14 +33,6 @@ def test_gerar_viagem_fixa_grava_rota_id(gestor, rota, dia_operacao):
     assert viagem.horario_rota_id == dia_operacao.horario_rota_id
 
 
-def test_gerar_viagem_sob_demanda_e_rejeitada(gestor, rota_sob_demanda):
-    r = gestor.client.post(
-        "/v1/viagens/", json={"rota_id": str(rota_sob_demanda.id), "data": "2026-11-02"}
-    )
-    assert r.status_code == 400, r.get_data(as_text=True)
-    assert "solicitações dos alunos" in r.get_json()["error"]["message"]
-
-
 def test_listagem_do_gestor_inclui_viagem_sob_demanda(gestor, viagem_solicitada, _db):
     viagem_solicitada.buffer_fim = datetime(2026, 11, 2, 13, 5)
     _db.session.commit()

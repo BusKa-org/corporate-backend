@@ -121,6 +121,14 @@ change it came out as `"SentidoViagem.IDA"`; clients parsing that must switch.
 | 409 | `PUT`/`DELETE`: the schedule has an `AGENDADA` trip dated today or later, or an `EM_ANDAMENTO` trip of any date |
 | 409 | `POST`/`PUT`: another active schedule of the route has the same `sentido` and `horario_saida` on one of the weekdays |
 
+### Guaranteed on-demand trip (RF-10, RF-11)
+
+`POST /v1/viagens/` on an on-demand route, body `{"rota_id", "data", "motorista_id"}`: the
+gestor opens the round without a student request. `data` must be today and `motorista_id` is
+required (400); 409 if the vehicle already has an active round. Returns 201 with
+`status: SOLICITADA` and `garantida: true`; the driver is notified. A guaranteed trip ignores
+`minimo_alunos` (start and buffer close) and is not cancelled when its last request is cancelled.
+
 ### Fixed trip generation
 
 `POST /v1/viagens/` body: `{"rota_id": "<uuid>", "data": "YYYY-MM-DD", "horario_rota_id": "<uuid>"?}`.
@@ -322,7 +330,7 @@ Only run in the scheduler process (`RUN_SCHEDULER`).
 
 ### Changes to existing endpoints
 
-- `POST /v1/viagens/` on an on-demand route returns 400 (trips come from requests).
+- `POST /v1/viagens/` on an on-demand route creates a guaranteed trip (below).
 - `POST /v1/rotas/<id>/pontos` and `DELETE /v1/rotas/<id>/pontos/<ponto_id>` return 400
   when `<id>` is not a UUID (it was not validated before), like the other route endpoints.
   On success it now returns 201 with the serialized trip (before, it returned the raw ORM object).
