@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from buska_core.responses import list_envelope
 from flask import request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 from flask_restx import Namespace, Resource
@@ -59,7 +60,7 @@ class TelemetriaUltimoResource(Resource):
         leituras = telemetria_service.ultimo_por_veiculo(current_user_id)
         return (
             telemetria_list_response_schema.dump(
-                {"items": leituras, "total": len(leituras)},
+                list_envelope(leituras),
             ),
             200,
         )
@@ -85,7 +86,7 @@ class TelemetriaSerieResource(Resource):
         )
         return (
             telemetria_list_response_schema.dump(
-                {"items": leituras, "total": len(leituras)},
+                list_envelope(leituras),
             ),
             200,
         )
@@ -107,7 +108,7 @@ class TelemetriaConsumoViagemResource(Resource):
         )
         return (
             consumo_viagem_list_response_schema.dump(
-                {"items": agregados, "total": len(agregados)},
+                list_envelope(agregados),
             ),
             200,
         )

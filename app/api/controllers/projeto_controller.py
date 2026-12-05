@@ -1,5 +1,6 @@
 from typing import Any
 
+from buska_core.responses import list_envelope
 from flask import request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 from flask_restx import Namespace, Resource
@@ -33,7 +34,7 @@ class ProjetoListResource(Resource):
     def get(self) -> tuple[dict[str, Any], int]:
         """Lists the organization's projects, active and inactive (gestor)"""
         projetos = projeto_service.listar(get_jwt_identity())
-        return projeto_list_response_schema.dump({"items": projetos, "total": len(projetos)}), 200
+        return projeto_list_response_schema.dump(list_envelope(projetos)), 200
 
     @api.doc(
         "create_projeto",
