@@ -269,6 +269,9 @@ def register_user(data: dict[str, Any]) -> User:
 
 
 def _enviar_email_de_recuperacao(user: User, link: str, expires_at: datetime) -> None:
+    # Core builds <base>/redefinir-senha/<token>; the corporate frontend reads ?token=.
+    base, token = link.rsplit("/", 1)
+    link = f"{base}?token={token}"
     subject = "Recuperação de senha - BusKá"
     body_plain = (
         f"Olá, {user.nome}.\n\n"

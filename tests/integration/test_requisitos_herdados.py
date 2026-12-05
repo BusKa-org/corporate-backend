@@ -57,7 +57,7 @@ def test_rf03_recuperacao_gera_token_e_permite_nova_senha(client, gestor, _db):
     assert mock_email.called
 
     # The token only travels in the e-mail; the database keeps its hash.
-    token = mock_email.call_args.kwargs["body_plain"].split("/redefinir-senha/")[1].split()[0]
+    token = mock_email.call_args.kwargs["body_plain"].split("/redefinir-senha?token=")[1].split()[0]
     registro = _db.session.query(PasswordResetToken).filter_by(user_id=user.id).one()
     assert registro.token_hash == PasswordResetToken.hash_token(token)
 
