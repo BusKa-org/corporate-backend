@@ -436,11 +436,13 @@ def _resolver_horario(rota: Rota, dia: DiaDaSemana, horario_rota_id: Any) -> Hor
     raise ValidationError(f"O horário informado não opera em {dia.value}")
 
 
-def _gerar_viagem_garantida(rota: Rota, data_viagem: date, motorista_id: Any) -> Viagem:
+def _gerar_viagem_garantida(user: User, rota: Rota, data_viagem: date, motorista_id: Any) -> Viagem:
     """Gestor opens the on-demand round himself: SOLICITADA with no student request.
 
     Raises: ValidationError, ConflictError, NotFoundError
     """
+    if user.role != UserRole.GESTOR:
+        raise ForbiddenError("Apenas o gestor pode criar viagem garantida")
     if not motorista_id:
         raise ValidationError("Informe o motorista da viagem garantida")
     if data_viagem != tempo.agora_local().date():
@@ -505,7 +507,7 @@ def gerar_viagem(user_id: str, data_input: dict) -> Viagem:
         raise ForbiddenError("Acesso negado")
 
     if rota.tipo == TipoViagem.SOB_DEMANDA:
-        return _gerar_viagem_garantida(rota, data_viagem, motorista_id)
+        return _gerar_viagem_garantida(user, rota, data_viagem, motorista_id)
 
     dia_semana = _get_dia_semana_enum(data_viagem)
 

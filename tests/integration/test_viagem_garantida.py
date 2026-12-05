@@ -91,3 +91,7 @@ def test_buffer_da_garantida_vazio_nao_cancela(
 
     _db.session.expire_all()
     assert _db.session.get(Viagem, viagem_id).status == StatusViagem.EM_ANDAMENTO
+
+
+def test_motorista_nao_cria_viagem_garantida(_db, rota_sob_demanda, motorista, relogio):
+    assert _criar(motorista, rota_sob_demanda, motorista).status_code == 403
