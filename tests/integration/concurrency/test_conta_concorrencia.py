@@ -279,7 +279,7 @@ def test_envios_simultaneos_de_foto_deixam_um_arquivo_so(app, _db, aluno, tmp_pa
 def test_link_de_troca_de_senha_usado_duas_vezes_ao_mesmo_tempo(app, _db, aluno):
     registro = PasswordResetToken(
         user_id=aluno.user.id,
-        token="link-da-corrida",
+        token_hash=PasswordResetToken.hash_token("link-da-corrida"),
         expires_at=datetime.now(UTC) + timedelta(hours=1),
     )
     _db.session.add(registro)

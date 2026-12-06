@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from buska_core.geo import haversine_distance_meters
 from flask import current_app
 from sqlalchemy import exists, func, select
 
@@ -44,7 +45,6 @@ from app.services.notificacao_service import NotificacaoService
 from app.services.rotas_service import travar_e_reler_rota, travar_rota
 from app.tasks.viagem_tasks import realizar_auto_checkin
 from app.utils import audit_logger, tempo, validate_uuid
-from app.utils.geo_utils import calcular_distancia_metros
 
 logger = logging.getLogger(__name__)
 
@@ -824,7 +824,7 @@ def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viag
                 for i in range(len(rastros) - 1):
                     p1 = rastros[i]
                     p2 = rastros[i + 1]
-                    distancia_metros += calcular_distancia_metros(
+                    distancia_metros += haversine_distance_meters(
                         float(p1.latitude),
                         float(p1.longitude),
                         float(p2.latitude),
@@ -1023,7 +1023,7 @@ def atualizar_localizacao(user_id: str, viagem_id: str, data: dict) -> dict:
     proximo_ponto = proximos_pontos[0]
     ponto_geo = proximo_ponto.ponto
 
-    distancia_metros = calcular_distancia_metros(
+    distancia_metros = haversine_distance_meters(
         float(data["latitude"]),
         float(data["longitude"]),
         float(ponto_geo.latitude),
@@ -1048,15 +1048,15 @@ def atualizar_localizacao(user_id: str, viagem_id: str, data: dict) -> dict:
 
             job_id = f"checkin_{viagem.id}_{conf.aluno_id}"
 
-            if not scheduler.get_job(job_id):
-
-                scheduler.add_job(
-                    id=job_id,
-                    func=realizar_auto_checkin,
-                    args=[str(viagem.id), str(conf.aluno_id), 1],
-                    trigger="date",
-                    run_date=data_execucao,
-                )
+            # The job store is shared by all workers: two pings at once must not collide.
+            scheduler.add_job(
+                id=job_id,
+                func=realizar_auto_checkin,
+                args=[str(viagem.id), str(conf.aluno_id), 1],
+                trigger="date",
+                run_date=data_execucao,
+                replace_existing=True,
+            )
 
         proximo_ponto.aviso_aproximacao_enviado = True
         db.session.commit()

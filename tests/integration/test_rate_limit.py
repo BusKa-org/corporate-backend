@@ -288,4 +288,4 @@ def test_producao_recusa_storage_em_memoria(monkeypatch):
     monkeypatch.setenv("RATELIMIT_STORAGE_URI", "memory://")
 
     with pytest.raises(ConfigurationError, match="RATELIMIT_STORAGE_URI"):
-        Settings()
+        Settings.load()

@@ -4,8 +4,6 @@ import re
 
 from marshmallow import ValidationError as MarshmallowValidationError
 
-from app.utils.security import SecurityConfig
-
 
 def validate_optional_string(value: str | None, field_name: str = "Texto") -> str | None:
     """Validate an optional string."""
@@ -120,18 +118,6 @@ def validate_coordinates(
         raise MarshmallowValidationError(f"{field_name} longitude deve estar entre -180 e 180")
 
     return lat, lon
-
-
-def validate_password(value: str, field_name: str = "Senha") -> str:
-    """Validate that a password meets the minimum requirements and return it stripped."""
-    value = value.strip()
-
-    if len(value) < SecurityConfig.MIN_PASSWORD_LENGTH:
-        raise MarshmallowValidationError(
-            f"{field_name} deve ter no mínimo {SecurityConfig.MIN_PASSWORD_LENGTH} caracteres"
-        )
-
-    return value
 
 
 def validate_sanitize_string(

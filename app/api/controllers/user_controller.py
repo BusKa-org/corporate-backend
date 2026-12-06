@@ -266,9 +266,10 @@ class UserChangePassword(Resource):
         "change_user_password",
         responses={
             200: "Password changed successfully",
-            400: "Validation error",
-            401: "Incorrect current password",
-            429: "Too many attempts - rate limited",
+            400: "Validation error or incorrect current password",
+            401: "Missing, expired or revoked token",
+            422: "Malformed token",
+            429: "Too many attempts: rate limit, or 5 wrong current passwords in a row",
         },
     )
     @api.expect(models["change_password_request"])
@@ -280,8 +281,13 @@ class UserChangePassword(Resource):
         current_user_id = get_jwt_identity()
         payload = change_password_schema.load(request.get_json(silent=True) or {})
 
-        user_service.change_password(current_user_id, payload)
-        return change_password_response_schema.dump({"message": "Senha alterada com sucesso"}), 200
+        token = user_service.change_password(current_user_id, payload)
+        return (
+            change_password_response_schema.dump(
+                {"message": "Senha alterada com sucesso", "token": token}
+            ),
+            200,
+        )
 
 
 @api.route("/fcm-token")

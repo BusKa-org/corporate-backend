@@ -217,6 +217,54 @@ wheels = [
 ]
 
 [[package]]
+name = "buska-core"
+version = "0.3.0"
+source = { path = "vendor/buska_core-0.3.0-py3-none-any.whl" }
+dependencies = [
+    { name = "flask" },
+    { name = "flask-cors" },
+    { name = "flask-jwt-extended" },
+    { name = "marshmallow" },
+    { name = "python-json-logger" },
+    { name = "sqlalchemy" },
+]
+wheels = [
+    { filename = "buska_core-0.3.0-py3-none-any.whl", hash = "sha256:8e87e90ef2d9ad0f4092599c34262f92e49b9549e62ed05c19c469740095ab9b" },
+]
+
+[package.optional-dependencies]
+firebase = [
+    { name = "firebase-admin" },
+]
+scheduler = [
+    { name = "flask-apscheduler" },
+]
+testing = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "black", marker = "extra == 'dev'", specifier = ">=24.0.0" },
+    { name = "buska-core", extras = ["firebase", "scheduler", "testing"], marker = "extra == 'dev'" },
+    { name = "firebase-admin", marker = "extra == 'firebase'", specifier = ">=7.2.0" },
+    { name = "flask", specifier = ">=3.1.2" },
+    { name = "flask-apscheduler", marker = "extra == 'scheduler'", specifier = ">=1.13.1" },
+    { name = "flask-cors", specifier = ">=6.0.1" },
+    { name = "flask-jwt-extended", specifier = ">=4.7.1" },
+    { name = "marshmallow", specifier = ">=3.20.1" },
+    { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.19.0" },
+    { name = "psycopg2-binary", marker = "extra == 'dev'", specifier = ">=2.9.10" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
+    { name = "pytest", marker = "extra == 'testing'", specifier = ">=8.0.0" },
+    { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0.0" },
+    { name = "python-json-logger", specifier = ">=3.1.0" },
+    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.15.0" },
+    { name = "sqlalchemy", specifier = ">=2.0.44" },
+]
+provides-extras = ["firebase", "scheduler", "testing", "dev"]
+
+[[package]]
 name = "cachecontrol"
 version = "0.14.4"
 source = { registry = "https://pypi.org/simple" }
@@ -1362,6 +1410,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
+    { name = "buska-core", extra = ["firebase", "scheduler"] },
     { name = "firebase-admin" },
     { name = "flasgger" },
     { name = "flask" },
@@ -1385,6 +1434,7 @@ dependencies = [
 dev = [
     { name = "bandit" },
     { name = "black" },
+    { name = "buska-core", extra = ["testing"] },
     { name = "factory-boy" },
     { name = "faker" },
     { name = "mypy" },
@@ -1402,6 +1452,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.13.0" },
+    { name = "buska-core", extras = ["firebase", "scheduler"], path = "vendor/buska_core-0.3.0-py3-none-any.whl" },
     { name = "firebase-admin", specifier = ">=7.2.0" },
     { name = "flasgger", specifier = ">=0.9.7.1" },
     { name = "flask", specifier = ">=3.1.2" },
@@ -1425,6 +1476,7 @@ requires-dist = [
 dev = [
     { name = "bandit", specifier = ">=1.9.4" },
     { name = "black", specifier = ">=26.10.1" },
+    { name = "buska-core", extras = ["testing"], path = "vendor/buska_core-0.3.0-py3-none-any.whl" },
     { name = "factory-boy", specifier = ">=3.3.0" },
     { name = "faker", specifier = ">=26.0.0" },
     { name = "mypy", specifier = ">=1.8.0" },

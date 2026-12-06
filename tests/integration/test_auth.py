@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -55,4 +55,57 @@ def test_login_minor_pending_signup_is_not_blocked(client, _db, organizacao):
     _db.session.commit()
 
     r = client.post("/v1/auth/login", json={"email": aluno.email, "password": SENHA_PADRAO})
+    assert r.status_code == 200, r.get_data(as_text=True)
+
+
+@pytest.mark.integration
+def test_troca_de_senha_devolve_token_novo_e_revoga_os_antigos(client, gestor, _db):
+    r = gestor.client.post(
+        "/v1/users/change-password",
+        json={"current_password": SENHA_PADRAO, "new_password": "OutraSenha456!"},
+    )
+    assert r.status_code == 200, r.get_data(as_text=True)
+    novo = {"Authorization": f"Bearer {r.get_json()['token']}"}
+    assert client.get("/v1/users/me", headers=novo).status_code == 200
+
+    # A change later than the token's iat: the old token is rejected, as on another device.
+    gestor.user.senha_alterada_em = datetime.now(UTC) + timedelta(minutes=1)
+    _db.session.commit()
+    r = gestor.client.get("/v1/users/me")
+    assert r.status_code == 401
+    assert r.get_json()["error"]["code"] == "TOKEN_REVOKED"
+
+
+@pytest.mark.integration
+def test_troca_de_senha_bloqueia_apos_erros_seguidos(gestor):
+    for _ in range(5):
+        r = gestor.client.post(
+            "/v1/users/change-password",
+            json={"current_password": "errada-123", "new_password": "OutraSenha456!"},
+        )
+        assert r.status_code == 400
+
+    r = gestor.client.post(
+        "/v1/users/change-password",
+        json={"current_password": SENHA_PADRAO, "new_password": "OutraSenha456!"},
+    )
+    assert r.status_code == 429
+    assert r.get_json()["error"]["code"] == "RATE_LIMITED"
+
+
+@pytest.mark.integration
+def test_login_aceita_senha_com_espacos_de_antes_do_buska_core(client, gestor):
+    # Old hashes came from the stripped password, and the old login stripped it too.
+    r = client.post(
+        "/v1/auth/login", json={"email": gestor.user.email, "password": f" {SENHA_PADRAO} "}
+    )
+    assert r.status_code == 200, r.get_data(as_text=True)
+
+
+@pytest.mark.integration
+def test_troca_de_senha_aceita_senha_atual_com_espacos(gestor):
+    r = gestor.client.post(
+        "/v1/users/change-password",
+        json={"current_password": f"{SENHA_PADRAO} ", "new_password": "OutraSenha456!"},
+    )
     assert r.status_code == 200, r.get_data(as_text=True)
