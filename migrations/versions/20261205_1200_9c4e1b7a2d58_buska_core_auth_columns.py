@@ -1,4 +1,5 @@
-"""buska-core auth: password change columns on usuario, reset token stored as a hash
+"""buska-core auth: password change columns on usuario, reset token stored as a hash,
+and the scheduler's shared job store table
 
 Revision ID: 9c4e1b7a2d58
 Revises: 4e2b7c9d1a56
@@ -42,9 +43,21 @@ def upgrade() -> None:
         "SET token_hash = encode(sha256(convert_to(token_hash, 'UTF8')), 'hex')"
     )
 
+    # APScheduler would create it on first start, but 4 API workers plus the scheduler
+    # starting together race on that CREATE TABLE. Same DDL as SQLAlchemyJobStore.
+    op.execute(
+        "CREATE TABLE IF NOT EXISTS apscheduler_jobs ("
+        "id VARCHAR(191) PRIMARY KEY, next_run_time DOUBLE PRECISION, job_state BYTEA NOT NULL)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_apscheduler_jobs_next_run_time "
+        "ON apscheduler_jobs (next_run_time)"
+    )
+
 
 def downgrade() -> None:
     """Downgrade database schema."""
+    op.execute("DROP TABLE IF EXISTS apscheduler_jobs")
     # A hash cannot be turned back into the token: pending links are dropped.
     op.execute("DELETE FROM password_reset_token")
     op.execute(
