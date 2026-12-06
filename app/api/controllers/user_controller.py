@@ -267,7 +267,8 @@ class UserChangePassword(Resource):
         responses={
             200: "Password changed successfully",
             400: "Validation error or incorrect current password",
-            401: "Missing, invalid or revoked token",
+            401: "Missing, expired or revoked token",
+            422: "Malformed token",
             429: "Too many attempts: rate limit, or 5 wrong current passwords in a row",
         },
     )
