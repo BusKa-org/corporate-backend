@@ -1,6 +1,11 @@
 """Contract tests for create_app(). No DB required."""
 
+from apscheduler.jobstores.memory import MemoryJobStore
+
 from app import create_app
+
+# The scheduler's job store follows the overridden URI; these hosts do not exist.
+SEM_JOB_STORE_NO_BANCO = {"SCHEDULER_JOBSTORES": {"default": MemoryJobStore()}}
 
 
 def test_create_app_applies_config_overrides():
@@ -10,6 +15,7 @@ def test_create_app_applies_config_overrides():
         config_overrides={
             "SQLALCHEMY_DATABASE_URI": "postgresql+psycopg2://x:y@nowhere/z",
             "MAX_CONTENT_LENGTH": 1,
+            **SEM_JOB_STORE_NO_BANCO,
         }
     )
     assert app.config["SQLALCHEMY_DATABASE_URI"] == "postgresql+psycopg2://x:y@nowhere/z"
@@ -21,7 +27,7 @@ def test_create_app_override_reaches_the_bound_engine():
     from app.models.base import db
 
     uri = "postgresql+psycopg2://override:pass@127.0.0.1:6543/override_db"
-    app = create_app(config_overrides={"SQLALCHEMY_DATABASE_URI": uri})
+    app = create_app(config_overrides={"SQLALCHEMY_DATABASE_URI": uri, **SEM_JOB_STORE_NO_BANCO})
     with app.app_context():
         assert db.engine.url.database == "override_db"
 
