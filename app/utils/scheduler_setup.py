@@ -12,6 +12,7 @@ from app.tasks.notificacao_tasks import (
     verificar_viagens_24h,
 )
 from app.tasks.retencao_tasks import job_anonimizar_retencoes
+from app.tasks.ticket_tasks import avisar_tickets_recarregados
 from app.tasks.viagem_tasks import job_alertar_prazo_inicio, job_fechar_buffers_expirados
 
 
@@ -50,6 +51,15 @@ def init_scheduler(app: Flask, scheduler: APScheduler):
         func=enviar_convites_pendentes,
         trigger="interval",
         minutes=1,
+        replace_existing=True,
+    )
+
+    scheduler.add_job(
+        id="job_tickets",
+        func=avisar_tickets_recarregados,
+        args=[app],
+        trigger="interval",
+        minutes=15,
         replace_existing=True,
     )
 

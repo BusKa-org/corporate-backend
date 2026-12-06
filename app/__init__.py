@@ -39,6 +39,7 @@ from .api.controllers.projeto_controller import api as projetos_ns
 from .api.controllers.rotas_controller import api as rotas_ns
 from .api.controllers.routing_controller import api as routing_ns
 from .api.controllers.telemetria_controller import api as telemetria_ns
+from .api.controllers.ticket_controller import api as politicas_ticket_ns, tickets_api as tickets_ns
 from .api.controllers.user_controller import api as user_ns
 from .api.controllers.viagens_controller import api as viagem_ns
 from .core.config import Settings
@@ -132,6 +133,12 @@ def create_app(
         app.instance_path, "fotos_aluno"
     )
     app.config["FOTO_ALUNO_MAX_BYTES"] = settings.FOTO_ALUNO_MAX_BYTES
+    app.config["TICKET_QUANTIDADE_MAX"] = settings.TICKET_QUANTIDADE_MAX
+    app.config["TICKET_HORAS_MAX"] = settings.TICKET_HORAS_MAX
+    app.config["TICKET_MINUTOS_MAX"] = settings.TICKET_MINUTOS_MAX
+    app.config["TICKET_ANTECEDENCIA_MAX_DIAS"] = settings.TICKET_ANTECEDENCIA_MAX_DIAS
+    app.config["TICKET_CUSTO_MAX"] = settings.TICKET_CUSTO_MAX
+    app.config["TICKET_CONCESSAO_MAX"] = settings.TICKET_CONCESSAO_MAX
     app.config["FOTO_ALUNO_MAX_PIXELS"] = settings.FOTO_ALUNO_MAX_PIXELS
     app.config["QR_PASSO_SEGUNDOS"] = settings.QR_PASSO_SEGUNDOS
     app.config["QR_DIGITOS"] = settings.QR_DIGITOS
@@ -250,6 +257,8 @@ Inclua o header: `Authorization: Bearer <seu_token>`
     api.add_namespace(consentimento_ns, path="/v1/consentimento")
     api.add_namespace(convites_ns, path="/v1/convites")
     api.add_namespace(grupos_ns, path="/v1/grupos")
+    api.add_namespace(politicas_ticket_ns, path="/v1/politicas-ticket")
+    api.add_namespace(tickets_ns, path="/v1/tickets")
     api.add_namespace(notificacoes_ns, path="/v1/notificacoes")
     api.add_namespace(onibus_ns, path="/v1/onibus")
     api.add_namespace(rotas_ns, path="/v1/rotas")
