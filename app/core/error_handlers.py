@@ -6,6 +6,7 @@ from flask_jwt_extended import JWTManager
 from flask_limiter.errors import RateLimitExceeded
 from flask_restx import Api
 
+from app.core.exceptions import RateLimitError
 from app.models.base import db
 from app.models.enum import UserStatus
 from app.models.user import User
@@ -37,8 +38,15 @@ def register_api_error_handlers(api: Api) -> None:
     api.errorhandler(RateLimitExceeded)(_handle_rate_limited)
 
 
+def _um_codigo_para_429(payload: dict[str, Any], err: Exception, status: int) -> dict[str, Any]:
+    # Core's RateLimitError (password-change lock) answers with the same code as Flask-Limiter.
+    if isinstance(err, RateLimitError):
+        payload["error"]["code"] = "RATE_LIMITED"
+    return payload
+
+
 def register_error_handlers(app) -> None:
-    core.register_error_handlers(app)
+    core.register_error_handlers(app, payload_hook=_um_codigo_para_429)
     app.errorhandler(RateLimitExceeded)(_handle_rate_limited)
 
 

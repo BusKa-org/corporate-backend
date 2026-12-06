@@ -90,6 +90,7 @@ def test_troca_de_senha_bloqueia_apos_erros_seguidos(gestor):
         json={"current_password": SENHA_PADRAO, "new_password": "OutraSenha456!"},
     )
     assert r.status_code == 429
+    assert r.get_json()["error"]["code"] == "RATE_LIMITED"
 
 
 @pytest.mark.integration
