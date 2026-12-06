@@ -1,4 +1,4 @@
-from flask import request
+from flask import current_app, request
 from marshmallow import fields, validate
 
 from app.schemas.common import BaseSchema
@@ -7,11 +7,23 @@ TIPOS = ["RECARGA", "COTA", "ILIMITADO"]
 JANELAS = ["DIA", "SEMANA", "MES", "HORAS"]
 SENTIDOS = ["IDA", "VOLTA", "CIRCULAR"]
 
+
+def limite_da_config(chave: str, minimo: int = 0):
+    """Range validator that reads the bound from the app config on each request."""
+
+    def validar(valor: int) -> None:
+        validate.Range(min=minimo, max=current_app.config[chave])(valor)
+
+    return validar
+
+
 # Bounds keep the values inside Postgres Integer and inside datetime arithmetic.
 # The service still rejects zero where a rule needs a positive number.
-QUANTIDADE = validate.Range(min=0, max=1_000_000)
-HORAS = validate.Range(min=0, max=87_600)
-MINUTOS = validate.Range(min=0, max=1_000_000)
+QUANTIDADE = limite_da_config("TICKET_QUANTIDADE_MAX")
+HORAS = limite_da_config("TICKET_HORAS_MAX")
+MINUTOS = limite_da_config("TICKET_MINUTOS_MAX")
+ANTECEDENCIA_DIAS = limite_da_config("TICKET_ANTECEDENCIA_MAX_DIAS")
+DIA_DA_SEMANA = validate.Range(min=0, max=6)
 
 
 class PoliticaTicketCreateRequestSchema(BaseSchema):
@@ -28,15 +40,19 @@ class PoliticaTicketCreateRequestSchema(BaseSchema):
     teto = fields.Integer(load_default=None, allow_none=True, validate=QUANTIDADE)
     recarga_quantidade = fields.Integer(load_default=None, allow_none=True, validate=QUANTIDADE)
     recarga_intervalo_minutos = fields.Integer(load_default=None, allow_none=True, validate=MINUTOS)
-    recarga_dias_semana = fields.List(fields.Integer(), load_default=None, allow_none=True)
+    recarga_dias_semana = fields.List(
+        fields.Integer(validate=DIA_DA_SEMANA), load_default=None, allow_none=True
+    )
     janela = fields.String(load_default=None, allow_none=True, validate=validate.OneOf(JANELAS))
     janela_horas = fields.Integer(load_default=None, allow_none=True, validate=HORAS)
 
     devolve_ao_finalizar = fields.Boolean(load_default=False)
     no_show_penalidade = fields.Integer(load_default=0, validate=QUANTIDADE)
     cancelamento_prazo_horas = fields.Integer(load_default=None, allow_none=True, validate=HORAS)
-    antecedencia_min_horas = fields.Integer(load_default=None, allow_none=True)
-    antecedencia_max_dias = fields.Integer(load_default=None, allow_none=True)
+    antecedencia_min_horas = fields.Integer(load_default=None, allow_none=True, validate=HORAS)
+    antecedencia_max_dias = fields.Integer(
+        load_default=None, allow_none=True, validate=ANTECEDENCIA_DIAS
+    )
 
     rota_id = fields.String(load_default=None, allow_none=True)
     sentido = fields.String(load_default=None, allow_none=True, validate=validate.OneOf(SENTIDOS))
@@ -56,15 +72,15 @@ class PoliticaTicketUpdateRequestSchema(BaseSchema):
     teto = fields.Integer(allow_none=True, validate=QUANTIDADE)
     recarga_quantidade = fields.Integer(allow_none=True, validate=QUANTIDADE)
     recarga_intervalo_minutos = fields.Integer(allow_none=True, validate=MINUTOS)
-    recarga_dias_semana = fields.List(fields.Integer(), allow_none=True)
+    recarga_dias_semana = fields.List(fields.Integer(validate=DIA_DA_SEMANA), allow_none=True)
     janela = fields.String(allow_none=True, validate=validate.OneOf(JANELAS))
     janela_horas = fields.Integer(allow_none=True, validate=HORAS)
 
     devolve_ao_finalizar = fields.Boolean()
     no_show_penalidade = fields.Integer(validate=QUANTIDADE)
     cancelamento_prazo_horas = fields.Integer(allow_none=True, validate=HORAS)
-    antecedencia_min_horas = fields.Integer(allow_none=True)
-    antecedencia_max_dias = fields.Integer(allow_none=True)
+    antecedencia_min_horas = fields.Integer(allow_none=True, validate=HORAS)
+    antecedencia_max_dias = fields.Integer(allow_none=True, validate=ANTECEDENCIA_DIAS)
 
     rota_id = fields.String(allow_none=True)
     sentido = fields.String(allow_none=True, validate=validate.OneOf(SENTIDOS))
@@ -131,7 +147,7 @@ class SaldoTicketResponseSchema(BaseSchema):
 
 
 class CustoViagemRequestSchema(BaseSchema):
-    custo_tickets = fields.Integer(required=True, validate=validate.Range(min=1, max=100))
+    custo_tickets = fields.Integer(required=True, validate=limite_da_config("TICKET_CUSTO_MAX", 1))
 
 
 class ConcessaoRequestSchema(BaseSchema):
@@ -140,7 +156,7 @@ class ConcessaoRequestSchema(BaseSchema):
     politica_id = fields.String(required=True)
     usuario_id = fields.String(load_default=None, allow_none=True)
     grupo_id = fields.String(load_default=None, allow_none=True)
-    quantidade = fields.Integer(required=True, validate=validate.Range(min=1, max=1000))
+    quantidade = fields.Integer(required=True, validate=limite_da_config("TICKET_CONCESSAO_MAX", 1))
     motivo = fields.String(load_default=None, allow_none=True, validate=validate.Length(max=255))
 
 
@@ -180,6 +196,7 @@ class ConsumoPoliticaResponseSchema(BaseSchema):
     devolvidos = fields.Integer()
     concedidos = fields.Integer()
     no_shows = fields.Integer()
+    penalidades = fields.Integer()
     consumo_liquido = fields.Integer()
     passageiros = fields.Integer()
     viagens = fields.Integer()
@@ -192,6 +209,7 @@ class ConsumoPassageiroResponseSchema(BaseSchema):
     devolvidos = fields.Integer()
     concedidos = fields.Integer()
     no_shows = fields.Integer()
+    penalidades = fields.Integer()
     consumo_liquido = fields.Integer()
     viagens = fields.Integer()
 

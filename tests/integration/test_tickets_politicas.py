@@ -188,13 +188,13 @@ def test_politica_ilimitada_aparece_sem_quantidade(gestor, aluno):
     assert item["quantidade"] is None
 
 
-def test_politica_da_pessoa_esconde_a_da_organizacao(gestor, aluno):
+def test_saldos_mostram_politicas_de_todos_os_niveis(gestor, aluno):
     gestor.client.post(URL, json=_corpo(nome="Org"))
     gestor.client.post(URL, json=_corpo(nome="Pessoa", usuario_id=str(aluno.user.id)))
 
     itens = aluno.client.get("/v1/alunos/me/tickets").get_json()["items"]
 
-    assert [i["nome"] for i in itens] == ["Pessoa"]
+    assert sorted(i["nome"] for i in itens) == ["Org", "Pessoa"]
 
 
 def test_politica_fora_da_vigencia_nao_aparece(gestor, aluno):
@@ -314,3 +314,57 @@ def test_limite_dos_movimentos_aceita_texto_e_trava_no_teto(aluno):
     gigante = aluno.client.get("/v1/alunos/me/tickets/movimentos?limite=999999")
 
     assert (sem_numero.status_code, gigante.status_code) == (200, 200)
+
+
+@pytest.mark.parametrize(
+    "campo", ["antecedencia_max_dias", "antecedencia_min_horas", "teto", "janela_horas"]
+)
+def test_politica_recusa_valor_acima_do_limite_configurado(gestor, campo):
+    r = gestor.client.post(URL, json=_corpo(**{campo: 2_000_000_000}))
+
+    assert r.status_code == 400, r.get_data(as_text=True)
+
+
+def test_atualizar_politica_recusa_antecedencia_gigante(gestor):
+    criada = gestor.client.post(URL, json=_corpo()).get_json()
+
+    r = gestor.client.put(f"{URL}/{criada['id']}", json={"antecedencia_max_dias": 2_000_000_000})
+
+    assert r.status_code == 400, r.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("dia", [-1, 7])
+def test_recarga_dias_semana_fora_de_0_a_6_da_400(gestor, dia):
+    r = gestor.client.post(URL, json=_corpo(recarga_dias_semana=[dia]))
+
+    assert r.status_code == 400, r.get_data(as_text=True)
+
+
+def test_limite_vem_da_configuracao_a_cada_requisicao(app, gestor, monkeypatch):
+    dentro = gestor.client.post(URL, json=_corpo(antecedencia_max_dias=100))
+    monkeypatch.setitem(app.config, "TICKET_ANTECEDENCIA_MAX_DIAS", 50)
+    fora = gestor.client.post(URL, json=_corpo(antecedencia_max_dias=100))
+
+    assert dentro.status_code == 201, dentro.get_data(as_text=True)
+    assert fora.status_code == 400, fora.get_data(as_text=True)
+
+
+def test_apagar_com_cobranca_no_meio_da_corrida_da_409(_db, gestor, aluno, monkeypatch):
+    criada = gestor.client.post(URL, json=_corpo()).get_json()
+    apagar = _db.session.delete
+
+    def apagar_depois_de_uma_cobranca(obj):
+        _db.session.add(
+            MovimentoTicket(
+                usuario_id=aluno.user.id,
+                politica_id=criada["id"],
+                tipo=TipoMovimentoTicket.GASTO,
+                quantidade=1,
+            )
+        )
+        _db.session.flush()
+        apagar(obj)
+
+    monkeypatch.setattr(_db.session, "delete", apagar_depois_de_uma_cobranca)
+
+    assert gestor.client.delete(f"{URL}/{criada['id']}").status_code == 409

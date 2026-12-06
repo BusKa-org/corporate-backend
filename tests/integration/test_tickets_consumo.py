@@ -202,3 +202,21 @@ def test_passageiro_so_com_viagens_aparece_no_detalhe(
     assert r.status_code == 200, r.get_data(as_text=True)
     itens = r.get_json()["items"]
     assert [(i["usuario_id"], i["viagens"]) for i in itens] == [(str(aluno.user.id), 1)]
+
+
+def test_consumo_liquido_soma_a_penalidade_de_no_show(_db, gestor, aluno, cenario):
+    _db.session.add(
+        MovimentoTicket(
+            usuario_id=aluno.user.id,
+            politica_id=cenario.id,
+            tipo=TipoMovimentoTicket.NO_SHOW,
+            quantidade=3,
+        )
+    )
+    _db.session.commit()
+
+    por_politica = _linha(gestor.client.get(CONSUMO), cenario)
+    itens = gestor.client.get(f"{CONSUMO}?politica_id={cenario.id}").get_json()["items"]
+
+    assert (por_politica["penalidades"], por_politica["consumo_liquido"]) == (3, 4)
+    assert (itens[0]["penalidades"], itens[0]["consumo_liquido"]) == (3, 4)

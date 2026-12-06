@@ -190,6 +190,9 @@ def _tirar(saldo: SaldoTicket, politica: PoliticaTicket, quantidade: int, agora:
 
 def cobrar_confirmacao(aluno, viagem, horario, registro: AlunosConfirmados, agora: datetime):
     """Gasta os tickets da viagem. Sem política aplicável, não cobra nada."""
+    # Lock the record so two concurrent confirms cannot both charge.
+    db.session.flush()
+    db.session.refresh(registro, with_for_update=True)
     if registro.politica_ticket_id is not None or registro.confirmacao:
         # Já pagou, ou já estava confirmada (sem política na época): confirmar de novo não cobra.
         return
@@ -548,6 +551,7 @@ def apagar_politica(gestor_id: str, politica_id: str) -> None:
     if com_historico is not None:
         raise ConflictError("Política com histórico não se apaga. Encerre com vigencia_fim")
 
+    # A charge landing after the check above makes the FK fail; transactional() maps it to 409.
     with transactional():
         db.session.delete(politica)
 
@@ -563,7 +567,7 @@ def apagar_politica(gestor_id: str, politica_id: str) -> None:
 
 
 def listar_saldos_do_aluno(user_id: str) -> list[dict[str, Any]]:
-    """Uma linha por política vigente do nível que vale para o passageiro. Só lê, não grava."""
+    """Uma linha por política vigente do passageiro, de todos os níveis. Só lê, não grava."""
     aluno = db.session.get(Aluno, user_id)
     if aluno is None:
         raise ForbiddenError("Acesso restrito a passageiros")
@@ -578,8 +582,6 @@ def listar_saldos_do_aluno(user_id: str) -> list[dict[str, Any]]:
             acabou = politica.vigencia_fim is not None and politica.vigencia_fim < hoje
             if comecou and not acabou:
                 politicas.append(politica)
-        if politicas:
-            break
 
     linhas: list[dict[str, Any]] = []
     for politica in politicas:
@@ -656,17 +658,13 @@ def conceder_tickets(gestor_id: str, dados: dict[str, Any]) -> dict[str, Any]:
         destinatarios = _membros_atuais(grupo)
 
     quantidade = dados["quantidade"]
+    politica_nome = politica.nome
     agora = datetime.now(UTC)
     with transactional():
         for destinatario in destinatarios:
             saldo = _saldo_atual(destinatario, politica, agora)
             saldo.bonus += quantidade
             saldo.aguardando_aviso = False
-            avisar_passageiro(
-                destinatario,
-                "Você recebeu tickets",
-                f"A organização concedeu {quantidade} ticket(s) da política {politica.nome}.",
-            )
             db.session.add(
                 MovimentoTicket(
                     usuario_id=destinatario,
@@ -677,6 +675,14 @@ def conceder_tickets(gestor_id: str, dados: dict[str, Any]) -> dict[str, Any]:
                     criado_por=gestor.id,
                 )
             )
+
+    # After the commit, so the saldo locks are not held while notifying.
+    for destinatario in destinatarios:
+        avisar_passageiro(
+            destinatario,
+            "Você recebeu tickets",
+            f"A organização concedeu {quantidade} ticket(s) da política {politica_nome}.",
+        )
 
     audit_logger.log_user_action(
         action="conceder_tickets",

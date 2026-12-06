@@ -133,6 +133,12 @@ def create_app(
         app.instance_path, "fotos_aluno"
     )
     app.config["FOTO_ALUNO_MAX_BYTES"] = settings.FOTO_ALUNO_MAX_BYTES
+    app.config["TICKET_QUANTIDADE_MAX"] = settings.TICKET_QUANTIDADE_MAX
+    app.config["TICKET_HORAS_MAX"] = settings.TICKET_HORAS_MAX
+    app.config["TICKET_MINUTOS_MAX"] = settings.TICKET_MINUTOS_MAX
+    app.config["TICKET_ANTECEDENCIA_MAX_DIAS"] = settings.TICKET_ANTECEDENCIA_MAX_DIAS
+    app.config["TICKET_CUSTO_MAX"] = settings.TICKET_CUSTO_MAX
+    app.config["TICKET_CONCESSAO_MAX"] = settings.TICKET_CONCESSAO_MAX
     app.config["FOTO_ALUNO_MAX_PIXELS"] = settings.FOTO_ALUNO_MAX_PIXELS
     app.config["QR_PASSO_SEGUNDOS"] = settings.QR_PASSO_SEGUNDOS
     app.config["QR_DIGITOS"] = settings.QR_DIGITOS

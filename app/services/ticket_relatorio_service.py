@@ -86,6 +86,7 @@ def consumo_por_politica(
             func.count(
                 case((MovimentoTicket.tipo == TipoMovimentoTicket.NO_SHOW, MovimentoTicket.id))
             ),
+            _soma_do_tipo(TipoMovimentoTicket.NO_SHOW),
             func.count(
                 func.distinct(
                     case(
@@ -111,7 +112,7 @@ def consumo_por_politica(
         viagens_por_politica[politica_id] = total
 
     resultado: list[dict[str, Any]] = []
-    for politica, gastos, devolvidos, concedidos, no_shows, passageiros in linhas:
+    for politica, gastos, devolvidos, concedidos, no_shows, penalidades, passageiros in linhas:
         resultado.append(
             {
                 "politica_id": str(politica.id),
@@ -122,7 +123,8 @@ def consumo_por_politica(
                 "devolvidos": devolvidos,
                 "concedidos": concedidos,
                 "no_shows": no_shows,
-                "consumo_liquido": gastos - devolvidos,
+                "penalidades": penalidades,
+                "consumo_liquido": gastos - devolvidos + penalidades,
                 "passageiros": passageiros,
                 "viagens": viagens_por_politica.get(politica.id, 0),
             }
@@ -150,6 +152,7 @@ def consumo_por_passageiro(
             func.count(
                 case((MovimentoTicket.tipo == TipoMovimentoTicket.NO_SHOW, MovimentoTicket.id))
             ),
+            _soma_do_tipo(TipoMovimentoTicket.NO_SHOW),
         )
         .join(User, User.id == MovimentoTicket.usuario_id)
         .filter(MovimentoTicket.politica_id == politica.id, *_condicao_do_periodo(de, ate))
@@ -166,7 +169,7 @@ def consumo_por_passageiro(
         viagens_por_pessoa[usuario_id] = total
 
     resultado: list[dict[str, Any]] = []
-    for usuario_id, nome, gastos, devolvidos, concedidos, no_shows in linhas:
+    for usuario_id, nome, gastos, devolvidos, concedidos, no_shows, penalidades in linhas:
         resultado.append(
             {
                 "usuario_id": str(usuario_id),
@@ -175,7 +178,8 @@ def consumo_por_passageiro(
                 "devolvidos": devolvidos,
                 "concedidos": concedidos,
                 "no_shows": no_shows,
-                "consumo_liquido": gastos - devolvidos,
+                "penalidades": penalidades,
+                "consumo_liquido": gastos - devolvidos + penalidades,
                 "viagens": viagens_por_pessoa.get(usuario_id, 0),
             }
         )
@@ -196,6 +200,7 @@ def consumo_por_passageiro(
                 "devolvidos": 0,
                 "concedidos": 0,
                 "no_shows": 0,
+                "penalidades": 0,
                 "consumo_liquido": 0,
                 "viagens": total,
             }

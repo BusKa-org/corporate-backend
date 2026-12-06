@@ -381,3 +381,21 @@ def test_politica_com_faixa_de_horario_so_vale_dentro_dela(
 
     assert r.status_code == 200
     assert SaldoTicket.query.count() == 0
+
+
+def test_cobranca_trava_o_registro_da_confirmacao(
+    _db, organizacao, aluno, pronto, viagem_futura_agendada_com_motorista, monkeypatch
+):
+    _politica(_db, organizacao, teto=3)
+    travas = []
+    refresh = _db.session.refresh
+    monkeypatch.setattr(
+        _db.session,
+        "refresh",
+        lambda obj, *a, **kw: (travas.append(kw.get("with_for_update")), refresh(obj, *a, **kw))[1],
+    )
+
+    r = _confirmar(aluno, viagem_futura_agendada_com_motorista, pronto)
+
+    assert r.status_code == 200
+    assert travas == [True]

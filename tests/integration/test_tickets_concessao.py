@@ -218,3 +218,32 @@ def test_movimentos_com_limite_nao_positivo_nao_quebra(gestor, aluno, limite):
 
     r = aluno.client.get(f"/v1/alunos/me/tickets/movimentos?limite={limite}")
     assert r.status_code == 200, r.get_data(as_text=True)
+
+
+def test_aviso_da_concessao_sai_depois_do_commit(_db, gestor, aluno, organizacao, monkeypatch):
+    politica = _politica(_db, organizacao)
+    vistos = []
+
+    def avisar(usuario_id, titulo, mensagem):
+        vistos.append(_db.session().in_transaction())
+
+    monkeypatch.setattr("app.services.ticket_service.avisar_passageiro", avisar)
+
+    r = gestor.client.post(
+        CONCESSOES,
+        json={"politica_id": str(politica.id), "usuario_id": str(aluno.user.id), "quantidade": 2},
+    )
+
+    assert r.status_code == 201, r.get_data(as_text=True)
+    assert vistos == [False]
+
+
+def test_concessao_acima_do_limite_configurado_da_400(app, gestor, aluno, monkeypatch):
+    monkeypatch.setitem(app.config, "TICKET_CONCESSAO_MAX", 5)
+
+    r = gestor.client.post(
+        CONCESSOES,
+        json={"politica_id": "x", "usuario_id": str(aluno.user.id), "quantidade": 6},
+    )
+
+    assert r.status_code == 400, r.get_data(as_text=True)
