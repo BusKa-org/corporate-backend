@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from buska_core.geo import haversine_distance_meters
 from flask import current_app
 from sqlalchemy import exists, func, select
 
@@ -43,9 +44,14 @@ from app.models.viagem import (
 from app.services import capacidade_service, parametros_operacao_service
 from app.services.notificacao_service import NotificacaoService
 from app.services.rotas_service import travar_e_reler_rota, travar_rota
+from app.services.ticket_service import (
+    cobrar_confirmacao,
+    devolver_a_todos_os_confirmados,
+    devolver_ao_desmarcar,
+    tratar_tickets_ao_finalizar,
+)
 from app.tasks.viagem_tasks import realizar_auto_checkin
 from app.utils import audit_logger, tempo, validate_uuid
-from app.utils.geo_utils import calcular_distancia_metros
 
 logger = logging.getLogger(__name__)
 
@@ -275,10 +281,13 @@ def confirmar_presenca_aluno(
                 if aluno.ponto_casa_id:
                     ponto_destino_inferido = aluno.ponto_casa_id
 
+            cobrar_confirmacao(aluno, viagem, horario, registro, datetime.now(UTC))
+
             registro.confirmacao = True
             registro.ponto_embarque_id = ponto_embarque_id
             registro.ponto_destino_id = ponto_destino_inferido
         else:
+            devolver_ao_desmarcar(registro, viagem, datetime.now(UTC))
             registro.confirmacao = False
             registro.ponto_embarque_id = None
             registro.ponto_destino_id = None
@@ -318,6 +327,7 @@ def _desistir_apos_partida(viagem: Viagem, aluno: Aluno) -> AlunosConfirmados | 
     if not registro.confirmacao:
         return registro
 
+    devolver_ao_desmarcar(registro, viagem, datetime.now(UTC))
     registro.confirmacao = False
     registro.desistencia_em = _agora()
     notificar_desistencia_ao_motorista(viagem, aluno)
@@ -546,6 +556,7 @@ def gerar_viagem(user_id: str, data_input: dict) -> Viagem:
             motorista_id=motorista_id,
             veiculo_id=rota.veiculo_padrao_id,
             status=StatusViagem.AGENDADA,
+            custo_tickets=horario_selecionado.custo_tickets,
         )
         db.session.add(nova_viagem)
         db.session.flush()  # ensure nova_viagem.id
@@ -853,6 +864,7 @@ def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viag
                 raise ValidationError("A viagem precisa estar em andamento para ser finalizada")
             viagem.status = StatusViagem.FINALIZADA
             viagem.fim_real = _agora()
+            tratar_tickets_ao_finalizar(viagem, viagem.fim_real)
             db.session.flush()
             if viagem.motorista is not None:
                 _gravar_descanso_apos_viagem(viagem)
@@ -869,7 +881,7 @@ def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viag
                 for i in range(len(rastros) - 1):
                     p1 = rastros[i]
                     p2 = rastros[i + 1]
-                    distancia_metros += calcular_distancia_metros(
+                    distancia_metros += haversine_distance_meters(
                         float(p1.latitude),
                         float(p1.longitude),
                         float(p2.latitude),
@@ -969,6 +981,7 @@ def cancelar_viagem(user_id: str, viagem_id: str, motivo: str | None = None) -> 
                 _gravar_descanso_apos_viagem(viagem)
 
         confirmados = AlunosConfirmados.query.filter_by(viagem_id=viagem.id, confirmacao=True).all()
+        devolver_a_todos_os_confirmados(viagem, datetime.now(UTC))
         data_formatada = viagem.data.strftime("%d/%m/%Y")
 
         # After the buffer closes, an on-demand passenger is both confirmed and an active
@@ -1025,6 +1038,35 @@ def cancelar_viagem(user_id: str, viagem_id: str, motivo: str | None = None) -> 
         raise AppError("Erro ao cancelar viagem", 500)
 
 
+def definir_custo_da_viagem(user_id: str, viagem_id: str, custo_tickets: int) -> Viagem:
+    """Gestor muda quantos tickets uma viagem agendada custa (evento, rota longa)."""
+    user = db.session.get(User, user_id)
+    if not user or user.role != UserRole.GESTOR:
+        raise ForbiddenError("Apenas gestores podem alterar o custo da viagem")
+
+    viagem = db.session.get(Viagem, viagem_id)
+    if viagem is None:
+        raise NotFoundError("Viagem não encontrada")
+    horario = db.session.get(HorarioRota, viagem.horario_rota_id)
+    rota = db.session.get(Rota, horario.rota_id) if horario else None
+    if rota is None or rota.organizacao_id != user.organizacao_id:
+        raise NotFoundError("Viagem não encontrada")
+
+    if viagem.status != StatusViagem.AGENDADA:
+        raise ValidationError("Só uma viagem agendada pode mudar de custo")
+
+    with transactional():
+        viagem.custo_tickets = custo_tickets
+
+    audit_logger.log_user_action(
+        action="definir_custo_viagem",
+        user_id=user_id,
+        resource_type="viagem",
+        resource_id=viagem_id,
+    )
+    return viagem
+
+
 def atualizar_localizacao(user_id: str, viagem_id: str, data: dict) -> dict:
     """Update the driver's GPS, save telemetry and trigger the auto check-in."""
     user = db.session.get(User, user_id)
@@ -1068,7 +1110,7 @@ def atualizar_localizacao(user_id: str, viagem_id: str, data: dict) -> dict:
     proximo_ponto = proximos_pontos[0]
     ponto_geo = proximo_ponto.ponto
 
-    distancia_metros = calcular_distancia_metros(
+    distancia_metros = haversine_distance_meters(
         float(data["latitude"]),
         float(data["longitude"]),
         float(ponto_geo.latitude),
@@ -1093,15 +1135,15 @@ def atualizar_localizacao(user_id: str, viagem_id: str, data: dict) -> dict:
 
             job_id = f"checkin_{viagem.id}_{conf.aluno_id}"
 
-            if not scheduler.get_job(job_id):
-
-                scheduler.add_job(
-                    id=job_id,
-                    func=realizar_auto_checkin,
-                    args=[str(viagem.id), str(conf.aluno_id), 1],
-                    trigger="date",
-                    run_date=data_execucao,
-                )
+            # The job store is shared by all workers: two pings at once must not collide.
+            scheduler.add_job(
+                id=job_id,
+                func=realizar_auto_checkin,
+                args=[str(viagem.id), str(conf.aluno_id), 1],
+                trigger="date",
+                run_date=data_execucao,
+                replace_existing=True,
+            )
 
         proximo_ponto.aviso_aproximacao_enviado = True
         db.session.commit()

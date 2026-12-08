@@ -9,9 +9,10 @@ import logging
 from typing import Any
 
 import requests
+from buska_core.validation import validate_coordinates
 from requests.exceptions import ConnectionError, Timeout
 
-from app.core.exceptions import AppError, ValidationError
+from app.core.exceptions import AppError
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +32,8 @@ def get_route(
     Raises ValidationError for out-of-range coordinates, and AppError with 503
     (OSRM unreachable), 502 (unexpected HTTP error) or 404 (no route found).
     """
-    _validate_coordinates(origin_lat, origin_lng, dest_lat, dest_lng)
+    validate_coordinates(origin_lat, origin_lng)
+    validate_coordinates(dest_lat, dest_lng)
 
     coords_segment = f"{origin_lng},{origin_lat};{dest_lng},{dest_lat}"
     url = f"{_OSRM_BASE_URL}/{coords_segment}"
@@ -77,21 +79,3 @@ def get_route(
         "distance_meters": route.get("distance"),
         "duration_seconds": route.get("duration"),
     }
-
-
-def _validate_coordinates(
-    origin_lat: float,
-    origin_lng: float,
-    dest_lat: float,
-    dest_lng: float,
-) -> None:
-    """Raise ValidationError if any coordinate is outside its geographic bounds."""
-    checks = [
-        ("origin_lat", origin_lat, -90.0, 90.0),
-        ("dest_lat", dest_lat, -90.0, 90.0),
-        ("origin_lng", origin_lng, -180.0, 180.0),
-        ("dest_lng", dest_lng, -180.0, 180.0),
-    ]
-    for name, value, lo, hi in checks:
-        if not (lo <= value <= hi):
-            raise ValidationError(f"Coordenada inválida: {name}={value} (esperado [{lo}, {hi}])")

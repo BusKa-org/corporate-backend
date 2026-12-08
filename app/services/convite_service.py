@@ -8,8 +8,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from buska_core.auth import hash_password
+from buska_core.notifications import send_email
 from flask import Flask, current_app
-from werkzeug.security import generate_password_hash
 
 from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.core.transaction import transactional
@@ -26,6 +27,7 @@ from app.models.convite import (
 from app.models.enum import UserRole, UserStatus
 from app.models.geo import Instituicao
 from app.models.user import Aluno, User
+from app.services import grupo_service
 from app.services.aluno_service import sem_repetidas
 from app.services.user_service import _get_gestor_or_403
 from app.utils import (
@@ -36,7 +38,6 @@ from app.utils import (
     validate_phone,
     validate_uuid,
 )
-from app.utils.email_sender import send_email
 
 logger = logging.getLogger(__name__)
 
@@ -125,12 +126,15 @@ def _validar_item(gestor, item: dict[str, Any]) -> dict[str, Any]:
     if instituicao_texto is not None:
         instituicao_id = _instituicao_da_organizacao(instituicao_texto, gestor.organizacao_id).id
 
+    grupos = grupo_service.grupos_do_convite(item.get("grupo_ids"), gestor.organizacao_id)
+
     return {
         "email": email,
         "nome": nome,
         "cpf": cpf,
         "telefone": telefone,
         "instituicao_id": instituicao_id,
+        "grupos": grupos,
     }
 
 
@@ -175,6 +179,7 @@ def _processar_item(gestor, item: dict[str, Any]) -> dict[str, str]:
     convite.cpf = dados["cpf"]
     convite.telefone = dados["telefone"]
     convite.instituicao_id = dados["instituicao_id"]
+    convite.grupos = dados["grupos"]
     _renovar(convite)
 
     return {"email": email, "resultado": resultado, "motivo": ""}
@@ -345,7 +350,7 @@ def concluir_convite(token: str, dados: dict[str, Any]) -> Aluno:
             organizacao_id=convite.organizacao_id,
             nome=nome,
             email=convite.email,
-            senha_hash=generate_password_hash(senha),
+            senha_hash=hash_password(senha),
             cpf=cpf,
             telefone=telefone,
             role=UserRole.ALUNO,
@@ -359,6 +364,7 @@ def concluir_convite(token: str, dados: dict[str, Any]) -> Aluno:
         )
         db.session.add(aluno)
         db.session.flush()
+        grupo_service.entrar_nos_grupos_do_convite(convite, aluno)
 
         convite.estado = CONCLUIDO
         convite.concluido_em = _agora()

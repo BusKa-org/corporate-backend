@@ -4,6 +4,7 @@ from marshmallow import fields, post_load, validate
 
 from app.models.enum import SentidoViagem
 from app.schemas.common import BaseSchema
+from app.schemas.ticket_schema import limite_da_config
 
 
 class HorarioCreateRequestSchema(BaseSchema):
@@ -18,6 +19,10 @@ class HorarioCreateRequestSchema(BaseSchema):
         required=True,
         validate=validate.Length(min=1, error="Selecione pelo menos um dia da semana"),
         metadata={"description": "Lista de dias da semana"},
+    )
+    custo_tickets = fields.Integer(
+        validate=limite_da_config("TICKET_CUSTO_MAX", 1),
+        metadata={"description": "Tickets que cada viagem deste horário custa"},
     )
 
     @post_load
@@ -34,6 +39,7 @@ class HorarioResponseSchema(BaseSchema):
     id = fields.String()
     horario_saida = fields.Time()
     sentido = fields.Enum(SentidoViagem)
+    custo_tickets = fields.Integer()
     dias = fields.Method("get_dias")
 
     def get_dias(self, obj):

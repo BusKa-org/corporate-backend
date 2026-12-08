@@ -9,8 +9,9 @@ import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 
+from buska_core.auth import verify_password
+from buska_core.notifications import send_email
 from sqlalchemy import select
-from werkzeug.security import check_password_hash
 
 from app.core.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
 from app.core.transaction import transactional
@@ -19,6 +20,7 @@ from app.models.consentimento import REVOGACAO, Consentimento
 from app.models.credencial_embarque import CredencialEmbarque
 from app.models.enum import StatusViagem, UserRole, UserStatus
 from app.models.geo import Endereco, Ponto
+from app.models.grupo import GrupoMembro, hoje
 from app.models.notificacao import Notificacao
 from app.models.password_reset import PasswordResetToken
 from app.models.retencao_legal import RetencaoLegal
@@ -27,9 +29,9 @@ from app.models.user import Aluno, User
 from app.models.viagem import AlunosConfirmados, Viagem
 from app.services import solicitacoes_service
 from app.services.aluno_service import apagar_foto
+from app.services.auth_service import senha_como_cadastrada
 from app.services.consentimento_service import VERSAO_TERMO_VIGENTE
 from app.utils import audit_logger
-from app.utils.email_sender import send_email
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +85,10 @@ def _apagar_dados_sem_valor_estatistico(aluno_id) -> None:
     CredencialEmbarque.query.filter_by(aluno_id=aluno_id).delete()
     PasswordResetToken.query.filter_by(user_id=aluno_id).delete()
     RotaAluno.query.filter_by(aluno_id=aluno_id).delete()
+    # Memberships stay as group history, but the person stops being a current member.
+    GrupoMembro.query.filter(
+        GrupoMembro.usuario_id == aluno_id, GrupoMembro.data_fim.is_(None)
+    ).update({"data_fim": hoje()}, synchronize_session=False)
 
     # Presence on a finished trip stays (statistics). The rest goes.
     viagens_finalizadas = db.session.query(Viagem.id).filter(
@@ -115,7 +121,7 @@ def excluir_conta(user_id: str, email: str, senha: str) -> None:
     assert isinstance(user, Aluno)
 
     email_confere = email.strip().lower() == user.email.lower()
-    senha_confere = check_password_hash(user.senha_hash, senha)
+    senha_confere = verify_password(user.senha_hash, senha_como_cadastrada(user.senha_hash, senha))
     if not email_confere or not senha_confere:
         audit_logger.log_security_event(
             event_type="failed_account_deletion",

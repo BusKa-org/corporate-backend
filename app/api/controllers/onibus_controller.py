@@ -1,5 +1,6 @@
 from typing import Any
 
+from buska_core.responses import list_envelope
 from flask import request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 from flask_restx import Namespace, Resource
@@ -44,12 +45,7 @@ class OnibusListResource(Resource):
         current_user_id = get_jwt_identity()
         onibus_list = onibus_service.list_all(current_user_id)
         return (
-            onibus_list_response_schema.dump(
-                {
-                    "items": onibus_list,
-                    "total": len(onibus_list),
-                }
-            ),
+            onibus_list_response_schema.dump(list_envelope(onibus_list)),
             200,
         )
 
@@ -107,7 +103,7 @@ class JanelaListResource(Resource):
         """Lists the bus's availability windows"""
         current_user_id = get_jwt_identity()
         janelas = janelas_service.listar_janelas(current_user_id, id)
-        return janela_list_response_schema.dump({"items": janelas, "total": len(janelas)}), 200
+        return janela_list_response_schema.dump(list_envelope(janelas)), 200
 
     @api.doc("create_janela")
     @api.expect(janela_models["janela_create_request"])

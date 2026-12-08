@@ -1,10 +1,14 @@
+from functools import partial
 from pathlib import Path
 
 import pytest
+from apscheduler.jobstores.memory import MemoryJobStore
+from buska_core.scheduler import init_scheduler
 from flask import Flask
 from flask_apscheduler import APScheduler
 
-from app.utils.scheduler_setup import init_scheduler
+from app.core.config import Settings
+from app.utils.scheduler_setup import registrar_jobs
 
 REPO_ROOT = Path(__file__).parents[2]
 
@@ -25,6 +29,7 @@ JOBS_ESPERADOS = {
     "job_10min",
     "job_convites",
     "job_retencao",
+    "job_tickets",
     "job_fechar_buffers",
     "job_prazo_inicio",
 }
@@ -32,36 +37,49 @@ JOBS_ESPERADOS = {
 
 @pytest.fixture()
 def scheduler_app():
-    """Minimal, isolated app: init_scheduler only uses app.logger and app.debug."""
+    """Minimal, isolated app with an in-memory job store."""
     app = Flask("scheduler_test")
     app.config["SCHEDULER_API_ENABLED"] = False
+    app.config["SCHEDULER_JOBSTORES"] = {"default": MemoryJobStore()}
     app.config["JOB_BUFFER_INTERVALO_SEGUNDOS"] = 30
     app.config["JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS"] = 60
     return app
 
 
 @pytest.fixture()
-def sched(scheduler_app):
+def sched():
     scheduler = APScheduler()
-    scheduler.init_app(scheduler_app)
     yield scheduler
     if scheduler.running:
         scheduler.shutdown(wait=False)
 
 
-def test_init_scheduler_registra_todos_os_jobs(scheduler_app, sched, monkeypatch):
-    monkeypatch.setenv("RUN_SCHEDULER", "true")
+def _iniciar(app, scheduler, run_scheduler, monkeypatch):
+    if run_scheduler:
+        monkeypatch.setenv("RUN_SCHEDULER", "true")
+    else:
+        monkeypatch.delenv("RUN_SCHEDULER", raising=False)
+    init_scheduler(
+        app,
+        scheduler,
+        settings=Settings.load(),
+        register_jobs=partial(registrar_jobs, app.config),
+    )
 
-    init_scheduler(scheduler_app, sched)
+
+def test_init_scheduler_registra_todos_os_jobs(scheduler_app, sched, monkeypatch):
+    _iniciar(scheduler_app, sched, True, monkeypatch)
 
     assert {job.id for job in sched.get_jobs()} == JOBS_ESPERADOS
+    # The shared job store pickles each job: no Flask app in args, func importable by name.
+    for job in sched.get_jobs():
+        assert job.args == ()
+        assert ":" in job.func_ref
 
 
 def test_init_scheduler_nao_registra_nada_sem_run_scheduler(scheduler_app, sched, monkeypatch):
     """Ensures the API's 4 workers (and the test suite) run without a scheduler."""
-    monkeypatch.delenv("RUN_SCHEDULER", raising=False)
-
-    init_scheduler(scheduler_app, sched)
+    _iniciar(scheduler_app, sched, False, monkeypatch)
 
     assert sched.get_jobs() == []
 

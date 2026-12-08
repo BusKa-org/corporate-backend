@@ -1,6 +1,7 @@
 """On-demand trip request (RF-10) and cancellation (RF-19)."""
 
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 
@@ -15,6 +16,7 @@ from app.models.viagem import AlunosConfirmados, SolicitacaoViagem, Viagem
 from app.services import capacidade_service, janelas_service, viagens_service
 from app.services.notificacao_service import NotificacaoService
 from app.services.rotas_service import travar_e_reler_rota
+from app.services.ticket_service import devolver_ao_desmarcar
 from app.utils import tempo
 
 EM_VIAGEM = "A conta está em uma viagem em andamento. Aguarde o fim da viagem."
@@ -320,6 +322,9 @@ def liberar_aluno(
         return
     # Same effect as the student cancelling the confirmation.
     for confirmacao in confirmacoes:
+        devolver_ao_desmarcar(
+            confirmacao, viagens_travadas[confirmacao.viagem_id], datetime.now(UTC)
+        )
         confirmacao.confirmacao = False
         confirmacao.ponto_embarque_id = None
         confirmacao.ponto_destino_id = None
