@@ -1,5 +1,8 @@
 # Pre-commit hooks for code quality
-# Install: pre-commit install
+# Install: pre-commit install (installs pre-commit and pre-push hooks)
+# Fast checks run at commit; pytest runs once at push (and in CI).
+
+default_install_hook_types: [pre-commit, pre-push]
 # Run manually: pre-commit run --all-files
 
 repos:
@@ -40,3 +43,4 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+        stages: [pre-push]

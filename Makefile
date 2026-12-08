@@ -66,7 +66,7 @@ dev: run  # Alias for run
 
 install-dev: fetch-buska-core
 	uv sync --extra dev
-	uv run pre-commit install
+	uv run pre-commit install  # also installs pre-push (see default_install_hook_types)
 
 # ==========================================
 # Database
@@ -205,7 +205,7 @@ help:
 	@echo "Development:"
 	@echo "  run / dev       Start the development server"
 	@echo "  install         Install production dependencies"
-	@echo "  install-dev     Install dev dependencies + pre-commit hooks"
+	@echo "  install-dev     Install dev dependencies + pre-commit and pre-push hooks"
 	@echo "  fetch-buska-core  Download the pinned buska-core wheel into vendor/"
 	@echo ""
 	@echo "Database:"
