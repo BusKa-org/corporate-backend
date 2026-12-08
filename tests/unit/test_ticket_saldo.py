@@ -171,3 +171,71 @@ def test_cota_por_horas_antes_da_vigencia_mantem_o_saldo_gasto():
     quantidade, referencia = calcular_saldo(politica, 0, gasto_em, _local(21, 10))
 
     assert (quantidade, referencia) == (0, gasto_em)
+
+
+# Versão antiga, passo a passo, só para conferir a conta rápida.
+
+
+def _recarregar_lento(politica, quantidade, referencia_em, agora):
+    from app.services.ticket_saldo import _dia_permitido
+
+    teto = politica.teto
+    quantidade = min(quantidade, teto)
+    if quantidade >= teto:
+        return quantidade, referencia_em
+    intervalo = timedelta(minutes=politica.recarga_intervalo_minutos)
+    instante = referencia_em + intervalo
+    while instante <= agora and quantidade < teto:
+        if _dia_permitido(politica, instante):
+            quantidade = min(teto, quantidade + politica.recarga_quantidade)
+        referencia_em = instante
+        instante = instante + intervalo
+    return quantidade, referencia_em
+
+
+def _proxima_lenta(politica, referencia_em, agora):
+    from app.services.ticket_saldo import _dia_permitido
+
+    intervalo = timedelta(minutes=politica.recarga_intervalo_minutos)
+    instante = referencia_em + intervalo
+    while instante <= agora or not _dia_permitido(politica, instante):
+        instante = instante + intervalo
+    return instante
+
+
+def test_conta_rapida_igual_a_passo_a_passo():
+    import random
+
+    sorteio = random.Random(7)
+    for _ in range(300):
+        dias = sorteio.choice([None, [0, 1, 2, 3, 4], [5], [1, 3, 6]])
+        politica = _recarga(
+            teto=sorteio.randint(1, 30),
+            quantidade=sorteio.randint(1, 4),
+            intervalo=sorteio.choice([1, 7, 60, 90, 24 * 60, 36 * 60, 7 * 24 * 60 + 60]),
+            dias=dias,
+        )
+        referencia = _local(1, 3) + timedelta(minutes=sorteio.randint(0, 3000))
+        agora = referencia + timedelta(minutes=sorteio.randint(-500, 60 * 24 * 40))
+        inicial = sorteio.randint(0, politica.teto)
+
+        esperado = _recarregar_lento(politica, inicial, referencia, agora)
+        assert calcular_saldo(politica, inicial, referencia, agora) == esperado
+        if esperado[0] < politica.teto:
+            assert proxima_recarga_em(politica, *esperado, agora) == _proxima_lenta(
+                politica, esperado[1], agora
+            )
+
+
+def test_teto_enorme_com_intervalo_de_um_minuto_termina_rapido():
+    import time
+
+    for dias in (None, [0, 1, 2, 3, 4]):
+        politica = _recarga(teto=1_000_000, quantidade=1, intervalo=1, dias=dias)
+        inicio = time.perf_counter()
+        quantidade, _ = calcular_saldo(
+            politica, 0, _local(1, 0), _local(1, 0) + timedelta(days=300)
+        )
+        proxima_recarga_em(politica, quantidade, _local(1, 0), _local(1, 0) + timedelta(days=300))
+        assert time.perf_counter() - inicio < 1
+        assert quantidade > 0

@@ -4,6 +4,7 @@ e devolvem o saldo de agora. A recarga nunca depende de job agendado.
 Política ILIMITADO não passa por aqui, quem chama trata antes.
 """
 
+import math
 from datetime import date, datetime, time, timedelta, timezone
 
 from app.models.enum import JanelaCota, TipoPoliticaTicket
@@ -68,6 +69,22 @@ def _recarregar(politica, quantidade: int, referencia_em: datetime, agora: datet
         return quantidade, referencia_em
 
     intervalo = timedelta(minutes=politica.recarga_intervalo_minutos)
+    passos = max((agora - referencia_em) // intervalo, 0)  # instantes ref + k*intervalo <= agora
+    faltam = -(-(teto - quantidade) // politica.recarga_quantidade)  # recargas até encher
+    if politica.recarga_dias_semana is None:
+        usados = min(passos, faltam)
+        return (
+            min(teto, quantidade + usados * politica.recarga_quantidade),
+            referencia_em + usados * intervalo,
+        )
+
+    # O padrão de dias se repete a cada `periodo` passos: pula períodos inteiros e anda o resto.
+    periodo, permitidos = _periodo(politica, intervalo, referencia_em)
+    pulos = passos // periodo
+    if permitidos:
+        pulos = min(pulos, (faltam - 1) // permitidos)
+    referencia_em += pulos * periodo * intervalo
+    quantidade += pulos * permitidos * politica.recarga_quantidade
     instante = referencia_em + intervalo
     while instante <= agora and quantidade < teto:
         if _dia_permitido(politica, instante):
@@ -75,6 +92,16 @@ def _recarregar(politica, quantidade: int, referencia_em: datetime, agora: datet
         referencia_em = instante
         instante = instante + intervalo
     return quantidade, referencia_em
+
+
+def _periodo(politica, intervalo: timedelta, referencia_em: datetime) -> tuple[int, int]:
+    """Passos até o dia da semana repetir (no máximo 10080) e quantos caem em dia permitido."""
+    minutos = intervalo // timedelta(minutes=1)
+    periodo = 10080 // math.gcd(minutos, 10080)
+    permitidos = sum(
+        _dia_permitido(politica, referencia_em + k * intervalo) for k in range(1, periodo + 1)
+    )
+    return periodo, permitidos
 
 
 def calcular_saldo(politica, quantidade: int, referencia_em: datetime, agora: datetime):
@@ -102,7 +129,14 @@ def proxima_recarga_em(politica, quantidade: int, referencia_em: datetime, agora
         return None
 
     intervalo = timedelta(minutes=politica.recarga_intervalo_minutos)
-    instante = referencia_em + intervalo
-    while instante <= agora or not _dia_permitido(politica, instante):
+    # Primeiro instante ref + k*intervalo depois de agora.
+    k = max((agora - referencia_em) // intervalo, 0) + 1
+    instante = referencia_em + k * intervalo
+    if politica.recarga_dias_semana is None:
+        return instante
+    periodo, permitidos = _periodo(politica, intervalo, referencia_em)
+    if permitidos == 0:
+        return None
+    while not _dia_permitido(politica, instante):
         instante = instante + intervalo
     return instante
