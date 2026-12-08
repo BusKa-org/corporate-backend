@@ -51,14 +51,15 @@ make install         # install dependencies (uv)
 make run              # run the dev server, port 5000 (also brings up the db container)
 make db-create        # create the db + apply Alembic migrations
 make seed             # populate it with seed data (seed.py)
-uv run pytest -m "not e2e" -q   # unit + integration tests (what pre-commit runs)
+uv run pytest -m "not e2e" -q   # unit + integration tests (what the pre-push hook runs)
 uv run pytest -m e2e            # e2e tests, needs the full stack up
-pre-commit run --all-files      # lint + format + test, same as CI
+pre-commit run --all-files      # lint + format (commit stage)
+pre-commit run --hook-stage pre-push --all-files  # pytest (push stage)
 ```
 
 Run `make help` for the full target list. Integration and e2e tests need
 Postgres/PostGIS reachable (`make db-up`, or `make run` if already
-configured); a `pytest` connection error in pre-commit almost always means a
+configured); a `pytest` connection error in the pre-push hook almost always means a
 missing local database, not a code problem.
 
 Full local setup options: [`README.md`](README.md).
@@ -66,7 +67,8 @@ Full local setup options: [`README.md`](README.md).
 ## Conventions enforced by tooling
 
 - **Pre-commit runs on every commit**: `black`, `ruff --fix`, `mypy`
-  (excludes `migrations/` and `tests/`), and `pytest -m "not e2e"`. Fix what a
+  (excludes `migrations/` and `tests/`). `pytest -m "not e2e"` runs once at
+  `git push` (pre-push hook; `pre-commit install` installs both). Fix what a
   hook flags; do not disable or skip it to get a commit through. Note for
   anyone coming from `municipal-backend`: this repo has no conventional-commit
   hook, so its commit message format is not enforced here.
