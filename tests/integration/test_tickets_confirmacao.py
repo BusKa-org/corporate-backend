@@ -2,10 +2,17 @@ from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 
-from app.models.enum import SentidoViagem, StatusViagem, TipoMovimentoTicket, TipoPoliticaTicket
+from app.models.enum import (
+    JanelaCota,
+    SentidoViagem,
+    StatusViagem,
+    TipoMovimentoTicket,
+    TipoPoliticaTicket,
+)
 from app.models.grupo import Grupo, GrupoMembro
 from app.models.ticket import MovimentoTicket, PoliticaTicket, SaldoTicket
 from app.models.viagem import AlunosConfirmados
+from app.services import ticket_service
 from tests.factories.viagem_factory import ViagemFactory
 
 
@@ -431,3 +438,66 @@ def test_desativar_aluno_devolve_o_ticket_das_confirmacoes(
     assert _saldo(_db, aluno, politica).quantidade == 1
     registro = _db.session.get(AlunosConfirmados, (viagem.id, aluno.user.id))
     assert registro.politica_ticket_id is None
+
+
+def test_devolucao_trava_o_registro_e_a_segunda_devolucao_nao_faz_nada(
+    _db, organizacao, aluno, pronto, viagem_futura_agendada_com_motorista, monkeypatch
+):
+    viagem = viagem_futura_agendada_com_motorista
+    politica = _politica(_db, organizacao, teto=2)
+    _confirmar(aluno, viagem, pronto)
+    travas = []
+    refresh = _db.session.refresh
+    monkeypatch.setattr(
+        _db.session,
+        "refresh",
+        lambda obj, *a, **kw: (travas.append(kw.get("with_for_update")), refresh(obj, *a, **kw))[1],
+    )
+
+    _confirmar(aluno, viagem, pronto, confirmacao=False)
+
+    assert travas and all(travas)
+    registro = _db.session.get(AlunosConfirmados, (viagem.id, aluno.user.id))
+    assert registro.politica_ticket_id is None
+    ticket_service.devolver_tickets(registro, viagem, datetime.now(UTC))
+    assert _saldo(_db, aluno, politica).quantidade == 2
+    assert len(_movimentos(_db, aluno, TipoMovimentoTicket.DEVOLUCAO)) == 1
+
+
+def test_politica_trocada_para_ilimitado_nao_quebra_o_cancelamento(
+    _db, organizacao, aluno, gestor, pronto, viagem_futura_agendada_com_motorista
+):
+    viagem = viagem_futura_agendada_com_motorista
+    politica = _politica(_db, organizacao, teto=1)
+    _confirmar(aluno, viagem, pronto)
+    politica.tipo = TipoPoliticaTicket.ILIMITADO
+    politica.teto = None
+    _db.session.commit()
+
+    r = gestor.client.put(f"/v1/viagens/{viagem.id}/cancelar")
+
+    assert r.status_code == 200
+    _db.session.expire_all()
+    registro = _db.session.get(AlunosConfirmados, (viagem.id, aluno.user.id))
+    assert (registro.politica_ticket_id, registro.tickets_gastos) == (None, 0)
+    assert _saldo(_db, aluno, politica).bonus == 0
+
+
+def test_cota_cobrada_em_janela_anterior_nao_vira_bonus(
+    _db, organizacao, aluno, pronto, viagem_futura_agendada_com_motorista
+):
+    viagem = viagem_futura_agendada_com_motorista
+    politica = _politica(
+        _db, organizacao, tipo=TipoPoliticaTicket.COTA, teto=2, janela=JanelaCota.SEMANA
+    )
+    _confirmar(aluno, viagem, pronto)
+    gasto = _movimentos(_db, aluno, TipoMovimentoTicket.GASTO)[0]
+    gasto.created_at = datetime.now(UTC) - timedelta(days=8)  # cobrada na semana passada
+    _db.session.commit()
+
+    _confirmar(aluno, viagem, pronto, confirmacao=False)
+
+    registro = _db.session.get(AlunosConfirmados, (viagem.id, aluno.user.id))
+    assert (registro.politica_ticket_id, registro.tickets_gastos) == (None, 0)
+    assert _saldo(_db, aluno, politica).bonus == 0
+    assert _movimentos(_db, aluno, TipoMovimentoTicket.DEVOLUCAO) == []
