@@ -20,7 +20,7 @@ from app.models.user import Aluno, User
 from app.models.viagem import AlunosConfirmados
 from app.services import user_service
 from app.services.notificacao_service import NotificacaoService
-from app.services.ticket_saldo import FUSO, calcular_saldo, proxima_recarga_em
+from app.services.ticket_saldo import FUSO, _inicio_da_janela, calcular_saldo, proxima_recarga_em
 from app.utils import audit_logger, validate_uuid
 
 
@@ -229,6 +229,31 @@ def cobrar_confirmacao(aluno, viagem, horario, registro: AlunosConfirmados, agor
         )
 
 
+def _travar(registro: AlunosConfirmados) -> None:
+    """Trava o registro para que dois reembolsos concorrentes não devolvam duas vezes."""
+    db.session.flush()
+    db.session.refresh(registro, with_for_update=True)
+
+
+def _cobrado_na_janela_atual(registro, politica: PoliticaTicket, viagem, agora: datetime) -> bool:
+    """COTA: só devolve se a cobrança é da janela de agora. Sem movimento, devolve."""
+    gasto_em = (
+        db.session.query(MovimentoTicket.created_at)
+        .filter_by(
+            usuario_id=registro.aluno_id,
+            politica_id=politica.id,
+            viagem_id=viagem.id,
+            tipo=TipoMovimentoTicket.GASTO,
+        )
+        .order_by(MovimentoTicket.created_at.desc())
+        .limit(1)
+        .scalar()
+    )
+    return gasto_em is None or _inicio_da_janela(politica, gasto_em) == _inicio_da_janela(
+        politica, agora
+    )
+
+
 def devolver_tickets(
     registro: AlunosConfirmados, viagem, agora: datetime, manter_vinculo: bool = False
 ) -> None:
@@ -236,6 +261,7 @@ def devolver_tickets(
 
     manter_vinculo: a viagem foi feita, então a política continua ligada para o relatório.
     """
+    _travar(registro)
     if registro.politica_ticket_id is None:
         return
 
@@ -244,7 +270,13 @@ def devolver_tickets(
     if not manter_vinculo:
         registro.politica_ticket_id = None
     registro.tickets_gastos = 0
-    if politica is None or gastos == 0:
+    # ILIMITADO (política trocada depois da cobrança) não tem teto nem saldo.
+    if politica is None or politica.tipo == TipoPoliticaTicket.ILIMITADO or gastos == 0:
+        return
+    # COTA: ticket de janela que já virou não volta, senão viraria bônus eterno.
+    if politica.tipo == TipoPoliticaTicket.COTA and not _cobrado_na_janela_atual(
+        registro, politica, viagem, agora
+    ):
         return
 
     saldo = _saldo_atual(registro.aluno_id, politica, agora)
@@ -260,6 +292,7 @@ def devolver_tickets(
 
 def devolver_ao_desmarcar(registro: AlunosConfirmados, viagem, agora: datetime) -> None:
     """Passageiro desmarca. Se faltar menos que o prazo da política, o ticket se perde."""
+    _travar(registro)
     if registro.politica_ticket_id is None:
         return
 
