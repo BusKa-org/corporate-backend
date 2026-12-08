@@ -154,6 +154,27 @@ class Settings(CoreSettings):
                 "(each gunicorn worker would count separately); use redis://"
             )
 
+        # Upper bounds of the ticket policy fields. They keep values inside Postgres
+        # Integer and inside timedelta arithmetic (max 999999999 days).
+        self.TICKET_QUANTIDADE_MAX = self._get_int(
+            "TICKET_QUANTIDADE_MAX", default=1_000_000, min_val=1, max_val=2_000_000_000
+        )
+        self.TICKET_HORAS_MAX = self._get_int(
+            "TICKET_HORAS_MAX", default=87_600, min_val=1, max_val=1_000_000
+        )
+        self.TICKET_MINUTOS_MAX = self._get_int(
+            "TICKET_MINUTOS_MAX", default=1_000_000, min_val=1, max_val=100_000_000
+        )
+        self.TICKET_ANTECEDENCIA_MAX_DIAS = self._get_int(
+            "TICKET_ANTECEDENCIA_MAX_DIAS", default=3650, min_val=1, max_val=100_000
+        )
+        self.TICKET_CUSTO_MAX = self._get_int(
+            "TICKET_CUSTO_MAX", default=100, min_val=1, max_val=1_000_000
+        )
+        self.TICKET_CONCESSAO_MAX = self._get_int(
+            "TICKET_CONCESSAO_MAX", default=1000, min_val=1, max_val=2_000_000_000
+        )
+
     def _get_rate_limit(self, key: str, default: str) -> str:
         """Get a rate limit string such as "10 per minute"."""
         value = os.getenv(key, default)

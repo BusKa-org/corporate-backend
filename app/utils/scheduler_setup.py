@@ -15,6 +15,7 @@ from app.tasks.notificacao_tasks import (
     verificar_viagens_24h,
 )
 from app.tasks.retencao_tasks import job_anonimizar_retencoes
+from app.tasks.ticket_tasks import avisar_tickets_recarregados
 from app.tasks.viagem_tasks import job_alertar_prazo_inicio, job_fechar_buffers_expirados
 
 
@@ -28,6 +29,11 @@ def _job_24h() -> None:
 @with_app_context(scheduler)
 def _job_10min() -> None:
     verificar_viagens_10min(current_app)
+
+
+@with_app_context(scheduler)
+def _job_tickets() -> None:
+    avisar_tickets_recarregados(current_app)
 
 
 @with_app_context(scheduler)
@@ -46,6 +52,7 @@ def registrar_jobs(config: Mapping[str, Any], add_job: Callable[..., object]) ->
         id="job_10min", func=_job_10min, trigger="interval", minutes=INTERVALO_JOB_10MIN_MINUTOS
     )
     add_job(id="job_convites", func=enviar_convites_pendentes, trigger="interval", minutes=1)
+    add_job(id="job_tickets", func=_job_tickets, trigger="interval", minutes=15)
     add_job(
         id="job_retencao",
         func=job_anonimizar_retencoes,

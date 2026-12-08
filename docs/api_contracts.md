@@ -679,6 +679,62 @@ o projeto em que a pessoa trabalha no parque).
 | 404 | projeto ou aluno de outra organização, inexistente, ou aluno com conta excluída |
 | 409 | nome já usado na organização |
 
+## Grupos de passageiros (gestor)
+
+O gestor junta passageiros da organização em grupos (ex.: uma turma ou um contrato) e
+acompanha quem participou de cada um e quantas viagens fez no período.
+
+| Método | Rota | Quem |
+|---|---|---|
+| `GET` | `/v1/grupos` | gestor (todos os grupos, por nome) |
+| `POST` | `/v1/grupos` `{nome, descricao?, data_inicio?, data_fim?, grupo_pai_id?}` | gestor |
+| `PUT` | `/v1/grupos/<id>` `{nome?, descricao?, data_inicio?, data_fim?, grupo_pai_id?}` | gestor; muda só os campos enviados |
+| `DELETE` | `/v1/grupos/<id>` | gestor; apaga o grupo e o histórico de vínculos dele |
+| `GET` | `/v1/grupos/<id>/membros` | gestor; vínculos atuais e antigos, com as viagens |
+| `POST` | `/v1/grupos/<id>/membros` `{usuario_id}` | gestor |
+| `DELETE` | `/v1/grupos/<id>/membros/<usuario_id>` | gestor; fecha o vínculo, o histórico fica |
+| `GET` | `/v1/grupos/<id>/regras-email` | gestor |
+| `POST` | `/v1/grupos/<id>/regras-email` `{dominio}` | gestor |
+| `DELETE` | `/v1/grupos/<id>/regras-email/<regra_id>` | gestor |
+| `GET` | `/v1/convites/sugestao-grupos?email=` | gestor; só sugere, não grava nada |
+
+- `nome`: 1 a 100 caracteres, único na organização (409). O mesmo nome em outra organização é
+  permitido. `descricao` até 255 caracteres. `data_fim` anterior a `data_inicio`: 400.
+- Sem `data_fim`, o grupo vale até o gestor encerrar. Encerrar ou renovar é mandar `data_fim`
+  no `PUT`; `data_fim: null` reabre. Grupo com `data_fim` no passado está encerrado: não
+  recebe membros (409) nem aparece nas sugestões. `GrupoResponse` traz `ativo` (já começou e
+  não foi encerrado).
+- Subgrupos, um nível só: `grupo_pai_id` precisa ser um grupo raiz da mesma organização, e um
+  grupo com subgrupos não pode ganhar pai (400). Quem está num subgrupo conta como membro do
+  pai: a lista de membros do pai traz também os vínculos dos subgrupos (`grupo_id` e
+  `grupo_nome` dizem de qual grupo é o vínculo). Grupo com subgrupos não pode ser apagado (409).
+- Cada passagem de uma pessoa pelo grupo é um vínculo. Remover fecha o vínculo com
+  `data_fim` = hoje; quem volta ganha um vínculo novo. Só um vínculo aberto por pessoa e grupo
+  (409 se já participa). Excluir a conta fecha os vínculos abertos.
+- Membros: cada item tem `grupo_id`, `grupo_nome`, `usuario_id`, `nome`, `data_inicio`,
+  `data_fim`, `atual` (vínculo aberto em grupo não encerrado) e as viagens do período do
+  vínculo: `viagens_confirmadas` (confirmadas e não canceladas), `viagens_finalizadas` e
+  `viagens_com_presenca` (embarque registrado). O período vai da entrada até o menor entre a
+  saída, o fim do grupo e hoje; vínculo de subgrupo conta para o pai só dentro do período do
+  pai. Ordem: vínculo mais recente primeiro, depois nome.
+- Regras de e-mail: `dominio` aceita `@nubank.com` ou `nubank.com` e é guardado em minúsculas,
+  sem `@`. Domínio inválido: 400; repetido no grupo: 409. Apagar uma regra não muda convites
+  já enviados.
+- Sugestão: `ana@aluno.nubank.com` casa as regras `aluno.nubank.com` e `nubank.com`, do
+  domínio mais específico para o mais geral; um grupo aparece uma vez. Resposta:
+  `{items, total}` com `GrupoResponse`. E-mail inválido: 400.
+- Convites: cada item de `POST /v1/convites` aceita `grupo_ids` (lista de UUIDs de grupos da
+  organização, não encerrados; senão a linha volta `INVALIDO` com o motivo). A pessoa entra nesses grupos ao
+  concluir o cadastro; grupo encerrado nesse meio tempo é ignorado. `ConviteResponse` ganha
+  `grupo_ids`.
+
+| Status | Quando |
+|---|---|
+| 400 | id que não é UUID; dados inválidos; pai inválido; domínio ou e-mail inválido |
+| 403 | não é gestor; escrita por gestor que não está `ACTIVE` |
+| 404 | grupo, passageiro ou regra de outra organização ou inexistente; passageiro que não participa do grupo |
+| 409 | nome já usado; já é membro; grupo encerrado; grupo com subgrupos; domínio já cadastrado |
+
 ## Senha (buska-core)
 
 ### `POST /v1/users/change-password`

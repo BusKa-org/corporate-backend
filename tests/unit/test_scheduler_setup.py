@@ -29,6 +29,7 @@ JOBS_ESPERADOS = {
     "job_10min",
     "job_convites",
     "job_retencao",
+    "job_tickets",
     "job_fechar_buffers",
     "job_prazo_inicio",
 }

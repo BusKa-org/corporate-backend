@@ -43,3 +43,14 @@ def test_frontend_url_vazio_usa_padrao_fora_de_producao(monkeypatch):
     settings = Settings.load()
 
     assert settings.FRONTEND_URL == "http://localhost:8081"
+
+
+def test_limites_de_ticket_vem_do_ambiente(monkeypatch):
+    monkeypatch.setenv("FLASK_ENV", "development")
+    monkeypatch.setenv("TICKET_ANTECEDENCIA_MAX_DIAS", "30")
+    monkeypatch.delenv("TICKET_CUSTO_MAX", raising=False)
+
+    settings = Settings()
+
+    assert settings.TICKET_ANTECEDENCIA_MAX_DIAS == 30
+    assert settings.TICKET_CUSTO_MAX == 100

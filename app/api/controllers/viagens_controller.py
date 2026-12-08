@@ -18,6 +18,7 @@ from app.schemas.ponto_schema import (
     PontoFlatListResponseSchema,
 )
 from app.schemas.solicitacao_schema import SolicitacaoResponseSchema
+from app.schemas.ticket_schema import CustoViagemRequestSchema
 from app.schemas.viagem_schema import (
     DeclaracaoTrajetoRequestSchema,
     LocalizacaoRequestSchema,
@@ -53,6 +54,7 @@ viagem_response_schema = ViagemResponseSchema()
 viagem_list_response_schema = ViagemListResponseSchema()
 
 viagem_create_request_schema = ViagemCreateRequestSchema()
+custo_viagem_request_schema = CustoViagemRequestSchema()
 viagem_confirmacao_request_schema = ViagemConfirmacaoRequestSchema()
 viagem_acao_request_schema = ViagemAcaoRequestSchema()
 viagem_cancelar_request_schema = ViagemCancelarRequestSchema()
@@ -248,6 +250,19 @@ class ViagemCancelarResource(Resource):
         payload = viagem_cancelar_request_schema.load(request.get_json(silent=True) or {})
         result = viagens_service.cancelar_viagem(user_id, str(id), payload["motivo"])
         return result, 200
+
+
+@api.route("/<uuid:id>/custo")
+class ViagemCustoResource(Resource):
+    @api.doc("definir_custo_viagem", responses={200: "Custo atualizado", 404: "Não encontrada"})
+    @jwt_required()
+    def put(self, id: UUID) -> tuple[dict[str, Any], int]:
+        """(Gestor) Define quantos tickets esta viagem agendada custa. Corpo: {"custo_tickets"}"""
+        payload = custo_viagem_request_schema.load(request.get_json(silent=True) or {})
+        viagem = viagens_service.definir_custo_da_viagem(
+            get_jwt_identity(), str(id), payload["custo_tickets"]
+        )
+        return {"id": str(viagem.id), "custo_tickets": viagem.custo_tickets}, 200
 
 
 @api.route("/<uuid:id>/localizacao")
