@@ -326,6 +326,7 @@ def _desistir_apos_partida(viagem: Viagem, aluno: Aluno) -> AlunosConfirmados | 
     if not registro.confirmacao:
         return registro
 
+    devolver_ao_desmarcar(registro, viagem, datetime.now(UTC))
     registro.confirmacao = False
     registro.desistencia_em = _agora()
     notificar_desistencia_ao_motorista(viagem, aluno)

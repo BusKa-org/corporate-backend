@@ -399,3 +399,35 @@ def test_cobranca_trava_o_registro_da_confirmacao(
 
     assert r.status_code == 200
     assert travas == [True]
+
+
+def test_desistir_depois_da_partida_devolve_o_ticket(
+    _db, organizacao, aluno, pronto, viagem_futura_agendada_com_motorista
+):
+    viagem = viagem_futura_agendada_com_motorista
+    politica = _politica(_db, organizacao, teto=1)
+    _confirmar(aluno, viagem, pronto)
+    viagem.status = StatusViagem.EM_ANDAMENTO
+    _db.session.commit()
+
+    r = _confirmar(aluno, viagem, pronto, confirmacao=False)
+
+    assert r.status_code == 200
+    assert _saldo(_db, aluno, politica).quantidade == 1
+    registro = _db.session.get(AlunosConfirmados, (viagem.id, aluno.user.id))
+    assert registro.politica_ticket_id is None
+
+
+def test_desativar_aluno_devolve_o_ticket_das_confirmacoes(
+    _db, gestor, organizacao, aluno, pronto, viagem_futura_agendada_com_motorista
+):
+    viagem = viagem_futura_agendada_com_motorista
+    politica = _politica(_db, organizacao, teto=1)
+    _confirmar(aluno, viagem, pronto)
+
+    r = gestor.client.post(f"/v1/users/{aluno.user.id}/desativar")
+
+    assert r.status_code == 200, r.get_data(as_text=True)
+    assert _saldo(_db, aluno, politica).quantidade == 1
+    registro = _db.session.get(AlunosConfirmados, (viagem.id, aluno.user.id))
+    assert registro.politica_ticket_id is None
