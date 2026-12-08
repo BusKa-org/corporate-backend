@@ -55,6 +55,8 @@ class Viagem(db.Model):
     # Quantos tickets esta viagem custa. Copiado do horário ao gerar a viagem.
     custo_tickets = db.Column(db.Integer, default=1, server_default="1", nullable=False)
     buffer_fim = db.Column(db.DateTime(timezone=True), nullable=True)
+    # Created by the gestor: runs without student requests and ignores minimo_alunos.
+    garantida = db.Column(db.Boolean, default=False, server_default="false", nullable=False)
     # Manager alerted that the driver did not start within the deadline (RF-11, secondary flow).
     aviso_prazo_enviado = db.Column(
         db.Boolean, default=False, server_default="false", nullable=False

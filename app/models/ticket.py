@@ -50,8 +50,10 @@ class PoliticaTicket(db.Model):
     janela = db.Column(db.Enum(JanelaCota, name="janela_cota_ticket"))
     janela_horas = db.Column(db.Integer)
 
-    devolve_ao_finalizar = db.Column(db.Boolean, nullable=False, default=False)
-    no_show_penalidade = db.Column(db.Integer, nullable=False, default=0)
+    devolve_ao_finalizar = db.Column(
+        db.Boolean, nullable=False, default=False, server_default="false"
+    )
+    no_show_penalidade = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     cancelamento_prazo_horas = db.Column(db.Integer)
     antecedencia_min_horas = db.Column(db.Integer)
     antecedencia_max_dias = db.Column(db.Integer)
@@ -80,10 +82,10 @@ class SaldoTicket(db.Model):
     )
     quantidade = db.Column(db.Integer, nullable=False)
     # Gasto antes da quantidade e sem teto. Vem de concessão manual e de devolução que sobrou.
-    bonus = db.Column(db.Integer, nullable=False, default=0)
+    bonus = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     # RECARGA: última recarga já aplicada. COTA: início da janela já aplicada.
     referencia_em = db.Column(db.DateTime(timezone=True), nullable=False)
-    aguardando_aviso = db.Column(db.Boolean, nullable=False, default=False)
+    aguardando_aviso = db.Column(db.Boolean, nullable=False, default=False, server_default="false")
 
 
 class MovimentoTicket(db.Model):

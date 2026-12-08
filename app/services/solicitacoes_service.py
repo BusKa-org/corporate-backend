@@ -382,7 +382,7 @@ def cancelar_na_viagem_travada(aluno: Aluno, viagem: Viagem) -> SolicitacaoViage
     solicitacao.status = StatusSolicitacao.CANCELADA
     db.session.flush()
 
-    if viagem.status == StatusViagem.SOLICITADA:
+    if viagem.status == StatusViagem.SOLICITADA and not viagem.garantida:
         restantes = (
             db.session.query(SolicitacaoViagem.id)
             .filter_by(viagem_id=viagem.id, status=StatusSolicitacao.ATIVA)
