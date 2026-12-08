@@ -691,6 +691,8 @@ Corpo igual ao de antes (`current_password`, `new_password`). A resposta agora t
 |---|---|
 | 200 | `{"message": "...", "token": "<jwt>"}` |
 | 400 | senha atual errada (antes 401), confirmação, ou senha nova fraca: 8 a 128 caracteres, não comum, não vazada (haveibeenpwned), sem o e-mail nem só o nome |
+| 401 | token ausente, expirado ou `TOKEN_REVOKED` (senha trocada em outro aparelho) |
+| 422 | token malformado |
 | 429 | `RATE_LIMITED`: rate limit, ou 5 senhas atuais erradas seguidas (bloqueio de 15 min, sem `Retry-After`) |
 
 ### `POST /v1/auth/forgot-password` e `POST /v1/auth/reset-password`
