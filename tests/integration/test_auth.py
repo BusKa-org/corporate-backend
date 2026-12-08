@@ -100,3 +100,21 @@ def test_login_aceita_senha_com_espacos_de_antes_do_buska_core(client, gestor):
         "/v1/auth/login", json={"email": gestor.user.email, "password": f" {SENHA_PADRAO} "}
     )
     assert r.status_code == 200, r.get_data(as_text=True)
+
+
+@pytest.mark.integration
+def test_troca_de_senha_aceita_senha_atual_com_espacos(gestor):
+    r = gestor.client.post(
+        "/v1/users/change-password",
+        json={"current_password": f"{SENHA_PADRAO} ", "new_password": "OutraSenha456!"},
+    )
+    assert r.status_code == 200, r.get_data(as_text=True)
+
+
+@pytest.mark.integration
+def test_troca_de_senha_com_espacos_nao_repete_a_senha_atual(gestor):
+    r = gestor.client.post(
+        "/v1/users/change-password",
+        json={"current_password": f" {SENHA_PADRAO} ", "new_password": f" {SENHA_PADRAO} "},
+    )
+    assert r.status_code == 400

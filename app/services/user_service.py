@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from typing import Any, cast
 
 from buska_core import auth as core_auth
+from buska_core.auth.models import as_utc
 from flask_jwt_extended import create_access_token
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import with_polymorphic
@@ -25,6 +26,7 @@ from app.models.rota import Rota
 from app.models.user import Aluno, Gestor, Motorista, User
 from app.models.viagem import Viagem
 from app.services import solicitacoes_service
+from app.services.auth_service import senha_como_cadastrada
 from app.services.viagens_service import motoristas_em_viagem, status_motorista
 from app.utils import (
     audit_logger,
@@ -272,10 +274,18 @@ def change_password(user_id: str, data: dict[str, Any]) -> str:
     if not current_password or not new_password:
         raise ValidationError("Senha atual e nova senha são obrigatórias")
 
+    # Hashes made before buska_core came from the stripped password. Retry stripped only
+    # when not locked, so core's lock check still runs before any hash comparison.
+    bloqueada_ate = user.troca_senha_bloqueada_ate
+    if not bloqueada_ate or as_utc(bloqueada_ate) <= datetime.now(UTC):
+        senha_atual = senha_como_cadastrada(user.senha_hash, current_password)
+        if senha_atual != current_password and new_password.strip() == senha_atual:
+            raise ValidationError("Nova senha deve ser diferente da senha atual")
+        current_password = senha_atual
+
     core_auth.change_password(
         db.session,
         user=user,
-        # No strip-retry here: it would run before core's lock check and leak timing.
         current_password=current_password,
         new_password=new_password,
         confirmation=new_password,
