@@ -25,7 +25,6 @@ from app.models.rota import Rota
 from app.models.user import Aluno, Gestor, Motorista, User
 from app.models.viagem import Viagem
 from app.services import solicitacoes_service
-from app.services.auth_service import senha_como_cadastrada
 from app.services.viagens_service import motoristas_em_viagem, status_motorista
 from app.utils import (
     audit_logger,
@@ -276,7 +275,8 @@ def change_password(user_id: str, data: dict[str, Any]) -> str:
     core_auth.change_password(
         db.session,
         user=user,
-        current_password=senha_como_cadastrada(user.senha_hash, current_password),
+        # No strip-retry here: it would run before core's lock check and leak timing.
+        current_password=current_password,
         new_password=new_password,
         confirmation=new_password,
         token_model=PasswordResetToken,
