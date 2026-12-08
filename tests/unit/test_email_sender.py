@@ -1,9 +1,8 @@
 import logging
 from unittest.mock import patch
 
+from buska_core.notifications import send_email
 from flask import Flask
-
-from app.utils.email_sender import send_email
 
 
 def test_senha_e_destinatario_nao_vao_para_o_log(caplog):
@@ -16,7 +15,7 @@ def test_senha_e_destinatario_nao_vao_para_o_log(caplog):
         MAIL_USE_TLS=True,
     )
 
-    with app.app_context(), patch("app.utils.email_sender.smtplib.SMTP") as smtp:
+    with app.app_context(), patch("buska_core.notifications.smtplib.SMTP") as smtp:
         with caplog.at_level(logging.DEBUG):
             send_email(to="aluno@exemplo.test", subject="Teste", body_plain="Oi")
 

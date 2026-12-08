@@ -1,5 +1,6 @@
 import uuid
 
+from buska_core.models import PontoMixin
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -7,7 +8,7 @@ from .base import db
 from .enum import TipoInstituicao
 
 
-class Ponto(db.Model):
+class Ponto(PontoMixin, db.Model):
     __tablename__ = "ponto"
 
     id = db.Column(
@@ -19,12 +20,6 @@ class Ponto(db.Model):
     organizacao_id = db.Column(
         UUID(as_uuid=True), db.ForeignKey("organizacao.id", ondelete="CASCADE"), nullable=False
     )
-    latitude = db.Column(db.Numeric(10, 8), nullable=False)
-    longitude = db.Column(db.Numeric(11, 8), nullable=False)
-    apelido = db.Column(db.String(100))
-    # Note: 'geom' column is a generated column in PostgreSQL, managed by DB
-
-    created_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now())
 
     endereco = relationship(
         "Endereco", back_populates="ponto", uselist=False, cascade="all, delete-orphan"

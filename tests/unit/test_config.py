@@ -11,7 +11,7 @@ def test_lower_max_without_padrao_keeps_dev_default_in_range(monkeypatch):
     monkeypatch.setenv("ROTA_BUFFER_MINUTOS_MAX", "3")
     monkeypatch.delenv("ROTA_BUFFER_MINUTOS_PADRAO", raising=False)
 
-    settings = Settings()
+    settings = Settings.load()
 
     assert settings.ROTA_BUFFER_MINUTOS_MAX == 3
     assert settings.ROTA_BUFFER_MINUTOS_PADRAO == 3
@@ -24,7 +24,7 @@ def test_lower_max_without_padrao_fails_fast_in_production(monkeypatch):
     monkeypatch.setenv("ROTA_BUFFER_MINUTOS_PADRAO", "5")
 
     with pytest.raises(ConfigurationError, match="ROTA_BUFFER_MINUTOS_PADRAO must be <= 3"):
-        Settings()
+        Settings.load()
 
 
 def test_frontend_url_vazio_falha_em_producao(monkeypatch):
@@ -33,13 +33,13 @@ def test_frontend_url_vazio_falha_em_producao(monkeypatch):
     monkeypatch.setenv("FRONTEND_URL", "")
 
     with pytest.raises(ConfigurationError, match="FRONTEND_URL is required"):
-        Settings()
+        Settings.load()
 
 
 def test_frontend_url_vazio_usa_padrao_fora_de_producao(monkeypatch):
     monkeypatch.setenv("FLASK_ENV", "development")
     monkeypatch.setenv("FRONTEND_URL", "")
 
-    settings = Settings()
+    settings = Settings.load()
 
     assert settings.FRONTEND_URL == "http://localhost:8081"

@@ -92,6 +92,7 @@ class ChangePasswordResponseSchema(BaseSchema):
     """Schema for changing password response."""
 
     message = fields.String()
+    token = fields.String()
 
 
 class UserResponseSchema(BaseSchema):

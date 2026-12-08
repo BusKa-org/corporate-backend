@@ -1,6 +1,7 @@
 import uuid
 from datetime import date
 
+from buska_core.models import UserMixin
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 
 from .base import db
@@ -8,9 +9,11 @@ from .enum import StatusMotorista, UserRole, UserStatus
 from .notificacao import Notificacao  # noqa: F401
 
 
-class User(db.Model):
+class User(UserMixin, db.Model):
     __tablename__ = "usuario"
     __table_args__ = (db.Index("idx_usuario_organizacao", "organizacao_id"),)
+    __status_type__ = db.Enum(UserStatus, name="user_status")
+    __status_default__ = UserStatus.PENDING_SIGNUP
 
     id = db.Column(
         UUID(as_uuid=True),
@@ -21,29 +24,12 @@ class User(db.Model):
     organizacao_id = db.Column(
         UUID(as_uuid=True), db.ForeignKey("organizacao.id", ondelete="CASCADE"), nullable=False
     )
-    nome = db.Column(db.String(100), nullable=False)
-    email = db.Column(db.String(120), unique=True, nullable=False)
-    senha_hash = db.Column(db.String(255), nullable=False)
-    telefone = db.Column(db.String(20))
-    cpf = db.Column(db.String(14), unique=True, nullable=False)
-    receber_notificacoes = db.Column(db.Boolean, default=True, nullable=False)
-
-    fcm_token = db.Column(db.String(255), nullable=True)
-
+    # Own column instead of the mixin's: it keeps the DB-side default.
     role = db.Column(
         db.Enum(UserRole, name="user_role"),
         nullable=False,
         default=UserRole.ALUNO,
         server_default="ALUNO",
-    )
-    status = db.Column(
-        db.Enum(UserStatus, name="user_status"), nullable=False, default=UserStatus.PENDING_SIGNUP
-    )
-    signup_completed_at = db.Column(db.DateTime(timezone=True))
-
-    created_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now())
-    updated_at = db.Column(
-        db.DateTime(timezone=True), server_default=db.func.now(), onupdate=db.func.now()
     )
 
     notificacoes = db.relationship(

@@ -8,8 +8,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from buska_core.auth import hash_password
+from buska_core.notifications import send_email
 from flask import Flask, current_app
-from werkzeug.security import generate_password_hash
 
 from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.core.transaction import transactional
@@ -36,7 +37,6 @@ from app.utils import (
     validate_phone,
     validate_uuid,
 )
-from app.utils.email_sender import send_email
 
 logger = logging.getLogger(__name__)
 
@@ -345,7 +345,7 @@ def concluir_convite(token: str, dados: dict[str, Any]) -> Aluno:
             organizacao_id=convite.organizacao_id,
             nome=nome,
             email=convite.email,
-            senha_hash=generate_password_hash(senha),
+            senha_hash=hash_password(senha),
             cpf=cpf,
             telefone=telefone,
             role=UserRole.ALUNO,

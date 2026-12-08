@@ -105,6 +105,9 @@ def register_models(api):
         "ChangePasswordResponse",
         {
             "message": fields.String(description="Mensagem de sucesso"),
+            "token": fields.String(
+                description="Novo JWT: os tokens emitidos antes da troca deixam de valer"
+            ),
         },
     )
 
