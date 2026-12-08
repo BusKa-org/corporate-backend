@@ -1,16 +1,22 @@
-import json
 import logging
 import os
 from collections.abc import Callable
-from datetime import timedelta
-from importlib.metadata import entry_points
-from typing import Any
+from functools import partial
+from typing import Any, cast
 
-import firebase_admin
+from buska_core.bootstrap import (
+    configure_base,
+    init_cors,
+    register_health_routes,
+    register_openapi_routes,
+)
+from buska_core.firebase import init_firebase
+from buska_core.logging import setup_logging, setup_request_id_middleware
+from buska_core.plugins import discover_plugins
+from buska_core.scheduler import init_scheduler
+from buska_core.security import check_production_security, setup_security_headers
 from dotenv import load_dotenv
-from firebase_admin import credentials
-from flask import Flask, Response, jsonify
-from flask_cors import CORS
+from flask import Flask
 from flask_jwt_extended import JWTManager
 from flask_restx import Api
 
@@ -20,7 +26,7 @@ from app.core.error_handlers import (
     register_jwt_handlers,
 )
 from app.extensions import limiter, scheduler
-from app.utils.scheduler_setup import init_scheduler
+from app.utils.scheduler_setup import registrar_jobs
 
 from .api.controllers.aluno_controller import api as alunos_ns
 from .api.controllers.auth_controller import api as auth_ns
@@ -46,26 +52,9 @@ from .core.config import Settings
 from .models import Ocorrencia  # noqa: F401 — registers table with SQLAlchemy
 from .models.base import db
 from .services import consentimento_service
-from .utils import (
-    check_production_security,
-    setup_logging,
-    setup_request_id_middleware,
-    setup_security_headers,
-)
 
 jwt = JWTManager()
 logger = logging.getLogger(__name__)
-
-
-def _discover_plugins() -> list[Callable[[Flask, Api], None]]:
-    """Load registration callables published under the 'mebuska.plugins' group.
-
-    Deployment repos (e.g. mebuska-deploy) declare their plugins in
-    pyproject.toml so the product never imports client code by name.
-    """
-    eps = sorted(entry_points(group="mebuska.plugins"), key=lambda ep: ep.name)
-    logger.info("Plugins discovered", extra={"plugins": [ep.name for ep in eps]})
-    return [ep.load() for ep in eps]
 
 
 def create_app(
@@ -76,42 +65,16 @@ def create_app(
     plugins: list[Callable[[Flask, Api], None]] | None = None,
 ) -> Flask:
     load_dotenv()
-    settings = Settings()
+    settings = cast(Settings, Settings.load())
     app = Flask(__name__)
     app.url_map.strict_slashes = False
 
-    if not firebase_admin._apps:
-        if settings.FIREBASE_CREDENTIALS:
-            cert_dict = json.loads(settings.FIREBASE_CREDENTIALS)
-            cred = credentials.Certificate(cert_dict)
-            logger.info("Firebase initialized via GitHub Secrets (Environment Variable).")
-            firebase_admin.initialize_app(cred)
-        else:
-            if settings.DEBUG and not os.path.exists("firebase-credentials.json"):
-                logger.warning("Firebase credentials not found in environment variables.")
-            else:
-                cred = credentials.Certificate("firebase-credentials.json")
-                logger.info("Firebase initialized via local file.")
-                firebase_admin.initialize_app(cred)
+    init_firebase(settings)
 
-    app.config["SQLALCHEMY_DATABASE_URI"] = settings.SQLALCHEMY_DATABASE_URI
-    app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-    app.config["JWT_SECRET_KEY"] = settings.JWT_SECRET_KEY
-    app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(hours=settings.JWT_EXPIRES_HOURS)
-    app.config["DEBUG"] = settings.DEBUG
-
-    # flask_restx catches exceptions raised inside Resources and answers a generic
-    # 500 itself; it only delegates to the @app.errorhandler handlers below when
-    # PROPAGATE_EXCEPTIONS is true. Without this, every business error (400, 401,
-    # 403, 404) became a 500 in production.
-    app.config["PROPAGATE_EXCEPTIONS"] = True
-
-    app.config["MAIL_SERVER"] = settings.MAIL_SERVER
-    app.config["MAIL_PORT"] = settings.MAIL_PORT
-    app.config["MAIL_USERNAME"] = settings.MAIL_USERNAME
-    app.config["MAIL_PASSWORD"] = settings.MAIL_PASSWORD
-    app.config["MAIL_USE_TLS"] = settings.MAIL_USE_TLS
-    app.config["FRONTEND_URL"] = settings.FRONTEND_URL
+    # Also sets PROPAGATE_EXCEPTIONS, without which flask-restx turns every business
+    # error (400, 401, 403, 404) into its own 500.
+    configure_base(app, settings)
+    app.config["MAIL_TIMEOUT_SECONDS"] = settings.MAIL_TIMEOUT_SECONDS
     app.config["APP_DOWNLOAD_URL"] = settings.APP_DOWNLOAD_URL
     app.config["JOB_BUFFER_INTERVALO_SEGUNDOS"] = settings.JOB_BUFFER_INTERVALO_SEGUNDOS
     app.config["JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS"] = settings.JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS
@@ -160,8 +123,6 @@ def create_app(
     app.config["RATELIMIT_SWALLOW_ERRORS"] = True
     app.config["RATELIMIT_STORAGE_OPTIONS"] = {"socket_connect_timeout": 1, "socket_timeout": 1}
 
-    app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
-
     # Test harness and embedding hosts inject config here. Must run before
     # anything reads config (setup_logging reads DEBUG below) and before
     # db.init_app(): Flask-SQLAlchemy 3.1 binds engines during init_app, so a
@@ -181,14 +142,11 @@ def create_app(
         },
     )
 
-    # CORS
-    CORS(
+    # JWT goes in the Authorization header only, so no CSRF header is needed.
+    init_cors(
         app,
-        origins=settings.CORS_ORIGINS,
-        supports_credentials=True,
+        settings,
         allow_headers=["Content-Type", "Authorization"],
-        methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        max_age=86400,
         # Without this the browser hides from the frontend how long until the 429 clears.
         expose_headers=[
             "Retry-After",
@@ -202,13 +160,26 @@ def create_app(
     jwt.init_app(app)
     limiter.init_app(app)
 
-    # Scheduler
-    scheduler.init_app(app)
+    # An overridden DB URI (embedding host, test harness) must move the job store with it.
+    if not os.getenv("SCHEDULER_JOBSTORE_URL"):
+        settings.SCHEDULER_JOBSTORE_URL = app.config["SQLALCHEMY_DATABASE_URI"]
+    init_scheduler(
+        app, scheduler, settings=settings, register_jobs=partial(registrar_jobs, app.config)
+    )
 
-    init_scheduler(app, scheduler)
-
-    # Security headers
-    setup_security_headers(app)
+    # Swagger UI at /docs needs the inline scripts/styles and the unpkg/tile sources.
+    setup_security_headers(
+        app,
+        allow_unsafe_inline_scripts=True,
+        allow_unsafe_inline_styles=True,
+        allow_unsafe_eval=True,
+        csp_extra_sources={
+            "script-src": ["https://unpkg.com"],
+            "style-src": ["https://unpkg.com"],
+            "img-src": ["https://tile.openstreetmap.org", "https:"],
+            "connect-src": ["https:"],
+        },
+    )
 
     if not settings.DEBUG:
         security_warnings = check_production_security(app)
@@ -275,7 +246,7 @@ Inclua o header: `Authorization: Bearer <seu_token>`
     api.add_namespace(projetos_ns, path="/v1/projetos")
 
     # Client-specific extensions — see `plugins` param contract on the signature.
-    for register in (_discover_plugins() if plugins is None else plugins):
+    for register in discover_plugins("mebuska.plugins") if plugins is None else plugins:
         register(app, api)
 
     # Error handlers
@@ -285,49 +256,9 @@ Inclua o header: `Authorization: Bearer <seu_token>`
     app.before_request(consentimento_service.exigir_consentimento_do_motorista)
     register_api_error_handlers(api)
 
-    # OpenAPI export endpoint
-
-    @app.route("/openapi.json")
-    def openapi_spec() -> Any:
-        """Export OpenAPI specification as JSON."""
-        return jsonify(api.__schema__)
-
-    # CLI commands
-
-    @app.cli.command("export-openapi")
-    def export_openapi() -> None:
-        """Export OpenAPI specification to docs/openapi.json."""
-        with app.test_request_context():
-            spec = api.__schema__
-            output_path = "docs/openapi.json"
-            with open(output_path, "w", encoding="utf-8") as f:
-                json.dump(spec, f, indent=2, ensure_ascii=False)
-            print(f"[*] OpenAPI spec exported to {output_path}")
-
-    # Health / readiness endpoints
-
-    @app.get("/health")
-    def health() -> tuple[Response, int]:
-        """Liveness probe — server is running."""
-        return (
-            jsonify(
-                status="ok",
-                service="mebuska-corporate",
-                environment=settings.ENV,
-            ),
-            200,
-        )
-
-    @app.get("/ready")
-    def ready() -> tuple[Response, int]:
-        """Readiness probe — server can handle requests (DB reachable)."""
-        try:
-            from sqlalchemy import text
-
-            db.session.execute(text("SELECT 1"))
-            return jsonify(status="ok", ready=True), 200
-        except Exception:
-            logger.error("Readiness check failed", exc_info=True)
-            return jsonify(status="error", ready=False), 503
+    register_openapi_routes(app, api)
+    register_health_routes(
+        app, service_name="mebuska-corporate", ready_check=db.session, environment=settings.ENV
+    )
 
     return app

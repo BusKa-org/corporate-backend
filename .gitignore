@@ -47,6 +47,9 @@ dist/
 *.egg-info/
 .eggs/
 
+# buska-core wheel, fetched by `make fetch-buska-core` / CI, never committed.
+vendor/
+
 # =========================
 # SQLite local (se usar)
 # =========================

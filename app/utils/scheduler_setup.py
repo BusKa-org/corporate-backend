@@ -1,9 +1,12 @@
-import atexit
-import os
+"""Periodic jobs of this app. buska_core.scheduler.init_scheduler decides whether to run them."""
 
-from flask import Flask
-from flask_apscheduler import APScheduler
+from collections.abc import Callable, Mapping
+from typing import Any
 
+from buska_core.scheduler import with_app_context
+from flask import current_app
+
+from app.extensions import scheduler
 from app.tasks.convite_tasks import enviar_convites_pendentes
 from app.tasks.notificacao_tasks import (
     INTERVALO_JOB_10MIN_MINUTOS,
@@ -16,85 +19,60 @@ from app.tasks.ticket_tasks import avisar_tickets_recarregados
 from app.tasks.viagem_tasks import job_alertar_prazo_inicio, job_fechar_buffers_expirados
 
 
-def init_scheduler(app: Flask, scheduler: APScheduler):
-    """Initialize and register all background tasks."""
+# The job store pickles jobs, and the Flask app does not pickle: these wrappers take no
+# args and hand the tasks the app from the scheduler's context instead of `args=[app]`.
+@with_app_context(scheduler)
+def _job_24h() -> None:
+    verificar_viagens_24h(current_app)
 
-    # Explicit opt-in, and the only condition. Only the dedicated process
-    # (app.scheduler_main) sets this variable; gunicorn workers and the test suite
-    # run without a scheduler. The previous check relied on app.debug and
-    # WERKZEUG_RUN_MAIN, which never exists under gunicorn, so it disabled every
-    # job in production.
-    if os.getenv("RUN_SCHEDULER", "").lower() not in ("1", "true"):
-        app.logger.info("RUN_SCHEDULER desligado: nenhum job registrado neste processo.")
-        return
 
-    scheduler.add_job(
-        id="job_24h",
-        func=verificar_viagens_24h,
-        args=[app],
-        trigger="interval",
-        minutes=INTERVALO_JOB_24H_MINUTOS,
-        replace_existing=True,
+@with_app_context(scheduler)
+def _job_10min() -> None:
+    verificar_viagens_10min(current_app)
+
+
+@with_app_context(scheduler)
+def _job_tickets() -> None:
+    avisar_tickets_recarregados(current_app)
+
+
+@with_app_context(scheduler)
+def _job_fechar_buffers() -> None:
+    job_fechar_buffers_expirados(current_app)
+
+
+@with_app_context(scheduler)
+def _job_prazo_inicio() -> None:
+    job_alertar_prazo_inicio(current_app)
+
+
+def registrar_jobs(config: Mapping[str, Any], add_job: Callable[..., object]) -> None:
+    add_job(id="job_24h", func=_job_24h, trigger="interval", minutes=INTERVALO_JOB_24H_MINUTOS)
+    add_job(
+        id="job_10min", func=_job_10min, trigger="interval", minutes=INTERVALO_JOB_10MIN_MINUTOS
     )
-
-    scheduler.add_job(
-        id="job_10min",
-        func=verificar_viagens_10min,
-        args=[app],
-        trigger="interval",
-        minutes=INTERVALO_JOB_10MIN_MINUTOS,
-        replace_existing=True,
-    )
-
-    scheduler.add_job(
-        id="job_convites",
-        func=enviar_convites_pendentes,
-        trigger="interval",
-        minutes=1,
-        replace_existing=True,
-    )
-
-    scheduler.add_job(
-        id="job_tickets",
-        func=avisar_tickets_recarregados,
-        args=[app],
-        trigger="interval",
-        minutes=15,
-        replace_existing=True,
-    )
-
-    scheduler.add_job(
+    add_job(id="job_convites", func=enviar_convites_pendentes, trigger="interval", minutes=1)
+    add_job(id="job_tickets", func=_job_tickets, trigger="interval", minutes=15)
+    add_job(
         id="job_retencao",
         func=job_anonimizar_retencoes,
-        # ponytail: trimestral (jan, abr, jul, out). O jobstore é em memória e não recupera
-        # execução perdida: se o scheduler estiver fora do ar nesse dia, o job só roda no
-        # trimestre seguinte. Rodar nos dias 1 a 7 cobre isso, o job é idempotente.
+        # Quarterly (Jan, Apr, Jul, Oct). The job store is persistent and misfires run
+        # late, so a scheduler that was down that day runs it when it comes back.
         trigger="cron",
         month="1,4,7,10",
         day=1,
         hour=3,
         minute=0,
-        replace_existing=True,
     )
-
-    scheduler.add_job(
+    add_job(
         id="job_fechar_buffers",
-        func=job_fechar_buffers_expirados,
-        args=[app],
+        func=_job_fechar_buffers,
         trigger="interval",
-        seconds=app.config["JOB_BUFFER_INTERVALO_SEGUNDOS"],
-        replace_existing=True,
+        seconds=config["JOB_BUFFER_INTERVALO_SEGUNDOS"],
     )
-
-    scheduler.add_job(
+    add_job(
         id="job_prazo_inicio",
-        func=job_alertar_prazo_inicio,
-        args=[app],
+        func=_job_prazo_inicio,
         trigger="interval",
-        seconds=app.config["JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS"],
-        replace_existing=True,
+        seconds=config["JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS"],
     )
-
-    scheduler.start()
-
-    atexit.register(lambda: scheduler.running and scheduler.shutdown())

@@ -73,11 +73,16 @@ Full local setup options: [`README.md`](README.md).
 - **Service layer owns business logic and authorization checks.** Controllers
   parse, validate, and serialize only; models are data structure only. See
   "Architecture Pattern" in [`docs/architecture.md`](docs/architecture.md).
-- **Raise typed exceptions from `app/core/exceptions.py`**
-  (`NotFoundError`, `ValidationError`, `ForbiddenError`, `UnauthorizedError`,
-  `ConflictError`), not raw `Exception` or a bare error dict. The handlers in
-  `app/core/error_handlers.py` map these to the right HTTP status; anything
+- **Raise typed exceptions from `app/core/exceptions.py`** (a re-export of
+  `buska_core.exceptions`: `NotFoundError`, `ValidationError`, `ForbiddenError`,
+  `UnauthorizedError`, `ConflictError`), not raw `Exception` or a bare error
+  dict. The handlers in `buska_core.error_handlers`, wired in
+  `app/core/error_handlers.py`, map these to the right HTTP status; anything
   else falls through to a generic 500.
+- **Shared code comes from `buska-core`**, pinned in `.buska-core-version` and
+  downloaded into `vendor/` by `make fetch-buska-core` (needs `gh auth login`).
+  Never copy code from this repo into `buska-core`: see
+  [`ARQUITETURA_REPOSITORIOS.md`](ARQUITETURA_REPOSITORIOS.md) section 2.
 - **Client-specific work never goes directly under `app/`.** It registers
   through the plugin mechanism documented in
   [`docs/plugins.md`](docs/plugins.md).

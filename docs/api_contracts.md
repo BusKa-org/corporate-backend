@@ -735,6 +735,28 @@ acompanha quem participou de cada um e quantas viagens fez no período.
 | 404 | grupo, passageiro ou regra de outra organização ou inexistente; passageiro que não participa do grupo |
 | 409 | nome já usado; já é membro; grupo encerrado; grupo com subgrupos; domínio já cadastrado |
 
+## Senha (buska-core)
+
+### `POST /v1/users/change-password`
+
+Corpo igual ao de antes (`current_password`, `new_password`). A resposta agora traz
+`token`: um JWT novo. Todo token emitido antes da troca passa a receber 401
+`TOKEN_REVOKED`, então o app deve trocar o token salvo pelo da resposta.
+
+| Status | When |
+|---|---|
+| 200 | `{"message": "...", "token": "<jwt>"}` |
+| 400 | senha atual errada (antes 401), confirmação, ou senha nova fraca: 8 a 128 caracteres, não comum, não vazada (haveibeenpwned), sem o e-mail nem só o nome |
+| 401 | token ausente, expirado ou `TOKEN_REVOKED` (senha trocada em outro aparelho) |
+| 422 | token malformado |
+| 429 | `RATE_LIMITED`: rate limit, ou 5 senhas atuais erradas seguidas (bloqueio de 15 min, sem `Retry-After`) |
+
+### `POST /v1/auth/forgot-password` e `POST /v1/auth/reset-password`
+
+Mesmos corpos e o mesmo link (`<FRONTEND_URL>/redefinir-senha?token=<token>`, válido por
+1 hora). O banco guarda só o SHA-256 do token. A senha nova segue as mesmas regras da
+troca, e a redefinição também revoga os tokens emitidos antes dela.
+
 ## Rate limit
 
 Every route is limited by Flask-Limiter. Over the limit, the API answers `429`

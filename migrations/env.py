@@ -54,7 +54,8 @@ target_metadata = db.metadata
 # Tables the PostGIS extensions create; no model declares them, so without
 # this `alembic check` would ask to drop them. spatial_ref_sys comes from
 # postgis, topology and layer from postgis_topology (database/init.sql).
-EXCLUDED_TABLES = {"spatial_ref_sys", "topology", "layer"}
+# apscheduler_jobs: the scheduler job store table, created with raw DDL in 9c4e1b7a2d58.
+EXCLUDED_TABLES = {"spatial_ref_sys", "topology", "layer", "apscheduler_jobs"}
 
 # ponto.geom is a GENERATED column added with raw SQL in the initial migration.
 # The model leaves it out on purpose (the app writes latitude/longitude only),

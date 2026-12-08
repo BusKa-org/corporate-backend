@@ -1,5 +1,6 @@
 from typing import Any
 
+from buska_core.responses import list_envelope
 from flask import request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 from flask_restx import Namespace, Resource
@@ -36,12 +37,7 @@ class InstituicaoPublicListResource(Resource):
         instituicoes = instituicao_service.list_all_public(filters)
 
         return (
-            instituicao_list_response_schema.dump(
-                {
-                    "items": instituicoes,
-                    "total": len(instituicoes),
-                }
-            ),
+            instituicao_list_response_schema.dump(list_envelope(instituicoes)),
             200,
         )
 
@@ -55,9 +51,7 @@ class InstituicaoListResource(Resource):
         user_id = get_jwt_identity()
         instituicoes = instituicao_service.list_all(user_id)
         return (
-            instituicao_list_response_schema.dump(
-                {"items": instituicoes, "total": len(instituicoes)}
-            ),
+            instituicao_list_response_schema.dump(list_envelope(instituicoes)),
             200,
         )
 
