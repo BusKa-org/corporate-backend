@@ -106,6 +106,7 @@ class HorarioRota(db.Model):
 
     horario_saida = db.Column(db.Time, nullable=False)
     sentido = db.Column(db.Enum(SentidoViagem, name="sentido_viagem"), nullable=False)
+    custo_tickets = db.Column(db.Integer, default=1, server_default="1", nullable=False)
     # Trips read time and direction live from here, so a schedule with trips is
     # retired (ativo=False) instead of edited or deleted.
     ativo = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
