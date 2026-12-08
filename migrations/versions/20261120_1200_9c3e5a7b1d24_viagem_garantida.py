@@ -1,7 +1,7 @@
 """viagem.garantida: on-demand trip created by the gestor
 
 Revision ID: 9c3e5a7b1d24
-Revises: 4e2b7c9d1a56
+Revises: d1e2f3a4b5c6
 Create Date: 2026-11-20 12:00:00.000000+00:00
 """
 
@@ -12,7 +12,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic
 revision: str = "9c3e5a7b1d24"
-down_revision: Union[str, None] = "4e2b7c9d1a56"
+down_revision: Union[str, None] = "d1e2f3a4b5c6"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

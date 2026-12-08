@@ -1,8 +1,9 @@
 """Gestor creates a guaranteed on-demand trip (RF-10, RF-11)."""
 
-from app.models.enum import StatusViagem
+from app.models.enum import StatusViagem, TipoPoliticaTicket
 from app.models.notificacao import Notificacao
 from app.models.parametros_operacao import ParametrosOperacao
+from app.models.ticket import PoliticaTicket
 from app.models.viagem import Viagem
 from app.services import buffer_service
 
@@ -95,3 +96,33 @@ def test_buffer_da_garantida_vazio_nao_cancela(
 
 def test_motorista_nao_cria_viagem_garantida(_db, rota_sob_demanda, motorista, relogio):
     assert _criar(motorista, rota_sob_demanda, motorista).status_code == 403
+
+
+def _com_politica_de_tickets(_db, organizacao):
+    _db.session.add(
+        PoliticaTicket(
+            organizacao_id=organizacao.id, nome="Org", tipo=TipoPoliticaTicket.RECARGA, teto=5
+        )
+    )
+    _db.session.commit()
+
+
+def test_garantida_sem_horario_finaliza_e_cancela_com_tickets_ativos(
+    _db, gestor, motorista, rota_sob_demanda, organizacao, circuito, pontos_circuito, relogio
+):
+    """Sem horario e sem confirmados, o código de tickets não quebra (custo padrão 1)."""
+    _com_politica_de_tickets(_db, organizacao)
+    viagem_id = _criar(gestor, rota_sob_demanda, motorista).get_json()["id"]
+    assert _db.session.get(Viagem, viagem_id).horario_rota_id is None
+    assert _db.session.get(Viagem, viagem_id).custo_tickets == 1
+    assert motorista.client.post(f"/v1/viagens/{viagem_id}/iniciar-percurso").status_code == 200
+    relogio.avancar(minutes=rota_sob_demanda.buffer_minutos + 1)
+    assert buffer_service.fechar_buffers_expirados() == 1
+
+    r = gestor.client.put(f"/v1/viagens/{viagem_id}/acao", json={"acao": "FINALIZAR"})
+    assert r.status_code == 200, r.get_data(as_text=True)
+    assert r.get_json()["status"] == "FINALIZADA"
+
+    outra = _criar(gestor, rota_sob_demanda, motorista).get_json()["id"]
+    r = gestor.client.put(f"/v1/viagens/{outra}/cancelar")
+    assert r.status_code == 200, r.get_data(as_text=True)
