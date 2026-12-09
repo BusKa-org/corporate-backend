@@ -138,7 +138,6 @@ dev = [
     "pytest-mock>=3.14.0",
     "faker>=26.0.0",
     "factory-boy>=3.3.0",
-    "requests>=2.33.0",
     "pytest-xdist>=3.6.0",
     "black>=26.10.1",
     "ruff>=0.2.0",
