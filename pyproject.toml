@@ -22,7 +22,6 @@ dependencies = [
     "alembic>=1.13.0",
     "flask-apscheduler>=1.13.1",
     "firebase-admin>=7.2.0",
-    "requests>=2.33.0",
     "flask-limiter[redis]>=4.1.1",
 ]
 
@@ -139,7 +138,6 @@ dev = [
     "pytest-mock>=3.14.0",
     "faker>=26.0.0",
     "factory-boy>=3.3.0",
-    "requests>=2.33.0",
     "pytest-xdist>=3.6.0",
     "black>=26.10.1",
     "ruff>=0.2.0",
@@ -147,7 +145,6 @@ dev = [
     "pre-commit>=3.6.0",
     "bandit>=1.9.4",
     "pip-audit>=2.7.0",
-    "types-requests>=2.33.0.20260408",
 ]
 
 # Version floors for transitive dependencies, to clear the advisories
