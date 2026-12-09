@@ -1,11 +1,12 @@
 from typing import Any
 
-from flask import current_app, request
+from flask import request
 from flask_jwt_extended import jwt_required
 from flask_restx import Namespace, Resource
 
 from app.api.contracts import routing_contract
 from app.core.exceptions import ValidationError
+from app.services import routing_service
 
 api = Namespace("routing", description="Roteamento e Cálculo de Rotas")
 
@@ -39,7 +40,7 @@ class RouteResource(Resource):
         except ValueError as exc:
             raise ValidationError(f"Parâmetro inválido (esperado número): {exc}")
 
-        result = current_app.extensions["osrm"].get_route(
+        result = routing_service.get_route(
             origin_lat=params["origin_lat"],
             origin_lng=params["origin_lng"],
             dest_lat=params["dest_lat"],
