@@ -148,7 +148,9 @@ def test_usuarios_diferentes_nao_dividem_contagem(app, limitado, aluno, other_al
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("status", [UserStatus.DELETED, UserStatus.DISABLED])
+@pytest.mark.parametrize(
+    "status", [UserStatus.DELETED, UserStatus.DISABLED, UserStatus.PENDING_APPROVAL]
+)
 def test_token_revogado_conta_pelo_ip(app, aluno, _db, status):
     aluno.user.status = status
     _db.session.commit()
@@ -156,6 +158,12 @@ def test_token_revogado_conta_pelo_ip(app, aluno, _db, status):
         "/v1/users/me", headers=aluno.headers, environ_base={"REMOTE_ADDR": "10.0.0.9"}
     ):
         assert limiter._key_func().startswith("ip:")
+
+
+@pytest.mark.integration
+def test_token_valido_conta_pelo_usuario(app, aluno, _db):
+    with app.test_request_context("/v1/users/me", headers=aluno.headers):
+        assert limiter._key_func() == f"user:{aluno.user.id}"
 
 
 @pytest.mark.integration
