@@ -173,7 +173,7 @@ class NotificacaoService:
 
     @staticmethod
     def marcar_lida(user_id: str, notificacao_id: str) -> dict[str, str]:
-        _notificacoes().mark_read(user_id, notificacao_id)
+        _notificacoes().mark_read(user_id, validate_uuid(notificacao_id, "id"))
         return {"message": "Notificação marcada como lida."}
 
     @staticmethod
