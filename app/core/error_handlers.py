@@ -24,7 +24,7 @@ def register_error_handlers(app) -> None:
 
 
 def _senha_alterada_em(user_id: str):
-    # _token_revogado already loaded the user: this hits the identity map, not the DB.
+    # token_revogado already loaded the user: this hits the identity map, not the DB.
     user = db.session.get(User, user_id)
     return user.senha_alterada_em if user else None
 
@@ -32,7 +32,7 @@ def _senha_alterada_em(user_id: str):
 _emitido_antes_da_troca = core.issued_before_password_change(_senha_alterada_em)
 
 
-def _token_revogado(jwt_header: dict[str, Any], jwt_payload: dict[str, Any]) -> bool:
+def token_revogado(jwt_header: dict[str, Any], jwt_payload: dict[str, Any]) -> bool:
     # One primary-key lookup per authenticated request.
     user = db.session.get(User, jwt_payload["sub"])
     if user is None or user.status in STATUS_SEM_ACESSO:
@@ -41,4 +41,4 @@ def _token_revogado(jwt_header: dict[str, Any], jwt_payload: dict[str, Any]) -> 
 
 
 def register_jwt_handlers(jwt: JWTManager) -> None:
-    core.register_jwt_handlers(jwt, is_revoked=_token_revogado)
+    core.register_jwt_handlers(jwt, is_revoked=token_revogado)

@@ -7,6 +7,7 @@ from flask_jwt_extended import create_access_token
 from app import create_app
 from app.core.config import ConfigurationError, Settings
 from app.extensions import limiter
+from app.models.enum import UserStatus
 
 PIN_VALIDAR = "/v1/convites/pin/validar"
 LOGIN = "/v1/auth/login"
@@ -144,6 +145,25 @@ def test_usuarios_diferentes_nao_dividem_contagem(app, limitado, aluno, other_al
 
     assert bloqueado.status_code == 429
     assert outro_usuario.status_code != 429
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "status", [UserStatus.DELETED, UserStatus.DISABLED, UserStatus.PENDING_APPROVAL]
+)
+def test_token_revogado_conta_pelo_ip(app, aluno, _db, status):
+    aluno.user.status = status
+    _db.session.commit()
+    with app.test_request_context(
+        "/v1/users/me", headers=aluno.headers, environ_base={"REMOTE_ADDR": "10.0.0.9"}
+    ):
+        assert limiter._key_func().startswith("ip:")
+
+
+@pytest.mark.integration
+def test_token_valido_conta_pelo_usuario(app, aluno, _db):
+    with app.test_request_context("/v1/users/me", headers=aluno.headers):
+        assert limiter._key_func() == f"user:{aluno.user.id}"
 
 
 @pytest.mark.integration
