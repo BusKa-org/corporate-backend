@@ -201,6 +201,25 @@ plugin"); this is the mirror of that at the core/module boundary. Reusing
 PaqTcPB's Foreground IP for a future client is a licensing conversation with
 PaqTcPB, not a refactor.
 
+### 5.1 Invites stay local (decided 2026-12-09)
+
+`corporate-backend` does **not** adopt `buska_core.invites` / `ConviteMixin`
+(buska-core v0.4.0); it keeps its own flow in `app/services/convite_service.py`.
+The core extracts municipal's flow, and corporate's has diverged; adopting it
+would change the public API and stored data:
+
+| | corporate | buska-core |
+|---|---|---|
+| Link token | stored in plain text, returned by `POST /convites/pin/validar` | only a hash stored |
+| PIN | 8-digit in-app OTP (10 min, 60 s cooldown, lock after N wrong tries), separate from the link | 6-digit PIN mailed with the link; accept needs token + PIN |
+| Status | two fields: `estado` (PENDENTE/CONCLUIDO/CANCELADO) and `envio_estado` (PENDENTE/ENVIADO/FALHOU) | single `status` |
+| Link | `/convite?token=…`, token created with the invite | `/convite/<token>`, token created at send |
+| `nome` | optional, cleared after sign-up (data minimization) | NOT NULL |
+
+Revisit only if buska-core gains a "link-only + in-app OTP" mode, or the
+product accepts the API/data change. The other v0.4.0 modules (rate limiter,
+routing, notifications/push) are adopted normally.
+
 ## 6. Migration plan
 
 1. **Settle §2 in writing.** Everything below is easier, and some of it
