@@ -1,11 +1,18 @@
-"""Contract tests for create_app(). No DB required."""
+"""Contract tests for create_app()."""
 
+import pytest
 from apscheduler.jobstores.memory import MemoryJobStore
 
 from app import create_app
 
 # The scheduler's job store follows the overridden URI; these hosts do not exist.
 SEM_JOB_STORE_NO_BANCO = {"SCHEDULER_JOBSTORES": {"default": MemoryJobStore()}}
+
+
+@pytest.fixture()
+def _job_store_no_banco_de_teste(app, monkeypatch):
+    # create_app() without overrides points at DB_NAME; its job store is what connects.
+    monkeypatch.setenv("SCHEDULER_JOBSTORE_URL", app.config["SQLALCHEMY_DATABASE_URI"])
 
 
 def test_create_app_applies_config_overrides():
@@ -32,11 +39,13 @@ def test_create_app_override_reaches_the_bound_engine():
         assert db.engine.url.database == "override_db"
 
 
+@pytest.mark.usefixtures("_job_store_no_banco_de_teste")
 def test_create_app_without_overrides_still_works():
     app = create_app()
     assert app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgresql")
 
 
+@pytest.mark.usefixtures("_job_store_no_banco_de_teste")
 def test_create_app_calls_explicit_plugins():
     calls = []
 
@@ -50,6 +59,7 @@ def test_create_app_calls_explicit_plugins():
     assert hasattr(api_arg, "add_namespace")
 
 
+@pytest.mark.usefixtures("_job_store_no_banco_de_teste")
 def test_create_app_empty_plugin_list_skips_discovery(monkeypatch):
     """plugins=[] means 'no plugins', not 'discover them'."""
     import app as app_module
@@ -62,6 +72,7 @@ def test_create_app_empty_plugin_list_skips_discovery(monkeypatch):
     create_app(plugins=[])  # must not raise
 
 
+@pytest.mark.usefixtures("_job_store_no_banco_de_teste")
 def test_plugin_can_register_a_namespace():
     from flask_restx import Namespace, Resource
 
