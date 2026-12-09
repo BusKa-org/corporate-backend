@@ -3,7 +3,7 @@ from datetime import date, timedelta
 import pytest
 
 from app.models.enum import DiaDaSemana, StatusViagem, TipoMovimentoTicket
-from app.models.grupo import Grupo
+from app.models.grupo import Grupo, hoje
 from app.models.ticket import MovimentoTicket, PoliticaTicket
 from app.models.viagem import Viagem
 
@@ -198,7 +198,7 @@ def test_saldos_mostram_politicas_de_todos_os_niveis(gestor, aluno):
 
 
 def test_politica_fora_da_vigencia_nao_aparece(gestor, aluno):
-    ontem = (date.today() - timedelta(days=1)).isoformat()
+    ontem = (hoje() - timedelta(days=1)).isoformat()
     gestor.client.post(URL, json=_corpo(vigencia_fim=ontem))
 
     itens = aluno.client.get("/v1/alunos/me/tickets").get_json()["items"]

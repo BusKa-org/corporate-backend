@@ -1,9 +1,9 @@
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
 from app.models.enum import TipoMovimentoTicket, TipoPoliticaTicket
-from app.models.grupo import Grupo, GrupoMembro
+from app.models.grupo import Grupo, GrupoMembro, hoje
 from app.models.ticket import MovimentoTicket, PoliticaTicket, SaldoTicket
 from tests.factories.user_factory import AlunoFactory
 
@@ -90,8 +90,8 @@ def test_concessao_a_um_grupo_vai_para_membros_atuais_e_subgrupos(_db, gestor, o
             GrupoMembro(
                 grupo_id=pai.id,
                 usuario_id=ex_membro.id,
-                data_inicio=date.today() - timedelta(days=9),
-                data_fim=date.today() - timedelta(days=1),
+                data_inicio=hoje() - timedelta(days=9),
+                data_fim=hoje() - timedelta(days=1),
             ),
         ]
     )
