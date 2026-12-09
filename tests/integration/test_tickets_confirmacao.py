@@ -9,7 +9,7 @@ from app.models.enum import (
     TipoMovimentoTicket,
     TipoPoliticaTicket,
 )
-from app.models.grupo import Grupo, GrupoMembro
+from app.models.grupo import Grupo, GrupoMembro, hoje
 from app.models.ticket import MovimentoTicket, PoliticaTicket, SaldoTicket
 from app.models.viagem import AlunosConfirmados
 from app.services import ticket_service
@@ -291,8 +291,8 @@ def test_quem_saiu_do_grupo_volta_para_a_politica_da_organizacao(
         GrupoMembro(
             grupo_id=grupo.id,
             usuario_id=aluno.user.id,
-            data_inicio=date.today() - timedelta(days=5),
-            data_fim=date.today() - timedelta(days=1),
+            data_inicio=hoje() - timedelta(days=5),
+            data_fim=hoje() - timedelta(days=1),
         )
     )
     _db.session.commit()
