@@ -65,19 +65,30 @@ of how §2 resolves.
 
 ### 3.1 Current module manifest (`app/models`)
 
-Three of the four originally mixed files are now split, resolving the
-archaeology problem above for the model layer. Added 2026-09-09.
+The split of the mixed model files has not landed: segment-specific classes
+still share files with the Background IP ones. Ownership follows §5: on-demand
+trip work (availability windows, ride requests, buffer, capacity, QR boarding)
+is PaqTcPB's, scheduled school routes are BusKá's municipal module. Files built
+after the fork whose owner §2/§5 does not settle are marked "a classificar".
 
 | File | Owner | Notes |
 |---|---|---|
-| `user.py` | Background IP | `User`, `Motorista`, `Gestor` |
-| `aluno.py` | BusKá only | `Aluno`, split out of `user.py`, still a `User` subclass |
-| `geo.py` | Background IP | `Ponto`, `Endereco` |
-| `instituicao.py` | BusKá only | `Instituicao`, `TipoInstituicao`, split out of `geo.py` |
-| `enum.py` | Background IP | `TipoInstituicao` moved out to `instituicao.py` |
-| `organizacao.py`, `rota.py`, `viagem.py`, `onibus.py`, `notificacao.py`, `password_reset.py` | Background IP | unmixed already |
+| `user.py` | mixed | `User`, `Motorista`, `Gestor` (Background IP) and `Aluno` (BusKá only, a `User` subclass) |
+| `geo.py` | mixed | `Ponto`, `Endereco` (Background IP) and `Instituicao` (BusKá only) |
+| `enum.py` | mixed | shared enums plus `TipoInstituicao` (BusKá only) |
+| `rota.py` | mixed | `Rota`, `RotaPonto` (Background IP) and `HorarioRota`, `DiasOperacao`, `RotaAluno` (BusKá only, scheduled routes and subscription) |
+| `viagem.py` | mixed | `Viagem`, `ViagemPonto`, `AlunosConfirmados`, `TelemetriaViagem` (Background IP) and `SolicitacaoViagem` (PaqTcPB, ride requests) |
+| `onibus.py` | mixed | `Onibus` (Background IP) and `JanelaDisponibilidade` (PaqTcPB, availability windows) |
+| `credencial_embarque.py` | PaqTcPB | `CredencialEmbarque`, QR boarding |
+| `parametros_operacao.py` | PaqTcPB | `ParametrosOperacao`, on-demand operation parameters per organization |
+| `projeto.py` | PaqTcPB | `Projeto`, projects the gestor splits the organization's alunos into |
+| `organizacao.py`, `notificacao.py`, `password_reset.py`, `base.py` | Background IP | unmixed |
+| `consentimento.py`, `retencao_legal.py` | a classificar | LGPD consent and data kept after account deletion |
+| `convite.py` | a classificar | passenger invitations |
+| `ocorrencia.py` | a classificar | incident reports (inherited flow, now also opened by QR boarding refusals) |
+| `telemetria.py` | a classificar | `TelemetriaVeiculo`, battery telemetry |
 
-`app/__init__.py` is the fourth file the earlier inventory flagged as mixed.
+`app/__init__.py` is also mixed, though it is not a model file.
 It still hardcodes the product's own namespaces (`aluno`, `instituicao`
 included) alongside plugin discovery, since removing BusKá's controllers
 from the product's own registration list is a service-layer decision (which
@@ -190,6 +201,25 @@ plugin"); this is the mirror of that at the core/module boundary. Reusing
 PaqTcPB's Foreground IP for a future client is a licensing conversation with
 PaqTcPB, not a refactor.
 
+### 5.1 Invites stay local (decided 2026-12-09)
+
+`corporate-backend` does **not** adopt `buska_core.invites` / `ConviteMixin`
+(buska-core v0.4.0); it keeps its own flow in `app/services/convite_service.py`.
+The core extracts municipal's flow, and corporate's has diverged; adopting it
+would change the public API and stored data:
+
+| | corporate | buska-core |
+|---|---|---|
+| Link token | stored in plain text, returned by `POST /convites/pin/validar` | only a hash stored |
+| PIN | 8-digit in-app OTP (10 min, 60 s cooldown, lock after N wrong tries), separate from the link | 6-digit PIN mailed with the link; accept needs token + PIN |
+| Status | two fields: `estado` (PENDENTE/CONCLUIDO/CANCELADO) and `envio_estado` (PENDENTE/ENVIADO/FALHOU) | single `status` |
+| Link | `/convite?token=…`, token created with the invite | `/convite/<token>`, token created at send |
+| `nome` | optional, cleared after sign-up (data minimization) | NOT NULL |
+
+Revisit only if buska-core gains a "link-only + in-app OTP" mode, or the
+product accepts the API/data change. The other v0.4.0 modules (rate limiter,
+routing, notifications/push) are adopted normally.
+
 ## 6. Migration plan
 
 1. **Settle §2 in writing.** Everything below is easier, and some of it
@@ -237,5 +267,5 @@ the one place this plan still leaves duplication in place on purpose.
 - **Telemetry device auth.** The van's telemetry reader needs a long-lived
   token with no rotation or revocation path today, per `mebuska-deploy`'s own
   README. Needs a device-identity concept before production.
-- **Alembic downgrade-to-base.** Known broken migration artifact inherited
-  from `municipal-backend`; low priority, documented in `docs/migrations.md`.
+- **Alembic downgrade-to-base.** Fixed here (see `docs/migrations.md`); the
+  same inherited defect is still open in `municipal-backend`.

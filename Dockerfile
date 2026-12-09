@@ -9,9 +9,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml ./
+COPY vendor/ ./vendor/
 COPY app/ ./app/
 
+# buska-core isn't on any index: vendor/ is filled by `make fetch-buska-core` or the CI fetch step.
 RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir vendor/*.whl && \
     pip install --no-cache-dir -e .
 
 FROM python:3.12-slim
@@ -30,7 +33,11 @@ COPY app/ ./app/
 COPY database/ ./database/
 COPY docs/ ./docs/
 
-RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
+# A pasta das fotos já existe no image com dono appuser: um volume novo montado ali copia
+# esse dono, e o processo (não root) consegue gravar.
+RUN useradd -m -u 1000 appuser && \
+    mkdir -p /app/instance/fotos_aluno && \
+    chown -R appuser:appuser /app
 USER appuser
 
 ENV PYTHONUNBUFFERED=1 \

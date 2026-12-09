@@ -1,12 +1,14 @@
 """Authentication service - login and registration."""
 
+import html
 import logging
-import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from typing import Any
 
+from buska_core import auth as core_auth
+from buska_core.notifications import send_email
+from flask import current_app
 from flask_jwt_extended import create_access_token
-from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.core.exceptions import (
     AppError,
@@ -23,9 +25,22 @@ from app.models.password_reset import PasswordResetToken
 from app.models.user import Aluno, Gestor, Motorista, User
 from app.services import consentimento_service
 from app.utils import audit_logger, validate_cpf, validate_email, validate_password
-from app.utils.email_sender import send_email
 
 logger = logging.getLogger(__name__)
+
+
+def senha_como_cadastrada(senha_hash: str, senha: str) -> str:
+    """The typed password in the form that matches the hash.
+
+    Hashes made before buska_core came from the stripped password, so a password typed
+    with surrounding spaces is retried stripped.
+    """
+    aparada = senha.strip()
+    if aparada == senha or core_auth.verify_password(senha_hash, senha):
+        return senha
+    if core_auth.verify_password(senha_hash, aparada):
+        return aparada
+    return senha
 
 
 def login_user(data: dict[str, Any]) -> dict[str, Any]:
@@ -76,7 +91,9 @@ def login_user(data: dict[str, Any]) -> dict[str, Any]:
         logger.info(f"Login attempt for non-existent user: {email}")
         raise UnauthorizedError("Credenciais inválidas")
 
-    if not check_password_hash(user.senha_hash, password):
+    if not core_auth.verify_password(
+        user.senha_hash, senha_como_cadastrada(user.senha_hash, password)
+    ):
         audit_logger.log_auth(
             action="login_attempt",
             user_id=str(user.id),
@@ -96,7 +113,7 @@ def login_user(data: dict[str, Any]) -> dict[str, Any]:
             success=False,
             details={"reason": "account_disabled"},
         )
-        raise ForbiddenError("Sua conta está desativada. Entre em contato com o gestor municipal.")
+        raise ForbiddenError("Sua conta está desativada. Entre em contato com o gestor.")
 
     if user.status == UserStatus.PENDING_APPROVAL:
         audit_logger.log_auth(
@@ -107,26 +124,6 @@ def login_user(data: dict[str, Any]) -> dict[str, Any]:
             details={"reason": "pending_approval"},
         )
         raise ForbiddenError("Seu cadastro aguarda aprovação do gestor.")
-
-    # Block minors whose guardian has not yet consented
-    if (
-        user.role == UserRole.ALUNO
-        and hasattr(user, "status")
-        and user.status == UserStatus.PENDING_SIGNUP
-    ):
-        aluno = Aluno.query.get(str(user.id))
-        if aluno and aluno.email_responsavel and not aluno.guardian_consented_at:
-            audit_logger.log_auth(
-                action="login_attempt",
-                user_id=str(user.id),
-                email=email,
-                success=False,
-                details={"reason": "pending_guardian_consent"},
-            )
-            raise ForbiddenError(
-                f"Seu cadastro aguarda a confirmação do responsável legal. "
-                f"Um e-mail foi enviado para {aluno.email_responsavel}."
-            )
 
     access_token = create_access_token(
         identity=str(user.id), additional_claims={"role": str(user.role)}
@@ -178,7 +175,7 @@ def register_user(data: dict[str, Any]) -> User:
     email = validate_email(data.get("email", ""))
     cpf_clean = validate_cpf(data.get("cpf", ""))
 
-    if not Organizacao.query.get(organizacao_id):
+    if not db.session.get(Organizacao, organizacao_id):
         logger.warning(f"Registration attempt with invalid organizacao_id: {organizacao_id}")
         raise NotFoundError("Organizacao not found")
 
@@ -209,7 +206,7 @@ def register_user(data: dict[str, Any]) -> User:
     password = validate_password(data.get("password", ""))
 
     try:
-        hashed_pw = generate_password_hash(password)
+        hashed_pw = core_auth.hash_password(password)
 
         if role_enum == UserRole.ALUNO:
             new_user = Aluno(
@@ -277,41 +274,20 @@ def register_user(data: dict[str, Any]) -> User:
         raise
     except Exception as e:
         db.session.rollback()
-        logger.error(f"Error registering user: {e}", exc_info=True)
+        logger.exception("Error registering user")
         audit_logger.log_auth(
             action="register",
             email=email,
             success=False,
-            details={"error": str(e), "role": role_str},
+            details={"error": type(e).__name__, "role": role_str},
         )
-        raise AppError(f"Erro ao registrar usuário: {str(e)}", 500)
+        raise AppError("Erro ao registrar usuário", 500)
 
 
-def request_password_reset(email_raw: str, base_url: str) -> None:
-    """
-    Send password recovery email with link if the user exists.
-    Always returns without error (does not reveal if email exists).
-    Raises only on validation or mail delivery failure.
-    """
-    try:
-        email = validate_email(email_raw.strip())
-    except ValidationError:
-        raise ValidationError("Formato de email inválido")
-
-    user = User.query.filter_by(email=email).first()
-    print(user)
-    print(email)
-    if not user:
-        logger.info("Password reset requested for unknown email: %s", email)
-        return
-
-    token = secrets.token_urlsafe(32)
-    expires_at = datetime.now(UTC) + timedelta(hours=1)
-    reset_record = PasswordResetToken(user_id=user.id, token=token, expires_at=expires_at)
-    db.session.add(reset_record)
-    db.session.commit()
-
-    link = f"{base_url.rstrip('/')}/v1/auth/reset-password?token={token}"
+def _enviar_email_de_recuperacao(user: User, link: str, expires_at: datetime) -> None:
+    # Core builds <base>/redefinir-senha/<token>; the corporate frontend reads ?token=.
+    base, token = link.rsplit("/", 1)
+    link = f"{base}?token={token}"
     subject = "Recuperação de senha - BusKá"
     body_plain = (
         f"Olá, {user.nome}.\n\n"
@@ -321,33 +297,37 @@ def request_password_reset(email_raw: str, base_url: str) -> None:
         "Equipe BusKá"
     )
     body_html = (
-        f"<p>Olá, {user.nome}.</p>"
+        f"<p>Olá, {html.escape(user.nome)}.</p>"
         "<p>Você solicitou a recuperação de senha no BusKá.</p>"
         f'<p><a href="{link}">Redefinir senha</a> (válido por 1 hora)</p>'
         "<p>Se não foi você, ignore este e-mail.</p>"
         "<p>Equipe BusKá</p>"
     )
-    send_email(to=email, subject=subject, body_plain=body_plain, body_html=body_html)
+    send_email(to=user.email, subject=subject, body_plain=body_plain, body_html=body_html)
+
+
+def request_password_reset(email_raw: str) -> None:
+    """
+    Send password recovery email with link if the user exists.
+    Always returns without error (does not reveal if email exists).
+    Raises only on validation or mail delivery failure.
+    """
+    core_auth.request_password_reset(
+        db.session,
+        email=email_raw,
+        base_url=current_app.config["FRONTEND_URL"],
+        user_loader=lambda email: User.query.filter_by(email=email).first(),
+        token_model=PasswordResetToken,
+        send_email=_enviar_email_de_recuperacao,
+    )
 
 
 def reset_password(token: str, new_password: str) -> None:
     """Reset user password using a valid token. Invalidates the token."""
-    record = PasswordResetToken.query.filter_by(token=token).first()
-    if not record:
-        raise ValidationError("Link inválido ou expirado")
-    if record.is_expired():
-        db.session.delete(record)
-        db.session.commit()
-        raise ValidationError("Link expirado. Solicite uma nova recuperação de senha.")
-
-    new_password = validate_password(new_password, "Nova senha")
-    user = User.query.get(record.user_id)
-    if not user:
-        db.session.delete(record)
-        db.session.commit()
-        raise ValidationError("Link inválido")
-
-    user.senha_hash = generate_password_hash(new_password)
-    db.session.delete(record)
-    db.session.commit()
-    logger.info("Password reset completed for user %s", user.id)
+    core_auth.reset_password(
+        db.session,
+        token=token,
+        new_password=new_password,
+        user_model=User,
+        token_model=PasswordResetToken,
+    )

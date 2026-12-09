@@ -5,6 +5,7 @@ description = "Backend API for MeBusKá - On-demand Corporate Transport"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "buska-core[firebase,scheduler]==0.4.1",
     "flasgger>=0.9.7.1",
     "flask>=3.1.2",
     "flask-cors>=6.0.1",
@@ -21,8 +22,13 @@ dependencies = [
     "alembic>=1.13.0",
     "flask-apscheduler>=1.13.1",
     "firebase-admin>=7.2.0",
-    "requests>=2.33.0",
+    "flask-limiter[redis]>=4.1.1",
 ]
+
+# buska-core isn't on any index: `make fetch-buska-core` puts the wheel in vendor/.
+# Bump this filename together with .buska-core-version.
+[tool.uv.sources]
+buska-core = { path = "vendor/buska_core-0.4.1-py3-none-any.whl" }
 
 # ==========================================
 # Tool Configurations
@@ -96,11 +102,12 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
-addopts = "-ra -v --tb=short --strict-markers --cov=app --cov-report=term-missing --cov-report=html --cov-branch"
+addopts = "-p buska_core.testing -ra -v --tb=short --strict-markers --cov=app --cov-report=term-missing --cov-report=html --cov-branch"
 markers = [
   "unit: fast tests without DB",
   "integration: API/DB integration tests",
   "e2e: full flows, slowest",
+  "concurrency: race-condition tests, real threads against Postgres",
 ]
 filterwarnings = [
   "ignore:pythonjsonlogger\\.jsonlogger has been moved:DeprecationWarning",
@@ -125,12 +132,12 @@ build-backend = "setuptools.build_meta"
 
 [dependency-groups]
 dev = [
+    "buska-core[testing]",
     "pytest>=9.0.3",
     "pytest-cov>=7.0.0",
     "pytest-mock>=3.14.0",
     "faker>=26.0.0",
     "factory-boy>=3.3.0",
-    "requests>=2.33.0",
     "pytest-xdist>=3.6.0",
     "black>=26.10.1",
     "ruff>=0.2.0",
@@ -138,7 +145,6 @@ dev = [
     "pre-commit>=3.6.0",
     "bandit>=1.9.4",
     "pip-audit>=2.7.0",
-    "types-requests>=2.33.0.20260408",
 ]
 
 # Version floors for transitive dependencies, to clear the advisories

@@ -1,5 +1,6 @@
 import uuid
 
+from buska_core.models import PontoMixin
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -7,19 +8,18 @@ from .base import db
 from .enum import TipoInstituicao
 
 
-class Ponto(db.Model):
+class Ponto(PontoMixin, db.Model):
     __tablename__ = "ponto"
 
-    id = db.Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id = db.Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+        server_default=db.text("uuid_generate_v4()"),
+    )
     organizacao_id = db.Column(
         UUID(as_uuid=True), db.ForeignKey("organizacao.id", ondelete="CASCADE"), nullable=False
     )
-    latitude = db.Column(db.Numeric(10, 8), nullable=False)
-    longitude = db.Column(db.Numeric(11, 8), nullable=False)
-    apelido = db.Column(db.String(100))
-    # Note: 'geom' column is a generated column in PostgreSQL, managed by DB
-
-    created_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now())
 
     endereco = relationship(
         "Endereco", back_populates="ponto", uselist=False, cascade="all, delete-orphan"
@@ -34,7 +34,6 @@ class Ponto(db.Model):
             "apelido": self.apelido,
             "latitude": float(self.latitude),
             "longitude": float(self.longitude),
-            # Optional: return extra data if available
             "endereco": self.endereco.logradouro if self.endereco else None,
             "instituicao": self.instituicao.nome if self.instituicao else None,
         }
@@ -43,7 +42,12 @@ class Ponto(db.Model):
 class Endereco(db.Model):
     __tablename__ = "endereco"
 
-    id = db.Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id = db.Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+        server_default=db.text("uuid_generate_v4()"),
+    )
     logradouro = db.Column(db.String(150))
     numero = db.Column(db.String(20))
     bairro = db.Column(db.String(100))
@@ -62,7 +66,12 @@ class Endereco(db.Model):
 class Instituicao(db.Model):
     __tablename__ = "instituicao"
 
-    id = db.Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id = db.Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+        server_default=db.text("uuid_generate_v4()"),
+    )
 
     fonte = db.Column(db.String(20), nullable=False)  # "EMEC" | "INEP" | "MANUAL"
     codigo_externo = db.Column(db.String(30), nullable=False)
@@ -74,6 +83,7 @@ class Instituicao(db.Model):
     tipo = db.Column(
         db.Enum(TipoInstituicao, name="tipo_instituicao"),
         nullable=False,
+        server_default="ESCOLA_PUBLICA",
     )
 
     uf = db.Column(db.String(2), nullable=False, index=True)

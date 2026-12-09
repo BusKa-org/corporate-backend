@@ -1,171 +1,44 @@
-import logging
 from typing import Any
 
-from flask import g, jsonify, request
+from buska_core import error_handlers as core
 from flask_jwt_extended import JWTManager
-from marshmallow.exceptions import ValidationError as MarshmallowValidationError
-from werkzeug.exceptions import HTTPException
 
-from app.core.exceptions import AppError, ValidationError
+from app.core.exceptions import RateLimitError
+from app.models.base import db
+from app.models.enum import UserStatus
+from app.models.user import User
 
-logger = logging.getLogger(__name__)
-
-
-def _request_id() -> str | None:
-    rid = getattr(g, "request_id", None)
-    if isinstance(rid, str):
-        return rid
-
-    header = request.headers.get("X-Request-ID")
-    if isinstance(header, str):
-        return header
-
-    return None
+# Same statuses the login rejects: a token cannot do what a fresh login would not.
+STATUS_SEM_ACESSO = (UserStatus.DELETED, UserStatus.DISABLED, UserStatus.PENDING_APPROVAL)
 
 
-def _error_payload(*, code: str, message: str, details: Any | None = None) -> dict[str, Any]:
-    payload: dict[str, Any] = {
-        "error": {
-            "code": code,
-            "message": message,
-            "request_id": _request_id(),
-        }
-    }
-    if details is not None:
-        payload["error"]["details"] = details
+def _um_codigo_para_429(payload: dict[str, Any], err: Exception, status: int) -> dict[str, Any]:
+    # Core's RateLimitError (password-change lock) answers with the same code as Flask-Limiter.
+    if isinstance(err, RateLimitError):
+        payload["error"]["code"] = "RATE_LIMITED"
     return payload
 
 
 def register_error_handlers(app) -> None:
-    """
-    Registers a single, consistent error contract for the whole API.
-    Do NOT duplicate handlers in create_app.
-    """
+    core.register_error_handlers(app, payload_hook=_um_codigo_para_429)
 
-    @app.errorhandler(AppError)
-    def handle_app_error(err: AppError):
-        logger.warning(
-            "Application error code=%s status=%s path=%s method=%s request_id=%s",
-            err.code,
-            err.status_code,
-            request.path,
-            request.method,
-            _request_id(),
-            extra={
-                "code": err.code,
-                "status": err.status_code,
-                "path": request.path,
-                "method": request.method,
-                "request_id": _request_id(),
-                "details": getattr(err, "details", None),
-            },
-        )
 
-        details = None
-        if isinstance(err, ValidationError):
-            details = err.details or None
+def _senha_alterada_em(user_id: str):
+    # token_revogado already loaded the user: this hits the identity map, not the DB.
+    user = db.session.get(User, user_id)
+    return user.senha_alterada_em if user else None
 
-        payload = _error_payload(code=err.code, message=err.message, details=details)
-        if getattr(err, "field", None):
-            payload["error"]["field"] = err.field
 
-        return jsonify(payload), err.status_code
+_emitido_antes_da_troca = core.issued_before_password_change(_senha_alterada_em)
 
-    @app.errorhandler(MarshmallowValidationError)
-    def handle_marshmallow_validation_error(err: MarshmallowValidationError):
-        # Marshmallow puts field errors in err.messages (dict) and optional info in err.valid_data
-        details = err.messages if hasattr(err, "messages") else None
 
-        logger.warning(
-            "Marshmallow validation error path=%s method=%s request_id=%s",
-            request.path,
-            request.method,
-            _request_id(),
-            extra={
-                "code": "VALIDATION_ERROR",
-                "status": 400,
-                "path": request.path,
-                "method": request.method,
-                "request_id": _request_id(),
-                "details": details,
-            },
-        )
-
-        return (
-            jsonify(
-                _error_payload(
-                    code="VALIDATION_ERROR", message="Erro de validação", details=details
-                )
-            ),
-            400,
-        )
-
-    @app.errorhandler(HTTPException)
-    def handle_http_exception(err: HTTPException):
-        code = "HTTP_ERROR"
-        message = err.description or "Erro HTTP"
-        status = err.code or 500
-
-        logger.warning(
-            "HTTP exception",
-            extra={
-                "code": code,
-                "status": status,
-                "path": request.path,
-                "method": request.method,
-                "request_id": _request_id(),
-            },
-        )
-
-        return jsonify(_error_payload(code=code, message=message)), status
-
-    @app.errorhandler(Exception)
-    def handle_unexpected_error(err: Exception):
-        logger.exception(
-            "Unhandled exception path=%s method=%s request_id=%s",
-            request.path,
-            request.method,
-            _request_id(),
-            extra={
-                "path": request.path,
-                "method": request.method,
-                "request_id": _request_id(),
-            },
-        )
-
-        return (
-            jsonify(_error_payload(code="INTERNAL_ERROR", message="Erro interno do servidor")),
-            500,
-        )
+def token_revogado(jwt_header: dict[str, Any], jwt_payload: dict[str, Any]) -> bool:
+    # One primary-key lookup per authenticated request.
+    user = db.session.get(User, jwt_payload["sub"])
+    if user is None or user.status in STATUS_SEM_ACESSO:
+        return True
+    return bool(_emitido_antes_da_troca(jwt_header, jwt_payload))
 
 
 def register_jwt_handlers(jwt: JWTManager) -> None:
-    @jwt.unauthorized_loader
-    def missing_token(reason: str):
-        return (
-            jsonify(
-                _error_payload(
-                    code="UNAUTHORIZED", message="Não autenticado", details={"reason": reason}
-                )
-            ),
-            401,
-        )
-
-    @jwt.invalid_token_loader
-    def invalid_token(reason: str):
-        return (
-            jsonify(
-                _error_payload(
-                    code="INVALID_TOKEN", message="Token inválido", details={"reason": reason}
-                )
-            ),
-            422,
-        )
-
-    @jwt.expired_token_loader
-    def expired_token(jwt_header, jwt_payload):
-        return jsonify(_error_payload(code="TOKEN_EXPIRED", message="Token expirado")), 401
-
-    @jwt.revoked_token_loader
-    def revoked_token(jwt_header, jwt_payload):
-        return jsonify(_error_payload(code="TOKEN_REVOKED", message="Token revogado")), 401
+    core.register_jwt_handlers(jwt, is_revoked=token_revogado)

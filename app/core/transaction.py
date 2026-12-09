@@ -1,20 +1,8 @@
-from contextlib import contextmanager
+from buska_core.transaction import transactional as core_transactional
 
-from sqlalchemy.exc import IntegrityError
-
-from app.core.exceptions import ConflictError
 from app.models.base import db
 
 
-@contextmanager
+# Binds core's transactional() to this app's session so call sites stay `with transactional():`.
 def transactional():
-    try:
-        yield
-        db.session.commit()
-    except IntegrityError as e:
-        db.session.rollback()
-        # You can parse e.orig / constraint name if you want finer codes
-        raise ConflictError("Violação de integridade") from e
-    except Exception:
-        db.session.rollback()
-        raise
+    return core_transactional(db.session)

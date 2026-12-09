@@ -1,60 +1,58 @@
-import json
 import logging
 import os
 from collections.abc import Callable
-from datetime import timedelta
-from importlib.metadata import entry_points
-from typing import Any
+from functools import partial
+from typing import Any, cast
 
-import firebase_admin
+from buska_core.bootstrap import (
+    configure_base,
+    init_cors,
+    register_health_routes,
+    register_openapi_routes,
+)
+from buska_core.error_handlers import register_api_error_handlers
+from buska_core.firebase import init_firebase
+from buska_core.logging import setup_logging, setup_request_id_middleware
+from buska_core.plugins import discover_plugins
+from buska_core.routing import OsrmClient
+from buska_core.scheduler import init_scheduler
+from buska_core.security import check_production_security, setup_security_headers
 from dotenv import load_dotenv
-from firebase_admin import credentials
-from flask import Flask, Response, jsonify
-from flask_cors import CORS
+from flask import Flask
 from flask_jwt_extended import JWTManager
 from flask_restx import Api
 
 from app.core.error_handlers import register_error_handlers, register_jwt_handlers
-from app.extensions import scheduler
-from app.utils.scheduler_setup import init_scheduler
+from app.extensions import limiter, scheduler
+from app.utils.scheduler_setup import registrar_jobs
 
 from .api.controllers.aluno_controller import api as alunos_ns
 from .api.controllers.auth_controller import api as auth_ns
 from .api.controllers.consentimento_controller import api as consentimento_ns
 from .api.controllers.convite_controller import api as convites_ns
 from .api.controllers.dashboard_controller import api as dashboard_ns
+from .api.controllers.embarque_controller import api as embarque_ns
+from .api.controllers.grupo_controller import api as grupos_ns
 from .api.controllers.instituicao_controller import api as inst_ns
 from .api.controllers.notificacao_controller import api as notificacoes_ns
 from .api.controllers.ocorrencia_controller import api as ocorrencias_ns
 from .api.controllers.onibus_controller import api as onibus_ns
+from .api.controllers.parametros_operacao_controller import api as parametros_operacao_ns
 from .api.controllers.pontos_controller import api as pontos_ns
+from .api.controllers.projeto_controller import api as projetos_ns
 from .api.controllers.rotas_controller import api as rotas_ns
 from .api.controllers.routing_controller import api as routing_ns
+from .api.controllers.telemetria_controller import api as telemetria_ns
+from .api.controllers.ticket_controller import api as politicas_ticket_ns, tickets_api as tickets_ns
 from .api.controllers.user_controller import api as user_ns
 from .api.controllers.viagens_controller import api as viagem_ns
 from .core.config import Settings
 from .models import Ocorrencia  # noqa: F401 — registers table with SQLAlchemy
 from .models.base import db
-from .utils import (
-    check_production_security,
-    setup_logging,
-    setup_request_id_middleware,
-    setup_security_headers,
-)
+from .services import consentimento_service
 
 jwt = JWTManager()
 logger = logging.getLogger(__name__)
-
-
-def _discover_plugins() -> list[Callable[[Flask, Api], None]]:
-    """Load registration callables published under the 'mebuska.plugins' group.
-
-    Deployment repos (e.g. mebuska-deploy) declare their plugins in
-    pyproject.toml so the product never imports client code by name.
-    """
-    eps = sorted(entry_points(group="mebuska.plugins"), key=lambda ep: ep.name)
-    logger.info("Plugins discovered", extra={"plugins": [ep.name for ep in eps]})
-    return [ep.load() for ep in eps]
 
 
 def create_app(
@@ -65,49 +63,53 @@ def create_app(
     plugins: list[Callable[[Flask, Api], None]] | None = None,
 ) -> Flask:
     load_dotenv()
-    settings = Settings()
+    settings = cast(Settings, Settings.load())
     app = Flask(__name__)
     app.url_map.strict_slashes = False
 
-    if not firebase_admin._apps:
-        if settings.FIREBASE_CREDENTIALS:
-            cert_dict = json.loads(settings.FIREBASE_CREDENTIALS)
-            cred = credentials.Certificate(cert_dict)
-            logger.info("Firebase initialized via GitHub Secrets (Environment Variable).")
-            firebase_admin.initialize_app(cred)
-        else:
-            if settings.DEBUG and not os.path.exists("firebase-credentials.json"):
-                logger.warning("Firebase credentials not found in environment variables.")
-            else:
-                cred = credentials.Certificate("firebase-credentials.json")
-                logger.info("Firebase initialized via local file.")
-                firebase_admin.initialize_app(cred)
+    init_firebase(settings)
+    app.extensions["osrm"] = OsrmClient(settings)
 
-    app.config["SQLALCHEMY_DATABASE_URI"] = settings.SQLALCHEMY_DATABASE_URI
-    app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-    app.config["JWT_SECRET_KEY"] = settings.JWT_SECRET_KEY
-    app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(hours=settings.JWT_EXPIRES_HOURS)
-    app.config["DEBUG"] = settings.DEBUG
-
-    # O flask_restx captura as exceções levantadas dentro dos Resources e
-    # responde 500 genérico por conta própria; ele só delega para os
-    # @app.errorhandler registrados abaixo quando PROPAGATE_EXCEPTIONS é
-    # verdadeiro. Sem isso o valor cai para DEBUG or TESTING, ou seja, todo
-    # erro de negócio (400, 401, 403, 404) virava 500 em produção.
-    # As exceções inesperadas continuam cobertas pelo handler de Exception,
-    # que devolve o 500 no formato padrão sem vazar traceback.
-    app.config["PROPAGATE_EXCEPTIONS"] = True
-
-    app.config["MAIL_SERVER"] = settings.MAIL_SERVER
-    app.config["MAIL_PORT"] = settings.MAIL_PORT
-    app.config["MAIL_USERNAME"] = settings.MAIL_USERNAME
-    app.config["MAIL_PASSWORD"] = settings.MAIL_PASSWORD
-    app.config["MAIL_USE_TLS"] = settings.MAIL_USE_TLS
-    app.config["FRONTEND_URL"] = settings.FRONTEND_URL
+    # Also sets PROPAGATE_EXCEPTIONS, without which flask-restx turns every business
+    # error (400, 401, 403, 404) into its own 500.
+    configure_base(app, settings)
+    app.config["MAIL_TIMEOUT_SECONDS"] = settings.MAIL_TIMEOUT_SECONDS
     app.config["APP_DOWNLOAD_URL"] = settings.APP_DOWNLOAD_URL
-
-    # Maximum request size (16MB)
-    app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
+    app.config["JOB_BUFFER_INTERVALO_SEGUNDOS"] = settings.JOB_BUFFER_INTERVALO_SEGUNDOS
+    app.config["JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS"] = settings.JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS
+    app.config["MOTORISTA_HORAS_MAX_DIRECAO"] = settings.MOTORISTA_HORAS_MAX_DIRECAO
+    app.config["MOTORISTA_DESCANSO_MINUTOS"] = settings.MOTORISTA_DESCANSO_MINUTOS
+    app.config["TIMEZONE"] = settings.TIMEZONE
+    app.config["PUSH_DATA_TTL_SECONDS"] = settings.PUSH_DATA_TTL_SECONDS
+    app.config["ROTA_BUFFER_MINUTOS_PADRAO"] = settings.ROTA_BUFFER_MINUTOS_PADRAO
+    app.config["ROTA_BUFFER_MINUTOS_MAX"] = settings.ROTA_BUFFER_MINUTOS_MAX
+    app.config["ROTA_PRAZO_INICIO_MINUTOS_PADRAO"] = settings.ROTA_PRAZO_INICIO_MINUTOS_PADRAO
+    app.config["ROTA_PRAZO_INICIO_MINUTOS_MAX"] = settings.ROTA_PRAZO_INICIO_MINUTOS_MAX
+    app.config["OPERACAO_MINIMO_ALUNOS_PADRAO"] = settings.OPERACAO_MINIMO_ALUNOS_PADRAO
+    app.config["OPERACAO_PAUSA_ENTRE_VIAGENS_MINUTOS_PADRAO"] = (
+        settings.OPERACAO_PAUSA_ENTRE_VIAGENS_MINUTOS_PADRAO
+    )
+    app.config["OPERACAO_ANTECEDENCIA_MOTORISTA_MINUTOS_PADRAO"] = (
+        settings.OPERACAO_ANTECEDENCIA_MOTORISTA_MINUTOS_PADRAO
+    )
+    app.config["FOTOS_ALUNO_DIR"] = settings.FOTOS_ALUNO_DIR or os.path.join(
+        app.instance_path, "fotos_aluno"
+    )
+    app.config["FOTO_ALUNO_MAX_BYTES"] = settings.FOTO_ALUNO_MAX_BYTES
+    app.config["TICKET_QUANTIDADE_MAX"] = settings.TICKET_QUANTIDADE_MAX
+    app.config["TICKET_HORAS_MAX"] = settings.TICKET_HORAS_MAX
+    app.config["TICKET_MINUTOS_MAX"] = settings.TICKET_MINUTOS_MAX
+    app.config["TICKET_ANTECEDENCIA_MAX_DIAS"] = settings.TICKET_ANTECEDENCIA_MAX_DIAS
+    app.config["TICKET_CUSTO_MAX"] = settings.TICKET_CUSTO_MAX
+    app.config["TICKET_CONCESSAO_MAX"] = settings.TICKET_CONCESSAO_MAX
+    app.config["FOTO_ALUNO_MAX_PIXELS"] = settings.FOTO_ALUNO_MAX_PIXELS
+    app.config["QR_PASSO_SEGUNDOS"] = settings.QR_PASSO_SEGUNDOS
+    app.config["QR_DIGITOS"] = settings.QR_DIGITOS
+    app.config["QR_JANELA_PASSOS"] = settings.QR_JANELA_PASSOS
+    app.config["SYNC_TOLERANCIA_SEGUNDOS"] = settings.SYNC_TOLERANCIA_SEGUNDOS
+    app.config["OCORRENCIA_RESPOSTA_MAX_CARACTERES"] = settings.OCORRENCIA_RESPOSTA_MAX_CARACTERES
+    app.config["CONVITE_PIN_MAX_ERROS_TOTAL"] = settings.CONVITE_PIN_MAX_ERROS_TOTAL
+    app.config["CONVITE_PIN_BLOQUEIO_MINUTOS"] = settings.CONVITE_PIN_BLOQUEIO_MINUTOS
 
     # Test harness and embedding hosts inject config here. Must run before
     # anything reads config (setup_logging reads DEBUG below) and before
@@ -116,9 +118,7 @@ def create_app(
     if config_overrides:
         app.config.update(config_overrides)
 
-    # ==========================================
-    # Logging Configuration
-    # ==========================================
+    # Logging
     setup_logging(app)
     setup_request_id_middleware(app)
 
@@ -130,34 +130,45 @@ def create_app(
         },
     )
 
-    # ==========================================
-    # CORS Configuration
-    # ==========================================
-    CORS(
+    # JWT goes in the Authorization header only, so no CSRF header is needed.
+    init_cors(
         app,
-        origins=settings.CORS_ORIGINS,
-        supports_credentials=True,
+        settings,
         allow_headers=["Content-Type", "Authorization"],
-        methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        max_age=86400,  # Cache preflight for 24 hours
+        # Without this the browser hides from the frontend how long until the 429 clears.
+        expose_headers=[
+            "Retry-After",
+            "X-RateLimit-Limit",
+            "X-RateLimit-Remaining",
+            "X-RateLimit-Reset",
+        ],
     )
 
     db.init_app(app)
     jwt.init_app(app)
+    limiter.init_app(app)
 
-    # ==========================================
-    # Scheduler Configuration
-    # ==========================================
-    scheduler.init_app(app)
+    # An overridden DB URI (embedding host, test harness) must move the job store with it.
+    if not os.getenv("SCHEDULER_JOBSTORE_URL"):
+        settings.SCHEDULER_JOBSTORE_URL = app.config["SQLALCHEMY_DATABASE_URI"]
+    init_scheduler(
+        app, scheduler, settings=settings, register_jobs=partial(registrar_jobs, app.config)
+    )
 
-    init_scheduler(app, scheduler)
+    # Swagger UI at /docs needs the inline scripts/styles and the unpkg/tile sources.
+    setup_security_headers(
+        app,
+        allow_unsafe_inline_scripts=True,
+        allow_unsafe_inline_styles=True,
+        allow_unsafe_eval=True,
+        csp_extra_sources={
+            "script-src": ["https://unpkg.com"],
+            "style-src": ["https://unpkg.com"],
+            "img-src": ["https://tile.openstreetmap.org", "https:"],
+            "connect-src": ["https:"],
+        },
+    )
 
-    # ==========================================
-    # Security Headers
-    # ==========================================
-    setup_security_headers(app)
-
-    # Check production security
     if not settings.DEBUG:
         security_warnings = check_production_security(app)
         if security_warnings:
@@ -200,11 +211,13 @@ Inclua o header: `Authorization: Bearer <seu_token>`
         contact="BusKá Team",
     )
 
-    # API v1 routes
     api.add_namespace(auth_ns, path="/v1/auth")
     api.add_namespace(user_ns, path="/v1/users")
     api.add_namespace(consentimento_ns, path="/v1/consentimento")
     api.add_namespace(convites_ns, path="/v1/convites")
+    api.add_namespace(grupos_ns, path="/v1/grupos")
+    api.add_namespace(politicas_ticket_ns, path="/v1/politicas-ticket")
+    api.add_namespace(tickets_ns, path="/v1/tickets")
     api.add_namespace(notificacoes_ns, path="/v1/notificacoes")
     api.add_namespace(onibus_ns, path="/v1/onibus")
     api.add_namespace(rotas_ns, path="/v1/rotas")
@@ -215,68 +228,25 @@ Inclua o header: `Authorization: Bearer <seu_token>`
     api.add_namespace(alunos_ns, path="/v1/alunos")
     api.add_namespace(ocorrencias_ns, path="/v1/ocorrencias")
     api.add_namespace(dashboard_ns, path="/v1/dashboard")
+    api.add_namespace(embarque_ns, path="/v1/embarque")
+    api.add_namespace(telemetria_ns, path="/v1/telemetria")
+    api.add_namespace(parametros_operacao_ns, path="/v1/parametros-operacao")
+    api.add_namespace(projetos_ns, path="/v1/projetos")
 
     # Client-specific extensions — see `plugins` param contract on the signature.
-    for register in (_discover_plugins() if plugins is None else plugins):
+    for register in discover_plugins("mebuska.plugins") if plugins is None else plugins:
         register(app, api)
 
-    # ==========================================
-    # Error Handlers
-    # ==========================================
+    # Error handlers
 
     register_jwt_handlers(jwt)
     register_error_handlers(app)
+    app.before_request(consentimento_service.exigir_consentimento_do_motorista)
+    register_api_error_handlers(api)
 
-    # ==========================================
-    # OpenAPI Export Endpoint
-    # ==========================================
-
-    @app.route("/openapi.json")
-    def openapi_spec() -> Any:
-        """Export OpenAPI specification as JSON."""
-        return jsonify(api.__schema__)
-
-    # ==========================================
-    # CLI Commands
-    # ==========================================
-
-    @app.cli.command("export-openapi")
-    def export_openapi() -> None:
-        """Export OpenAPI specification to docs/openapi.json."""
-        with app.test_request_context():
-            spec = api.__schema__
-            output_path = "docs/openapi.json"
-            with open(output_path, "w", encoding="utf-8") as f:
-                json.dump(spec, f, indent=2, ensure_ascii=False)
-            print(f"[*] OpenAPI spec exported to {output_path}")
-
-    # ==========================================
-    # Health / Readiness Endpoints
-    # ==========================================
-
-    @app.get("/health")
-    def health() -> tuple[Response, int]:
-        """Liveness probe — server is running."""
-        return (
-            jsonify(
-                status="ok",
-                service="mebuska-corporate",
-                environment=settings.ENV,
-            ),
-            200,
-        )
-
-    @app.get("/ready")
-    def ready() -> tuple[Response, int]:
-        """Readiness probe — server can handle requests (DB reachable)."""
-        try:
-            # Minimal DB check (safe + fast)
-            from sqlalchemy import text
-
-            db.session.execute(text("SELECT 1"))
-            return jsonify(status="ok", ready=True), 200
-        except Exception:
-            logger.error("Readiness check failed", exc_info=True)
-            return jsonify(status="error", ready=False), 503
+    register_openapi_routes(app, api)
+    register_health_routes(
+        app, service_name="mebuska-corporate", ready_check=db.session, environment=settings.ENV
+    )
 
     return app

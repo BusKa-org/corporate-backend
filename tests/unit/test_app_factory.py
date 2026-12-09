@@ -1,6 +1,18 @@
-"""Contract tests for create_app(). No DB required."""
+"""Contract tests for create_app()."""
+
+import pytest
+from apscheduler.jobstores.memory import MemoryJobStore
 
 from app import create_app
+
+# The scheduler's job store follows the overridden URI; these hosts do not exist.
+SEM_JOB_STORE_NO_BANCO = {"SCHEDULER_JOBSTORES": {"default": MemoryJobStore()}}
+
+
+@pytest.fixture()
+def _job_store_no_banco_de_teste(app, monkeypatch):
+    # create_app() without overrides points at DB_NAME; its job store is what connects.
+    monkeypatch.setenv("SCHEDULER_JOBSTORE_URL", app.config["SQLALCHEMY_DATABASE_URI"])
 
 
 def test_create_app_applies_config_overrides():
@@ -10,6 +22,7 @@ def test_create_app_applies_config_overrides():
         config_overrides={
             "SQLALCHEMY_DATABASE_URI": "postgresql+psycopg2://x:y@nowhere/z",
             "MAX_CONTENT_LENGTH": 1,
+            **SEM_JOB_STORE_NO_BANCO,
         }
     )
     assert app.config["SQLALCHEMY_DATABASE_URI"] == "postgresql+psycopg2://x:y@nowhere/z"
@@ -21,16 +34,18 @@ def test_create_app_override_reaches_the_bound_engine():
     from app.models.base import db
 
     uri = "postgresql+psycopg2://override:pass@127.0.0.1:6543/override_db"
-    app = create_app(config_overrides={"SQLALCHEMY_DATABASE_URI": uri})
+    app = create_app(config_overrides={"SQLALCHEMY_DATABASE_URI": uri, **SEM_JOB_STORE_NO_BANCO})
     with app.app_context():
         assert db.engine.url.database == "override_db"
 
 
+@pytest.mark.usefixtures("_job_store_no_banco_de_teste")
 def test_create_app_without_overrides_still_works():
     app = create_app()
     assert app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgresql")
 
 
+@pytest.mark.usefixtures("_job_store_no_banco_de_teste")
 def test_create_app_calls_explicit_plugins():
     calls = []
 
@@ -44,18 +59,20 @@ def test_create_app_calls_explicit_plugins():
     assert hasattr(api_arg, "add_namespace")
 
 
+@pytest.mark.usefixtures("_job_store_no_banco_de_teste")
 def test_create_app_empty_plugin_list_skips_discovery(monkeypatch):
     """plugins=[] means 'no plugins', not 'discover them'."""
     import app as app_module
 
     monkeypatch.setattr(
         app_module,
-        "_discover_plugins",
-        lambda: (_ for _ in ()).throw(AssertionError("discovery ran")),
+        "discover_plugins",
+        lambda group: (_ for _ in ()).throw(AssertionError("discovery ran")),
     )
     create_app(plugins=[])  # must not raise
 
 
+@pytest.mark.usefixtures("_job_store_no_banco_de_teste")
 def test_plugin_can_register_a_namespace():
     from flask_restx import Namespace, Resource
 
@@ -72,3 +89,21 @@ def test_plugin_can_register_a_namespace():
     app = create_app(plugins=[plugin])
     client = app.test_client()
     assert client.get("/v1/plugintest/ping").status_code == 200
+
+
+def test_user_factory_cria_com_senha_conhecida():
+    """`create_with_password` was broken and nobody noticed.
+
+    It passed `_raw_password` straight to the model constructor, which raises
+    TypeError. With no caller, nothing failed. This test is the caller.
+    """
+    from werkzeug.security import check_password_hash
+
+    from tests.factories.user_factory import AlunoFactory, GestorFactory, MotoristaFactory
+
+    for fabrica in (AlunoFactory, GestorFactory, MotoristaFactory):
+        usuario = fabrica.create_with_password("SenhaConhecida123!")
+        assert check_password_hash(usuario.senha_hash, "SenhaConhecida123!"), fabrica.__name__
+
+    # The default still applies to those who do not ask for a specific password.
+    assert check_password_hash(AlunoFactory().senha_hash, "StrongPass123!")

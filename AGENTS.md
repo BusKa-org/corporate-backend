@@ -51,14 +51,15 @@ make install         # install dependencies (uv)
 make run              # run the dev server, port 5000 (also brings up the db container)
 make db-create        # create the db + apply Alembic migrations
 make seed             # populate it with seed data (seed.py)
-uv run pytest -m "not e2e" -q   # unit + integration tests (what pre-commit runs)
+uv run pytest -m "not e2e" -q   # unit + integration tests (what the pre-push hook runs)
 uv run pytest -m e2e            # e2e tests, needs the full stack up
-pre-commit run --all-files      # lint + format + test, same as CI
+pre-commit run --all-files      # lint + format (commit stage)
+pre-commit run --hook-stage pre-push --all-files  # pytest (push stage)
 ```
 
 Run `make help` for the full target list. Integration and e2e tests need
 Postgres/PostGIS reachable (`make db-up`, or `make run` if already
-configured); a `pytest` connection error in pre-commit almost always means a
+configured); a `pytest` connection error in the pre-push hook almost always means a
 missing local database, not a code problem.
 
 Full local setup options: [`README.md`](README.md).
@@ -66,18 +67,24 @@ Full local setup options: [`README.md`](README.md).
 ## Conventions enforced by tooling
 
 - **Pre-commit runs on every commit**: `black`, `ruff --fix`, `mypy`
-  (excludes `migrations/` and `tests/`), and `pytest -m "not e2e"`. Fix what a
+  (excludes `migrations/` and `tests/`). `pytest -m "not e2e"` runs once at
+  `git push` (pre-push hook; `pre-commit install` installs both). Fix what a
   hook flags; do not disable or skip it to get a commit through. Note for
   anyone coming from `municipal-backend`: this repo has no conventional-commit
   hook, so its commit message format is not enforced here.
 - **Service layer owns business logic and authorization checks.** Controllers
   parse, validate, and serialize only; models are data structure only. See
   "Architecture Pattern" in [`docs/architecture.md`](docs/architecture.md).
-- **Raise typed exceptions from `app/core/exceptions.py`**
-  (`NotFoundError`, `ValidationError`, `ForbiddenError`, `UnauthorizedError`,
-  `ConflictError`), not raw `Exception` or a bare error dict. The handlers in
-  `app/core/error_handlers.py` map these to the right HTTP status; anything
+- **Raise typed exceptions from `app/core/exceptions.py`** (a re-export of
+  `buska_core.exceptions`: `NotFoundError`, `ValidationError`, `ForbiddenError`,
+  `UnauthorizedError`, `ConflictError`), not raw `Exception` or a bare error
+  dict. The handlers in `buska_core.error_handlers`, wired in
+  `app/core/error_handlers.py`, map these to the right HTTP status; anything
   else falls through to a generic 500.
+- **Shared code comes from `buska-core`**, pinned in `.buska-core-version` and
+  downloaded into `vendor/` by `make fetch-buska-core` (needs `gh auth login`).
+  Never copy code from this repo into `buska-core`: see
+  [`ARQUITETURA_REPOSITORIOS.md`](ARQUITETURA_REPOSITORIOS.md) section 2.
 - **Client-specific work never goes directly under `app/`.** It registers
   through the plugin mechanism documented in
   [`docs/plugins.md`](docs/plugins.md).
@@ -114,6 +121,25 @@ This applies across services, schemas, tasks, and tests. A one-line
 comprehension that filters, transforms, and dedupes in the same expression is
 exactly the kind of clever code this rule targets.
 
+## Comments
+
+- Only comment what is strictly needed, and write it in English.
+- Comment the *why* the code cannot show: a rationale, a trade-off, a gotcha,
+  a lock order. Never restate what the code does.
+- Keep comments short: one or two lines. Long design reasoning belongs in the
+  module docstring or in `docs/`, not spread across inline comments.
+- Keep requirement references (`RF-xx`, LGPD, RFCs) when they explain a rule.
+- No commented-out code; git history keeps it.
+- Docstrings on Flask-RESTX `Resource` methods become Swagger summaries: keep
+  them to one line.
+- User-facing strings (error messages, e-mails, Swagger `description=` texts)
+  stay in pt-BR. The English rule covers comments and docstrings only.
+- A known limitation gets a marker in the form
+  `# shortcut: <the limit>, <when to upgrade>`.
+- Controllers keep the two standard section comments above their
+  declarations: `# API contracts (Swagger documentation)` and
+  `# Validation schemas (Marshmallow)`.
+
 ## Where to look for more
 
 | Question | Look here |
@@ -126,6 +152,9 @@ exactly the kind of clever code this rule targets.
 
 ## Before opening a PR
 
+- [ ] Branched from `origin/dev` and opened against `dev`, not `main`.
+      `dev` is the integration branch; `main` only receives `dev` at release
+      time.
 - [ ] `pre-commit run --all-files` passes
 - [ ] New or changed endpoints reflected in `docs/api_contracts.md` or
       `docs/endpoints/` if applicable

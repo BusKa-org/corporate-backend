@@ -1,5 +1,8 @@
 # Pre-commit hooks for code quality
-# Install: pre-commit install
+# Install: pre-commit install (installs pre-commit and pre-push hooks)
+# Fast checks run at commit; pytest runs once at push (and in CI).
+
+default_install_hook_types: [pre-commit, pre-push]
 # Run manually: pre-commit run --all-files
 
 repos:
@@ -18,13 +21,13 @@ repos:
       - id: black
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.1
+    rev: v0.17.3
     hooks:
-      - id: ruff
+      - id: ruff-check
         args: [--fix, --exit-non-zero-on-fix]
 
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.19.1
+    rev: v2.4.0
     hooks:
       - id: mypy
         additional_dependencies:
@@ -40,3 +43,4 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+        stages: [pre-push]

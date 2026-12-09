@@ -1,4 +1,4 @@
-include .env
+-include .env
 export
 
 DOCKER := $(shell \
@@ -15,7 +15,7 @@ DOCKER := $(shell \
 # Development
 # ==========================================
 
-.PHONY: run dev install install-dev
+.PHONY: run dev install install-dev fetch-buska-core
 
 PYTHON := $(shell \
 	if [ -n "$$VIRTUAL_ENV" ]; then \
@@ -27,22 +27,35 @@ PYTHON := $(shell \
 	fi \
 )
 
-install:
+BUSKA_CORE_WHEEL = vendor/buska_core-$(patsubst v%,%,$(shell cat .buska-core-version))-py3-none-any.whl
+
+# buska-core isn't on any package index; needs `gh auth login` once.
+fetch-buska-core:
+	@if [ -f "$(BUSKA_CORE_WHEEL)" ]; then \
+		echo "buska-core wheel already in vendor/, skipping."; \
+	else \
+		rm -rf vendor; mkdir -p vendor; \
+		gh release download "$$(cat .buska-core-version)" \
+			--repo BusKa-org/buska-core --pattern "*.whl" --dir vendor --clobber; \
+	fi
+
+install: fetch-buska-core
 	@if [ -n "$$VIRTUAL_ENV" ]; then \
-		pip install -e .; \
+		pip install $(BUSKA_CORE_WHEEL) && pip install -e .; \
 	else \
 		echo "WARNING: no virtual environment found, running with uv" >&2; \
 		uv sync; \
 	fi
 
 run:
-	$(DOCKER) -f infra/database.yml up -d db
+	$(DOCKER) -f infra/database.yml up -d db redis
 	$(PYTHON) flask --app app run --host=0.0.0.0 --port=5000 --debug
 
 # Espelha a produção: os jobs rodam em um processo separado da API, nunca
 # dentro dela. Rode em outro terminal, junto com o `make run`.
+# FLASK_DEBUG=0: with it on, flask-apscheduler never starts the scheduler.
 scheduler:
-	@export RUN_SCHEDULER=true; \
+	@export RUN_SCHEDULER=true FLASK_DEBUG=0; \
 	if [ -n "$$VIRTUAL_ENV" ]; then \
 		python -m app.scheduler_main; \
 	else \
@@ -51,9 +64,9 @@ scheduler:
 
 dev: run  # Alias for run
 
-install-dev:
+install-dev: fetch-buska-core
 	uv sync --extra dev
-	uv run pre-commit install
+	uv run pre-commit install  # also installs pre-push (see default_install_hook_types)
 
 # ==========================================
 # Database
@@ -62,7 +75,7 @@ install-dev:
 .PHONY: db-up db-down db-reset db-shell db-create seed migrate migrate-create migrate-history migrate-downgrade
 
 db-up:
-	$(DOCKER) -f infra/database.yml up -d db
+	$(DOCKER) -f infra/database.yml up -d db redis
 
 db-down:
 	$(DOCKER) -f infra/database.yml down
@@ -70,9 +83,9 @@ db-down:
 db-reset:
 	$(DOCKER) -f infra/database.yml down --volumes
 	$(DOCKER) -f infra/database.yml rm -f
-	$(DOCKER) -f infra/database.yml up -d db
+	$(DOCKER) -f infra/database.yml up -d db redis
 	@echo "Waiting for database to be ready..."
-	@until docker exec buska_db psql -U buska_user -d buska_db -c "SELECT 1" > /dev/null 2>&1; do \
+	@until docker exec mebuska_corporate_db psql -U $${DB_USER:-buska_user} -d $${DB_NAME:-buska_db} -c "SELECT 1" > /dev/null 2>&1; do \
 		echo "  still waiting..."; sleep 2; \
 	done
 	@echo "Database is ready."
@@ -80,7 +93,7 @@ db-reset:
 	@echo "Database reset complete. Run 'make seed' to populate data."
 
 db-create:
-	$(DOCKER) -f infra/database.yml up -d db
+	$(DOCKER) -f infra/database.yml up -d db redis
 	@echo "Waiting for database to start..."
 	sleep 5
 	uv run alembic upgrade head
@@ -90,9 +103,6 @@ db-shell:
 
 seed:
 	uv run python seed.py
-
-seed-sql:
-	PGPASSWORD=$${DB_PASSWORD:-buska_pass} psql -h $${DB_HOST:-localhost} -p $${DB_PORT:-5432} -U $${DB_USER:-buska_user} -d $${DB_NAME:-buska_db} -f database/populate.sql
 
 # Alembic migrations
 migrate:
@@ -195,16 +205,16 @@ help:
 	@echo "Development:"
 	@echo "  run / dev       Start the development server"
 	@echo "  install         Install production dependencies"
-	@echo "  install-dev     Install dev dependencies + pre-commit hooks"
+	@echo "  install-dev     Install dev dependencies + pre-commit and pre-push hooks"
+	@echo "  fetch-buska-core  Download the pinned buska-core wheel into vendor/"
 	@echo ""
 	@echo "Database:"
-	@echo "  db-up           Start database container"
+	@echo "  db-up           Start database and redis containers"
 	@echo "  db-down         Stop database container"
 	@echo "  db-reset        Reset database (drop + recreate via Alembic)"
 	@echo "  db-create       Create database from scratch (Alembic)"
 	@echo "  db-shell        Connect to database via psql"
 	@echo "  seed            Seed data using seed.py"
-	@echo "  seed-sql        Seed data using populate.sql"
 	@echo ""
 	@echo "Migrations (Alembic):"
 	@echo "  migrate         Apply pending migrations"
@@ -241,7 +251,7 @@ help:
 # docker-down NÃO usa --volumes: banco é preservado entre deploys.
 # Use docker-clean apenas para reset total (apaga dados).
 
-docker-build:
+docker-build: fetch-buska-core
 	docker build -t mebuska-corporate:latest .
 
 docker-up:
@@ -258,7 +268,7 @@ docker-init-db:
 docker-logs:
 	docker compose -f docker-compose.prod.yml logs -f
 
-docker-rebuild:
+docker-rebuild: fetch-buska-core
 	docker compose -f docker-compose.prod.yml down
 	docker build -t mebuska-corporate:latest .
 	docker compose -f docker-compose.prod.yml up -d

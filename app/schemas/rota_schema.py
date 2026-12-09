@@ -1,8 +1,10 @@
+from flask import current_app
 from marshmallow import fields, validate
 
+from app.models.enum import TipoViagem
 from app.schemas.common import BaseSchema
 
-from .horario_schema import HorarioResponseSchema
+from .horario_schema import HorarioCreateRequestSchema, HorarioResponseSchema
 from .ponto_schema import PontoFlatResponseSchema
 
 # ==========================================
@@ -23,18 +25,26 @@ class RotaPontosAddRequestSchema(BaseSchema):
     pontos = fields.List(fields.Nested(RotaPontoAddRequestSchema), required=True)
 
 
-class RotaHorarioCreateRequestSchema(BaseSchema):
-    """Schema for route schedule input."""
+class RotaHorarioCreateRequestSchema(HorarioCreateRequestSchema):
+    """Schema for route schedule input: same rules as POST /rotas/<id>/horarios."""
 
-    horario_saida = fields.String(required=True)
-    sentido = fields.String(required=True, validate=validate.OneOf(["IDA", "VOLTA", "CIRCULAR"]))
-    dias = fields.List(fields.String(), required=True)
+
+def validar_buffer_minutos(valor: int) -> None:
+    """Limit read at call time: each deployment sets it in .env (ROTA_BUFFER_MINUTOS_MAX)."""
+    validate.Range(min=1, max=current_app.config["ROTA_BUFFER_MINUTOS_MAX"])(valor)
+
+
+def validar_prazo_inicio_minutos(valor: int) -> None:
+    validate.Range(min=1, max=current_app.config["ROTA_PRAZO_INICIO_MINUTOS_MAX"])(valor)
 
 
 class RotaCreateRequestSchema(BaseSchema):
     """Schema for creating a new route."""
 
     nome = fields.String(required=True)
+    tipo = fields.Enum(TipoViagem, load_default=TipoViagem.FIXA)
+    buffer_minutos = fields.Integer(load_default=None, validate=validar_buffer_minutos)
+    prazo_inicio_minutos = fields.Integer(load_default=None, validate=validar_prazo_inicio_minutos)
     motorista_padrao_id = fields.String(load_default=None)
     veiculo_padrao_id = fields.String(load_default=None)
     pontos = fields.List(fields.Nested(RotaPontoAddRequestSchema), load_default=[])
@@ -49,8 +59,13 @@ class RotaUpdateRequestSchema(BaseSchema):
     """
 
     nome = fields.String()
+    # Only so the change is rejected with 400 instead of silently ignoring the field.
+    tipo = fields.Enum(TipoViagem)
     motorista_padrao_id = fields.String(allow_none=True)
     veiculo_padrao_id = fields.String(allow_none=True)
+    buffer_minutos = fields.Integer(validate=validar_buffer_minutos)
+    prazo_inicio_minutos = fields.Integer(validate=validar_prazo_inicio_minutos)
+    ligada = fields.Boolean()
 
 
 # ==========================================
@@ -61,6 +76,10 @@ class RotaUpdateRequestSchema(BaseSchema):
 class RotaResponseSchema(BaseSchema):
     id = fields.String()
     nome = fields.String()
+    tipo = fields.Enum(TipoViagem)
+    buffer_minutos = fields.Integer()
+    prazo_inicio_minutos = fields.Integer()
+    ligada = fields.Boolean()
     motorista_id = fields.Method("get_motorista_id")
     veiculo_id = fields.Method("get_veiculo_id")
     organizacao_id = fields.String()
@@ -88,7 +107,7 @@ class RotaDetailResponseSchema(RotaResponseSchema):
     """Extended schema with nested relationships."""
 
     pontos = fields.Method("get_pontos")
-    horarios = fields.Nested(HorarioResponseSchema, many=True, attribute="grade_horarios")
+    horarios = fields.Nested(HorarioResponseSchema, many=True, attribute="grade_horarios_ativos")
 
     def get_pontos(self, obj):
         return PontoFlatResponseSchema(many=True).dump(
