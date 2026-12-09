@@ -3,7 +3,7 @@ from datetime import date, time, timedelta
 import pytest
 
 from app.models.enum import SentidoViagem, StatusViagem, TipoMovimentoTicket, TipoPoliticaTicket
-from app.models.grupo import Grupo
+from app.models.grupo import Grupo, hoje
 from app.models.ticket import MovimentoTicket, PoliticaTicket
 from app.models.viagem import AlunosConfirmados
 from tests.factories.user_factory import AlunoFactory
@@ -116,13 +116,13 @@ def test_politica_ilimitada_conta_viagens_sem_tickets(
 
 
 def test_periodo_filtra_tickets_pela_data_do_movimento_e_viagens_pela_da_viagem(gestor, cenario):
-    hoje = date.today()
-    depois = (hoje + timedelta(days=30)).isoformat()
-    ate_ontem = (hoje - timedelta(days=1)).isoformat()
+    dia = hoje()
+    depois = (dia + timedelta(days=30)).isoformat()
+    ate_ontem = (dia - timedelta(days=1)).isoformat()
 
     no_futuro = _linha(gestor.client.get(f"{CONSUMO}?de={depois}"), cenario)
     no_passado = _linha(gestor.client.get(f"{CONSUMO}?ate={ate_ontem}"), cenario)
-    hoje_em_diante = _linha(gestor.client.get(f"{CONSUMO}?de={hoje.isoformat()}"), cenario)
+    hoje_em_diante = _linha(gestor.client.get(f"{CONSUMO}?de={dia.isoformat()}"), cenario)
 
     assert (no_futuro["gastos"], no_futuro["viagens"]) == (0, 0)
     assert (no_passado["gastos"], no_passado["viagens"]) == (0, 0)
