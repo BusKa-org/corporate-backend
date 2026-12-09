@@ -13,6 +13,7 @@ from buska_core.bootstrap import (
 from buska_core.firebase import init_firebase
 from buska_core.logging import setup_logging, setup_request_id_middleware
 from buska_core.plugins import discover_plugins
+from buska_core.routing import OsrmClient
 from buska_core.scheduler import init_scheduler
 from buska_core.security import check_production_security, setup_security_headers
 from dotenv import load_dotenv
@@ -70,6 +71,7 @@ def create_app(
     app.url_map.strict_slashes = False
 
     init_firebase(settings)
+    app.extensions["osrm"] = OsrmClient(settings)
 
     # Also sets PROPAGATE_EXCEPTIONS, without which flask-restx turns every business
     # error (400, 401, 403, 404) into its own 500.
