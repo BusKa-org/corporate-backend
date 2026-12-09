@@ -812,8 +812,10 @@ counted, and CORS exposes `Retry-After` and `X-RateLimit-*` to the browser.
 | `RATELIMIT_DEFAULT` | `2000 per hour` | every other route |
 | (none) | | `/health`, `/ready` (probes are never limited) |
 
-Other settings: `RATELIMIT_ENABLED` (default `true`; the test suite turns it off)
-and `RATELIMIT_STORAGE_URI` (default `memory://`).
+Other settings: `RATELIMIT_ENABLED` (default `true`; accepts `1`/`true`/`yes`/`on`;
+the test suite turns it off), `RATELIMIT_STORAGE_URI` (default `memory://`) and
+`RATELIMIT_KEY_SECRET` (HMAC key for e-mail/token/IP in counter keys; defaults to
+`JWT_SECRET_KEY`).
 
 Storage: with `memory://` each gunicorn worker keeps its own counters, so the
 real limit is N times the setting with N workers. Production must use Redis

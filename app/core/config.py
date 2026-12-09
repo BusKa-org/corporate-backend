@@ -2,7 +2,6 @@ import os
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from buska_core.config import ConfigurationError, Settings as CoreSettings
-from limits import parse_many
 
 __all__ = ["ConfigurationError", "Settings"]
 
@@ -135,15 +134,7 @@ class Settings(CoreSettings):
             "CONVITE_PIN_BLOQUEIO_MINUTOS", default=60, min_val=1, max_val=1440
         )
 
-        # Rate limit (Flask-Limiter). Limit format: "10 per minute", "2000 per hour".
-        self.RATELIMIT_ENABLED = os.getenv("RATELIMIT_ENABLED", "true").lower() == "true"
-        # memory:// counts separately in each gunicorn worker; production uses Redis.
-        self.RATELIMIT_STORAGE_URI = os.getenv("RATELIMIT_STORAGE_URI", "memory://")
-        self.RATELIMIT_DEFAULT = self._get_rate_limit("RATELIMIT_DEFAULT", "2000 per hour")
-        self.RATELIMIT_AUTH = self._get_rate_limit("RATELIMIT_AUTH", "10 per minute")
-        self.RATELIMIT_SENSITIVE = self._get_rate_limit("RATELIMIT_SENSITIVE", "5 per minute")
-        # GPS, telemetry and boarding send many requests in a row from the same user.
-        self.RATELIMIT_REALTIME = self._get_rate_limit("RATELIMIT_REALTIME", "120 per minute")
+        # Stricter than core: counters in memory:// would split per gunicorn worker.
         if (
             not self.DEBUG
             and self.RATELIMIT_ENABLED
@@ -174,13 +165,3 @@ class Settings(CoreSettings):
         self.TICKET_CONCESSAO_MAX = self._get_int(
             "TICKET_CONCESSAO_MAX", default=1000, min_val=1, max_val=2_000_000_000
         )
-
-    def _get_rate_limit(self, key: str, default: str) -> str:
-        """Get a rate limit string such as "10 per minute"."""
-        value = os.getenv(key, default)
-        try:
-            parse_many(value)
-        except ValueError:
-            self._errors.append(f"{key} is not a valid rate limit, got '{value}'")
-            return default
-        return value

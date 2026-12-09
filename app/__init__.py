@@ -10,6 +10,7 @@ from buska_core.bootstrap import (
     register_health_routes,
     register_openapi_routes,
 )
+from buska_core.error_handlers import register_api_error_handlers
 from buska_core.firebase import init_firebase
 from buska_core.logging import setup_logging, setup_request_id_middleware
 from buska_core.plugins import discover_plugins
@@ -20,11 +21,7 @@ from flask import Flask
 from flask_jwt_extended import JWTManager
 from flask_restx import Api
 
-from app.core.error_handlers import (
-    register_api_error_handlers,
-    register_error_handlers,
-    register_jwt_handlers,
-)
+from app.core.error_handlers import register_error_handlers, register_jwt_handlers
 from app.extensions import limiter, scheduler
 from app.utils.scheduler_setup import registrar_jobs
 
@@ -110,18 +107,6 @@ def create_app(
     app.config["OCORRENCIA_RESPOSTA_MAX_CARACTERES"] = settings.OCORRENCIA_RESPOSTA_MAX_CARACTERES
     app.config["CONVITE_PIN_MAX_ERROS_TOTAL"] = settings.CONVITE_PIN_MAX_ERROS_TOTAL
     app.config["CONVITE_PIN_BLOQUEIO_MINUTOS"] = settings.CONVITE_PIN_BLOQUEIO_MINUTOS
-    app.config["RATELIMIT_ENABLED"] = settings.RATELIMIT_ENABLED
-    app.config["RATELIMIT_STORAGE_URI"] = settings.RATELIMIT_STORAGE_URI
-    app.config["RATELIMIT_DEFAULT"] = settings.RATELIMIT_DEFAULT
-    app.config["RATELIMIT_AUTH"] = settings.RATELIMIT_AUTH
-    app.config["RATELIMIT_SENSITIVE"] = settings.RATELIMIT_SENSITIVE
-    app.config["RATELIMIT_REALTIME"] = settings.RATELIMIT_REALTIME
-    app.config["RATELIMIT_HEADERS_ENABLED"] = True
-    # Redis being down does not take the API down: each worker counts in memory
-    # (with a log warning) and goes back to Redis when it responds.
-    app.config["RATELIMIT_IN_MEMORY_FALLBACK_ENABLED"] = True
-    app.config["RATELIMIT_SWALLOW_ERRORS"] = True
-    app.config["RATELIMIT_STORAGE_OPTIONS"] = {"socket_connect_timeout": 1, "socket_timeout": 1}
 
     # Test harness and embedding hosts inject config here. Must run before
     # anything reads config (setup_logging reads DEBUG below) and before
