@@ -5,7 +5,7 @@ description = "Backend API for MeBusKá - On-demand Corporate Transport"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "buska-core[firebase,scheduler]==0.4.0",
+    "buska-core[firebase,scheduler]==0.4.1",
     "flasgger>=0.9.7.1",
     "flask>=3.1.2",
     "flask-cors>=6.0.1",
@@ -28,7 +28,7 @@ dependencies = [
 # buska-core isn't on any index: `make fetch-buska-core` puts the wheel in vendor/.
 # Bump this filename together with .buska-core-version.
 [tool.uv.sources]
-buska-core = { path = "vendor/buska_core-0.4.0-py3-none-any.whl" }
+buska-core = { path = "vendor/buska_core-0.4.1-py3-none-any.whl" }
 
 # ==========================================
 # Tool Configurations
