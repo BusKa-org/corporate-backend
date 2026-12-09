@@ -22,7 +22,8 @@ logger = logging.getLogger(__name__)
 
 def _notificacoes() -> NotificationService:
     sender = FcmPushSender(current_app.config["PUSH_DATA_TTL_SECONDS"])
-    return NotificationService(db.session, Notificacao, sender)
+    # db.session() is the real Session: the scoped proxy lacks get_nested_transaction().
+    return NotificationService(db.session(), Notificacao, sender)
 
 
 class NotificacaoService:
