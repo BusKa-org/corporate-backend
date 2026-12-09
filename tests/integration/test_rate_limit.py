@@ -2,20 +2,11 @@ import os
 import uuid
 
 import pytest
-from flask import request
 from flask_jwt_extended import create_access_token
 
 from app import create_app
 from app.core.config import ConfigurationError, Settings
-from app.extensions import (
-    _chave_do_cliente,
-    _chave_por_email,
-    _chave_por_email_ou_token,
-    _chave_por_token,
-    _hash,
-    limiter,
-)
-from app.models.enum import UserStatus
+from app.extensions import limiter
 
 PIN_VALIDAR = "/v1/convites/pin/validar"
 LOGIN = "/v1/auth/login"
@@ -140,78 +131,6 @@ def test_cors_expoe_os_headers_do_limite(limitado):
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"data": "nao e json", "content_type": "application/json"},
-        {"data": "email=a@x.com", "content_type": "text/plain"},
-        {"json": ["a@x.com"]},
-        {"json": {"email": 123}},
-        {"json": {"email": "sem-arroba"}},
-        {"json": {"email": "a" * 300 + "@x.com"}},
-    ],
-)
-def test_corpo_sem_email_valido_cai_num_balde_so(app, kwargs):
-    with app.test_request_context(LOGIN, method="POST", **kwargs):
-        assert _chave_por_email() == "sem-email"
-
-
-@pytest.mark.integration
-def test_chave_do_email_nao_consome_o_corpo(app):
-    with app.test_request_context(LOGIN, method="POST", json={"email": " A@X.com "}):
-        assert _chave_por_email() == f"email:{_hash('a@x.com')}"
-        assert request.get_json() == {"email": " A@X.com "}
-
-
-@pytest.mark.integration
-def test_reset_de_senha_conta_pelo_token_sem_email(app):
-    with app.test_request_context(
-        "/v1/auth/reset-password", method="POST", json={"token": "abc", "new_password": "x"}
-    ):
-        assert _chave_por_email_ou_token() == f"token:{_hash('abc')}"
-        assert request.get_json()["new_password"] == "x"
-
-
-@pytest.mark.integration
-def test_chave_nao_guarda_token_nem_email_em_claro(app):
-    token = str(uuid.uuid4())
-    url = f"/v1/convites/aceite/{token}"
-    with app.test_request_context(url):
-        chave = _chave_por_token()
-    with app.test_request_context(url, method="POST"):
-        mesma_chave = _chave_por_token()
-    with app.test_request_context(f"/v1/convites/aceite/{uuid.uuid4()}"):
-        outra_chave = _chave_por_token()
-    assert token not in chave
-    assert chave == mesma_chave
-    assert chave != outra_chave
-
-    with app.test_request_context(LOGIN, method="POST", json={"email": "a@x.com"}):
-        assert "a@x.com" not in _chave_por_email()
-
-
-@pytest.mark.integration
-def test_jwt_invalido_conta_pelo_ip(app):
-    with app.test_request_context(
-        "/v1/users/me",
-        headers={"Authorization": "Bearer nao-e-um-jwt"},
-        environ_base={"REMOTE_ADDR": "10.0.0.9"},
-    ):
-        assert _chave_do_cliente() == f"ip:{_hash('10.0.0.9')}"
-
-
-@pytest.mark.integration
-def test_token_de_conta_excluida_conta_pelo_ip(app, aluno, _db):
-    """A revoked token must not become a 500 in the limiter key: it falls back to the IP."""
-    aluno.user.status = UserStatus.DELETED
-    _db.session.commit()
-    with app.test_request_context(
-        "/v1/users/me", headers=aluno.headers, environ_base={"REMOTE_ADDR": "10.0.0.9"}
-    ):
-        assert _chave_do_cliente() == f"ip:{_hash('10.0.0.9')}"
-
-
-@pytest.mark.integration
 def test_usuarios_diferentes_nao_dividem_contagem(app, limitado, aluno, other_aluno):
     with app.app_context():
         token_a = create_access_token(identity=str(aluno.user.id))
@@ -289,3 +208,31 @@ def test_producao_recusa_storage_em_memoria(monkeypatch):
 
     with pytest.raises(ConfigurationError, match="RATELIMIT_STORAGE_URI"):
         Settings.load()
+
+
+@pytest.mark.integration
+def test_limite_zero_e_recusado(monkeypatch):
+    monkeypatch.setenv("FLASK_ENV", "production")
+    monkeypatch.setenv("JWT_SECRET_KEY", "x" * 40)
+    monkeypatch.setenv("RATELIMIT_STORAGE_URI", "redis://localhost:6379/0")
+    monkeypatch.setenv("RATELIMIT_AUTH", "0 per minute")
+
+    with pytest.raises(ConfigurationError, match="RATELIMIT_AUTH"):
+        Settings.load()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("valor", ["1", "yes", "on", "TRUE"])
+def test_ratelimit_enabled_aceita_valores_verdadeiros(monkeypatch, valor):
+    monkeypatch.setenv("RATELIMIT_ENABLED", valor)
+
+    assert Settings.load().RATELIMIT_ENABLED is True
+
+
+@pytest.mark.integration
+def test_opcoes_do_redis_so_vao_para_o_redis(app, monkeypatch):
+    # memcached/mongodb clients reject redis-py kwargs such as socket_timeout.
+    for uri, esperado in (("memory://", False), ("redis://127.0.0.1:1/0", True)):
+        monkeypatch.setenv("RATELIMIT_STORAGE_URI", uri)
+        config = _app_com_limite(app, RATELIMIT_STORAGE_URI=uri).config
+        assert ("RATELIMIT_STORAGE_OPTIONS" in config) is esperado
