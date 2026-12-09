@@ -1,10 +1,7 @@
 from typing import Any
 
 from buska_core import error_handlers as core
-from flask import g
 from flask_jwt_extended import JWTManager
-from flask_limiter.errors import RateLimitExceeded
-from flask_restx import Api
 
 from app.core.exceptions import RateLimitError
 from app.models.base import db
@@ -13,29 +10,6 @@ from app.models.user import User
 
 # Same statuses the login rejects: a token cannot do what a fresh login would not.
 STATUS_SEM_ACESSO = (UserStatus.DELETED, UserStatus.DISABLED, UserStatus.PENDING_APPROVAL)
-
-
-def _handle_rate_limited(err: RateLimitExceeded) -> tuple[dict[str, Any], int]:
-    # Flask-Limiter adds Retry-After later, in after_request.
-    payload = {
-        "error": {
-            "code": "RATE_LIMITED",
-            "message": "Muitas requisições. Tente novamente em instantes.",
-            "request_id": getattr(g, "request_id", None),
-            "details": {"limit": err.description},
-        }
-    }
-    # flask-restx uses err.data as the body when present and puts a "message" at the
-    # top of the returned dict; the copy keeps err.data intact and the 429 in one shape.
-    err.data = payload  # type: ignore[attr-defined, unused-ignore]
-    return dict(payload), 429
-
-
-def register_api_error_handlers(api: Api) -> None:
-    """flask_restx answers HTTPExceptions raised inside Resources itself, so the
-    per-route 429 must be registered on it too.
-    """
-    api.errorhandler(RateLimitExceeded)(_handle_rate_limited)
 
 
 def _um_codigo_para_429(payload: dict[str, Any], err: Exception, status: int) -> dict[str, Any]:
@@ -47,7 +21,6 @@ def _um_codigo_para_429(payload: dict[str, Any], err: Exception, status: int) ->
 
 def register_error_handlers(app) -> None:
     core.register_error_handlers(app, payload_hook=_um_codigo_para_429)
-    app.errorhandler(RateLimitExceeded)(_handle_rate_limited)
 
 
 def _senha_alterada_em(user_id: str):
