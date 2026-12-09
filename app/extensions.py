@@ -9,9 +9,12 @@ from buska_core.ratelimit import (
 )
 from flask_apscheduler import APScheduler
 
+from app.core.error_handlers import token_revogado
+
 scheduler = APScheduler()
 
-limiter = RateLimiter()
+# A revoked token keys by IP, so a leaked one cannot drain its real user's bucket.
+limiter = RateLimiter(is_revoked=token_revogado)
 
 limite_auth_por_email = limiter.limit(
     config_limit("RATELIMIT_AUTH"), key_func=email_key, per_method=True
