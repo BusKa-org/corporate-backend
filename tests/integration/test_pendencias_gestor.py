@@ -83,7 +83,7 @@ def test_push_so_e_enviado_depois_do_commit(aluno, _db):
     aluno.user.fcm_token = "token-fcm-de-teste"
     _db.session.commit()
 
-    with patch("app.services.notificacao_service.messaging.send") as send:
+    with patch("buska_core.push.FcmPushSender.send") as send:
         NotificacaoService._criar_notificacao_interna(aluno.user.id, "Título", "Mensagem")
         assert send.call_count == 0
         _db.session.rollback()
@@ -91,7 +91,7 @@ def test_push_so_e_enviado_depois_do_commit(aluno, _db):
 
         NotificacaoService._criar_notificacao_interna(aluno.user.id, "Título", "Mensagem")
         _db.session.commit()
-        assert send.call_count == 1
+        send.assert_called_once_with("token-fcm-de-teste", "Título", "Mensagem")
 
 
 @pytest.mark.integration
