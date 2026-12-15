@@ -359,6 +359,7 @@
     "ConsumoPoliticaResponse": {
       "properties": {
         "alvo": {
+          "description": "Sem politica_id na consulta",
           "type": "string"
         },
         "concedidos": {
@@ -377,18 +378,26 @@
           "type": "integer"
         },
         "nome": {
+          "description": "Nome da política, ou do passageiro",
           "type": "string"
         },
         "passageiros": {
+          "description": "Sem politica_id na consulta",
           "type": "integer"
         },
         "penalidades": {
           "type": "integer"
         },
         "politica_id": {
+          "description": "Sem politica_id na consulta",
           "type": "string"
         },
         "tipo": {
+          "description": "Sem politica_id na consulta",
+          "type": "string"
+        },
+        "usuario_id": {
+          "description": "Com politica_id na consulta: o passageiro",
           "type": "string"
         },
         "viagens": {

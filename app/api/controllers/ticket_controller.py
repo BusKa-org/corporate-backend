@@ -161,7 +161,6 @@ class ConsumoResource(Resource):
         },
         responses={200: "Consumo", 400: "Período inválido", 404: "Política não encontrada"},
     )
-    # With politica_id the items are per passenger (usuario_id, nome and the same counters).
     @tickets_api.response(200, "Success", tickets_models["consumo_list_response"])
     @jwt_required()
     def get(self) -> tuple[dict[str, Any], int]:

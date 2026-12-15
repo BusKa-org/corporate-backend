@@ -122,11 +122,12 @@ def register_models(api):
     consumo_politica_response = api.model(
         "ConsumoPoliticaResponse",
         {
-            "politica_id": fields.String(),
-            "nome": fields.String(),
-            "alvo": fields.String(),
-            "tipo": fields.String(),
-            "passageiros": fields.Integer(),
+            "politica_id": fields.String(description="Sem politica_id na consulta"),
+            "usuario_id": fields.String(description="Com politica_id na consulta: o passageiro"),
+            "nome": fields.String(description="Nome da política, ou do passageiro"),
+            "alvo": fields.String(description="Sem politica_id na consulta"),
+            "tipo": fields.String(description="Sem politica_id na consulta"),
+            "passageiros": fields.Integer(description="Sem politica_id na consulta"),
             **contagens,
         },
     )
