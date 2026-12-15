@@ -421,7 +421,7 @@ def exigir_alocacao_possivel(
     """The driver and the vehicle can take a trip on `dia` leaving at `hora` (local time).
 
     Only rules known in advance; on another trip, resting or paused is checked at the start.
-    Lock the driver first (exigir_motorista_ativo).
+    Lock the vehicle, then the driver (exigir_motorista_ativo), before calling it.
 
     Raises: ValidationError, ConflictError, NotFoundError
     """
@@ -441,10 +441,6 @@ def exigir_alocacao_possivel(
             raise ConflictError(f"O motorista já tem outra viagem em {quando}")
 
     if veiculo_id is not None:
-        # Two routes sharing the vehicle book the same slot one after the other.
-        db.session.execute(
-            select(Onibus.id).where(Onibus.id == veiculo_id).with_for_update(key_share=True)
-        )
         if not _veiculo_na_janela(veiculo_id, dia_semana, hora):
             raise ValidationError(
                 f"Veículo fora da janela de disponibilidade em {dia_semana.value} {quando}"
@@ -623,6 +619,13 @@ def gerar_viagem(user_id: str, data_input: dict) -> Viagem:
         )
 
     with transactional():
+        # Vehicle before driver, as in solicitar_viagem and janelas_service: two routes
+        # sharing the vehicle book the same slot one after the other.
+        db.session.execute(
+            select(Onibus.id)
+            .where(Onibus.id == rota.veiculo_padrao_id)
+            .with_for_update(key_share=True)
+        )
         motorista_uuid = None
         if motorista_id:
             motorista_uuid = exigir_motorista_ativo(motorista_id, rota.organizacao_id)
