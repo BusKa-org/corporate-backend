@@ -25,6 +25,7 @@ from app.services.user_service import (
     _get_gestor_or_403,
     _get_user_or_404,
 )
+from app.utils import audit_logger
 from app.utils.imagem import dimensoes, remover_metadados
 from app.utils.validators import validate_uuid
 
@@ -131,7 +132,14 @@ def update_aluno_gestor(gestor_id: str, aluno_id: str, data: dict[str, Any]) -> 
     aluno = db.session.get(User, aluno_uuid, populate_existing=True)
     if aluno is None or aluno.status == UserStatus.DELETED:
         raise NotFoundError("Usuário não encontrado")
-    return update_me(str(aluno_uuid), data)
+    atualizado = update_me(str(aluno_uuid), data)
+    audit_logger.log_user_action(
+        action="update_aluno",
+        user_id=gestor_id,
+        resource_type="user",
+        resource_id=str(aluno_uuid),
+    )
+    return atualizado
 
 
 def get_aluno_by_id(gestor_id: str, aluno_id: str) -> Aluno:
