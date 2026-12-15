@@ -65,7 +65,7 @@ scheduler:
 dev: run  # Alias for run
 
 install-dev: fetch-buska-core
-	uv sync --extra dev
+	uv sync  # dev is a dependency group, synced by default
 	uv run pre-commit install  # also installs pre-push (see default_install_hook_types)
 
 # ==========================================
