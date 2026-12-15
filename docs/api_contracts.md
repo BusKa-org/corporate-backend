@@ -160,6 +160,8 @@ Related checks on the same rules:
 
 - `PATCH /v1/users/motoristas/<id>`: 409 when new working hours or days leave out a future
   `AGENDADA` trip of the driver; the message lists them (`dd/mm/aaaa HH:MM`).
+  Also 409 when they leave out an active schedule of a route where the driver is
+  `motorista_padrao_id`.
 - `POST /v1/rotas/` and `PUT /v1/rotas/<id>` with `motorista_padrao_id`, and
   `POST`/`PUT /v1/rotas/<id>/horarios`: 400 when the default driver does not work on one of the
   route's active schedules (weekday and departure time).

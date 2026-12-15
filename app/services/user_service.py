@@ -22,7 +22,7 @@ from app.models.base import db
 from app.models.enum import StatusViagem, UserRole, UserStatus
 from app.models.onibus import JanelaDisponibilidade
 from app.models.password_reset import PasswordResetToken
-from app.models.rota import HorarioRota, Rota
+from app.models.rota import DiasOperacao, HorarioRota, Rota
 from app.models.user import Aluno, Gestor, Motorista, User
 from app.models.viagem import Viagem
 from app.services import solicitacoes_service
@@ -206,6 +206,29 @@ def _exigir_viagens_dentro_da_jornada(motorista: Motorista) -> None:
     if fora:
         raise ConflictError(
             "Reatribua as viagens agendadas fora da nova jornada do motorista: " + ", ".join(fora)
+        )
+
+    # Same rule as rotas_service._exigir_motorista_cobre_grade, seen from the driver's side.
+    grade = (
+        db.session.query(Rota.nome, HorarioRota.horario_saida, DiasOperacao.dia)
+        .join(HorarioRota, HorarioRota.rota_id == Rota.id)
+        .join(DiasOperacao, DiasOperacao.horario_rota_id == HorarioRota.id)
+        .filter(
+            Rota.motorista_padrao_id == motorista.id,
+            Rota.ativa.is_(True),
+            HorarioRota.ativo.is_(True),
+        )
+        .order_by(Rota.nome, HorarioRota.horario_saida)
+        .all()
+    )
+    rotas_fora: list[str] = []
+    for nome_rota, horario_saida, dia in grade:
+        if motivo_fora_do_expediente(motorista, dia, horario_saida) is not None:
+            rotas_fora.append(f"{nome_rota} ({dia.value} {horario_saida.strftime('%H:%M')})")
+    if rotas_fora:
+        raise ConflictError(
+            "Troque o motorista padrão das rotas fora da nova jornada do motorista: "
+            + ", ".join(rotas_fora)
         )
 
 

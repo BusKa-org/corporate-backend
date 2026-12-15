@@ -194,3 +194,15 @@ def test_horario_fora_da_jornada_do_motorista_padrao_e_rejeitado(_db, gestor, ro
 
     assert r.status_code == 400, r.get_data(as_text=True)
     assert "Fora do horário de trabalho" in r.get_json()["error"]["message"]
+
+
+def test_jornada_que_deixa_a_grade_da_rota_de_fora_e_rejeitada(
+    _db, gestor, motorista, rota, saida_8h
+):
+    r = gestor.client.patch(
+        f"/v1/users/motoristas/{motorista.user.id}",
+        json={"horario_inicio": "13:00", "horario_fim": "18:00"},
+    )
+
+    assert r.status_code == 409, r.get_data(as_text=True)
+    assert "motorista padrão" in r.get_json()["error"]["message"]
