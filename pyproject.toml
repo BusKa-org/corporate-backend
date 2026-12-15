@@ -6,7 +6,6 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "buska-core[firebase,scheduler]==0.4.1",
-    "flasgger>=0.9.7.1",
     "flask>=3.1.2",
     "flask-cors>=6.0.1",
     "flask-jwt-extended>=4.7.1",
@@ -153,8 +152,8 @@ dev = [
 # make these packages direct dependencies.
 # Chains: firebase-admin -> google-auth/pyjwt[crypto] (cryptography, pyasn1),
 # firebase-admin -> httpx (anyio, h2, hpack), firebase-admin -> cachecontrol/
-# requests (urllib3, idna, msgpack, certifi), flasgger -> flask/jsonschema
-# (werkzeug, click, mistune), alembic -> mako, pre-commit/bandit (virtualenv,
+# requests (urllib3, idna, msgpack, certifi), flask (werkzeug, click),
+# alembic -> mako, pre-commit/bandit (virtualenv,
 # filelock, pygments, pip).
 [tool.uv]
 constraint-dependencies = [
@@ -169,7 +168,6 @@ constraint-dependencies = [
     "msgpack>=1.2.1",
     "werkzeug>=3.1.9",
     "click>=8.3.3",
-    "mistune>=3.3.0",
     "mako>=1.3.12",
     "virtualenv>=21.14.9",
     "filelock>=4.2.1",

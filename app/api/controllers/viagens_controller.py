@@ -9,6 +9,7 @@ from app.api.contracts import (
     credencial_embarque_contract,
     ponto_contract,
     solicitacao_contract,
+    ticket_contract,
     viagem_contract,
 )
 from app.api.contracts.viagem_parsers import parsers
@@ -48,6 +49,7 @@ ponto_models = ponto_contract.register_models(api)
 credencial_embarque_models = credencial_embarque_contract.register_models(api)
 solicitacao_models = solicitacao_contract.register_models(api)
 models = viagem_contract.register_models(api)
+ticket_models = ticket_contract.register_models(api)
 
 # Validation schemas (Marshmallow)
 viagem_response_schema = ViagemResponseSchema()
@@ -254,7 +256,17 @@ class ViagemCancelarResource(Resource):
 
 @api.route("/<uuid:id>/custo")
 class ViagemCustoResource(Resource):
-    @api.doc("definir_custo_viagem", responses={200: "Custo atualizado", 404: "Não encontrada"})
+    @api.doc(
+        "definir_custo_viagem",
+        responses={
+            200: "Custo atualizado",
+            400: "Custo inválido ou viagem não agendada",
+            403: "Não é gestor",
+            404: "Não encontrada",
+        },
+    )
+    @api.expect(ticket_models["custo_request"])
+    @api.response(200, "Success", ticket_models["custo_response"])
     @jwt_required()
     def put(self, id: UUID) -> tuple[dict[str, Any], int]:
         """(Gestor) Define quantos tickets esta viagem agendada custa. Corpo: {"custo_tickets"}"""

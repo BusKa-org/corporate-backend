@@ -44,6 +44,10 @@ app/
 │   ├── consentimento.py        # Consentimento (LGPD)
 │   ├── retencao_legal.py       # RetencaoLegal (data kept after account deletion)
 │   ├── convite.py              # Convite (passenger invitations)
+│   ├── grupo.py                # Grupo, GrupoMembro, RegraEmailGrupo (passenger groups)
+│   ├── ticket.py               # PoliticaTicket, SaldoTicket, MovimentoTicket
+│   ├── projeto.py              # Projeto (student projects)
+│   ├── parametros_operacao.py  # ParametrosOperacao (on-demand settings per organization)
 │   ├── ocorrencia.py           # Ocorrencia
 │   ├── notificacao.py          # Notificacao
 │   └── password_reset.py        # PasswordResetToken
@@ -98,7 +102,7 @@ in a shared core versus a product module.
 User (usuario)
 ├── Motorista (motorista) — driver, operates trips
 ├── Gestor (gestor)       — manager, full access to the organizacao's data
-└── Aluno (aluno)         — BusKá-only: student, subscribes to routes
+└── Aluno (aluno)         — passenger: confirms trips and requests on-demand rides
 ```
 
 Joined-table inheritance on `usuario_id`.
@@ -151,8 +155,9 @@ Available exceptions: `NotFoundError` (404), `ValidationError` (400),
 ## Database
 
 PostgreSQL with the PostGIS extension for geospatial queries. UUIDs as
-primary keys (`uuid-ossp` extension). Automatic `updated_at` timestamps via
-trigger.
+primary keys (`uuid-ossp` extension). `updated_at` is set by a trigger only on
+`usuario`, `rota` and `viagem` (initial migration); newer tables set it in the ORM
+(`onupdate`).
 
 ## Running Locally
 
@@ -167,11 +172,11 @@ make db-shell   # connect to the database via psql
 
 | Variable | Description | Required |
 |----------|-------------|----------|
-| `DB_USER` | Database user | No (default: buska_user) |
-| `DB_PASSWORD` | Database password | No (default: buska_pass) |
-| `DB_HOST` | Database host | No (default: localhost) |
-| `DB_PORT` | Database port | No (default: 5432) |
-| `DB_NAME` | Database name | No (default: buska_db) |
+| `DB_USER` | Database user | Yes, outside development (dev default: buska_user) |
+| `DB_PASSWORD` | Database password | Yes, outside development (dev default: buska_pass) |
+| `DB_HOST` | Database host | Yes, outside development (dev default: localhost) |
+| `DB_PORT` | Database port | No (default: 5432; local dev uses 5433, see `.env.example`) |
+| `DB_NAME` | Database name | Yes, outside development (dev default: buska_db) |
 | `JWT_SECRET_KEY` | Secret for JWT signing | Yes, in production |
 | `JWT_EXPIRES_HOURS` | Token expiration | No (default: 2) |
 

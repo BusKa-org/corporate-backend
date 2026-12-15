@@ -340,6 +340,16 @@ Returns 200 with the request (same shape as above).
 
 Only run in the scheduler process (`RUN_SCHEDULER`).
 
+- `job_24h`, every hour: 23 to 25 h before a fixed trip, reminds the students subscribed to
+  its route (`RotaAluno`) to confirm (`aviso_24h_enviado`).
+- `job_10min`, every 10 min: 5 to 20 min before a fixed trip, sends the driver the
+  institutions of the confirmed students (`aviso_10min_enviado`).
+- `job_convites`, every minute: sends the queued invite e-mails (`INVITE_SEND_BATCH_SIZE`
+  per run).
+- `job_tickets`, every 15 min: notifies passengers who ran out of tickets once a refill or a
+  new window gives them tickets again (see [Tickets](#tickets-de-viagem-gestor)).
+- `job_retencao`, quarterly (Jan, Apr, Jul, Oct, day 1, 03:00): anonymizes retained e-mail
+  and CPF whose retention period is over.
 - `job_fechar_buffers`, every `JOB_BUFFER_INTERVALO_SEGUNDOS` (30): closes trips
   `BUFFER_ABERTO` whose `buffer_fim` has passed (RF-15). Active requests without a
   declared route become `CANCELADA`. If at least one route was declared, the trip goes
@@ -353,10 +363,11 @@ Only run in the scheduler process (`RUN_SCHEDULER`).
 
 ### Changes to existing endpoints
 
-- `POST /v1/viagens/` on an on-demand route creates a guaranteed trip (below).
+- `POST /v1/viagens/` on an on-demand route creates a guaranteed trip (above). On success it
+  returns 201 with the serialized trip (before, it returned the raw ORM object).
 - `POST /v1/rotas/<id>/pontos` and `DELETE /v1/rotas/<id>/pontos/<ponto_id>` return 400
   when `<id>` is not a UUID (it was not validated before), like the other route endpoints.
-  On success it now returns 201 with the serialized trip (before, it returned the raw ORM object).
+  `POST` returns 200 `{"message": "Pontos adicionados com sucesso"}`.
 - `PUT /v1/viagens/<id>/confirmacao` on an on-demand trip returns 400. Once a fixed trip is no
   longer `AGENDADA` the attendance is kept as the trip's record, with one exception:
   `{"confirmacao": false}` on an `EM_ANDAMENTO` trip is a dropout (200): it sets
@@ -377,6 +388,8 @@ Only run in the scheduler process (`RUN_SCHEDULER`).
   organization gets 404 (it was 200 for anyone but another driver, who got 403).
   `INICIAR` on a trip with no driver returns 409.
 - `GET /v1/viagens/<id>/localizacao`: a gestor of another organization gets 404 (it was 403).
+  With `?sem_erro=1` (or `true`), a trip that is not in progress returns 200 with
+  `latitude`, `longitude` and `atualizado_em` set to `null` instead of 400.
 - Trip listings, the student agenda and the dashboard include on-demand trips.
 - Every `/v1/viagens/<id>/...` route (`declaracao`, `pontos-embarque`,
   `credencial-embarque`, `confirmacao`, `acao`, `cancelar`, `localizacao`,
@@ -421,8 +434,8 @@ length is set per route (`buffer_minutos`), not per window. A route created with
 `ROTA_PRAZO_INICIO_MINUTOS_PADRAO` (10); values above `ROTA_BUFFER_MINUTOS_MAX` (30) /
 `ROTA_PRAZO_INICIO_MINUTOS_MAX` (120) are rejected with 400. A `PADRAO` above its `MAX`
 is a configuration error: production refuses to start, so lowering a `MAX` below the
-default `PADRAO` requires setting the `PADRAO` too (development only logs it and caps the
-`PADRAO` at the `MAX`).
+default `PADRAO` requires setting the `PADRAO` too (development only logs it and falls back to
+the built-in default, 5 / 10, capped at the `MAX`).
 
 ## Embarque por QR com conferência da foto (RF-15 a RF-18)
 
@@ -782,6 +795,57 @@ acompanha quem participou de cada um e quantas viagens fez no período.
 | 403 | não é gestor; escrita por gestor que não está `ACTIVE` |
 | 404 | grupo, passageiro ou regra de outra organização ou inexistente; passageiro que não participa do grupo |
 | 409 | nome já usado; já é membro; grupo encerrado; grupo com subgrupos; domínio já cadastrado |
+
+## Tickets de viagem (gestor)
+
+O gestor define quantos tickets cada passageiro tem; confirmar uma viagem fixa gasta tickets.
+Passageiro sem nenhuma política que case com a viagem não paga nada.
+
+| Método | Rota | Quem |
+|---|---|---|
+| `GET` | `/v1/politicas-ticket?grupo_id=&usuario_id=` | gestor |
+| `POST` | `/v1/politicas-ticket` | gestor |
+| `GET` | `/v1/politicas-ticket/<id>` | gestor |
+| `PUT` | `/v1/politicas-ticket/<id>` | gestor; muda só os campos enviados, o alvo não muda |
+| `DELETE` | `/v1/politicas-ticket/<id>` | gestor; só sem histórico (senão encerre com `vigencia_fim`) |
+| `POST` | `/v1/tickets/concessoes` `{politica_id, quantidade, motivo?, usuario_id \| grupo_id}` | gestor |
+| `GET` | `/v1/tickets/movimentos?usuario_id=&politica_id=&limite=` | gestor; `limite` padrão 100, teto 500 |
+| `GET` | `/v1/tickets/consumo?de=&ate=&grupo_id=&politica_id=` | gestor; com `politica_id`, por passageiro |
+| `GET` | `/v1/alunos/me/tickets` e `/v1/alunos/me/tickets/movimentos` | passageiro |
+| `GET` | `/v1/alunos/<aluno_id>/tickets` e `/v1/alunos/<aluno_id>/tickets/movimentos` | gestor |
+| `PUT` | `/v1/viagens/<id>/custo` `{custo_tickets}` | gestor; só viagem `AGENDADA` |
+
+- Política: `tipo` `RECARGA` (saldo até `teto`, com `recarga_quantidade` a cada
+  `recarga_intervalo_minutos`, opcionalmente só em `recarga_dias_semana`, 0 = segunda),
+  `COTA` (`teto` por `janela` `DIA`, `SEMANA`, `MES` ou `HORAS` + `janela_horas`) ou
+  `ILIMITADO`. Campo que não vale para o tipo: 400. Alvo: `usuario_id`, `grupo_id` (nunca os
+  dois) ou nenhum (organização). Filtros opcionais: vigência, `rota_id`, `sentido`,
+  `horario_de`/`horario_ate`. Limites dos números: `TICKET_*_MAX` no `.env.example`.
+- Qual política vale: a da pessoa, senão a de um grupo ativo dela (subgrupo conta no pai),
+  senão a da organização; no primeiro nível com política que casa com a viagem, a mais
+  generosa (`ILIMITADO`, senão o maior `teto`). O saldo é calculado na leitura, a recarga não
+  depende de job.
+- Confirmar (`PUT /v1/viagens/<id>/confirmacao`) gasta `custo_tickets` da viagem (padrão 1),
+  primeiro do bônus. 409 se faltar ticket ou fora de `antecedencia_min_horas` /
+  `antecedencia_max_dias`. Confirmar de novo não cobra.
+- Desmarcar, desistir ou ter a conta desativada pelo gestor devolve, exceto com menos de
+  `cancelamento_prazo_horas` para a partida. Viagem cancelada pelo gestor devolve a todos. Em
+  `COTA`, ticket de uma janela que já virou não volta. O que passa do `teto` vira bônus.
+- Ao finalizar: quem embarcou recebe de volta se `devolve_ao_finalizar`; quem confirmou e não
+  embarcou perde o ticket e paga `no_show_penalidade`.
+- Concessão soma ao bônus da pessoa ou de cada membro atual do grupo (`quantidade` até
+  `TICKET_CONCESSAO_MAX`); `ILIMITADO` não recebe (400). Resposta:
+  `{politica_id, passageiros, quantidade}`.
+- Movimentos: `GASTO`, `DEVOLUCAO`, `CONCESSAO`, `NO_SHOW`, do mais novo ao mais velho.
+- O passageiro é avisado quando os tickets acabam, quando um ticket não volta e quando volta a
+  ter tickets (`job_tickets`).
+
+| Status | Quando |
+|---|---|
+| 400 | dados inválidos; campo que não vale para o tipo; período com `ate` antes de `de`; `custo_tickets` fora de 1..`TICKET_CUSTO_MAX`; custo de viagem não `AGENDADA` |
+| 403 | não é gestor (rotas do gestor); não é passageiro (`/me`) |
+| 404 | política, grupo, passageiro, rota ou viagem de outra organização ou inexistente |
+| 409 | apagar política com histórico; na confirmação: tickets insuficientes ou fora da antecedência |
 
 ## Senha (buska-core)
 
