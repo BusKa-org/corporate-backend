@@ -12,7 +12,9 @@ def register_models(api):
 
     regras = {
         "vigencia_inicio": fields.Date(description="Início da vigência"),
-        "vigencia_fim": fields.Date(description="Fim da vigência; mandar encerra a política"),
+        "vigencia_fim": fields.Date(
+            description="Fim da vigência (mandar no PUT encerra a política)"
+        ),
         "teto": fields.Integer(description="Máximo de tickets acumulados (RECARGA)"),
         "recarga_quantidade": fields.Integer(description="Tickets por recarga (RECARGA)"),
         "recarga_intervalo_minutos": fields.Integer(description="Intervalo entre recargas"),

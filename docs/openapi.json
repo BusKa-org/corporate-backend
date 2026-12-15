@@ -2268,7 +2268,7 @@
           "type": "string"
         },
         "vigencia_fim": {
-          "description": "Fim da vigência; mandar encerra a política",
+          "description": "Fim da vigência (mandar no PUT encerra a política)",
           "format": "date",
           "type": "string"
         },
@@ -2413,7 +2413,7 @@
           "type": "string"
         },
         "vigencia_fim": {
-          "description": "Fim da vigência; mandar encerra a política",
+          "description": "Fim da vigência (mandar no PUT encerra a política)",
           "format": "date",
           "type": "string"
         },
@@ -2519,7 +2519,7 @@
           "type": "string"
         },
         "vigencia_fim": {
-          "description": "Fim da vigência; mandar encerra a política",
+          "description": "Fim da vigência (mandar no PUT encerra a política)",
           "format": "date",
           "type": "string"
         },
