@@ -156,8 +156,8 @@ exactly the kind of clever code this rule targets.
       `dev` is the integration branch; `main` only receives `dev` at release
       time.
 - [ ] `pre-commit run --all-files` passes
-- [ ] New or changed endpoints reflected in `docs/api_contracts.md` or
-      `docs/endpoints/` if applicable
+- [ ] New or changed endpoints reflected in `docs/api_contracts.md`, and
+      `make docs-openapi` run to refresh `docs/openapi.json`
 - [ ] Nothing that implements a PaqTcPB-specific requirement got quietly
       promoted into a shared-core file; see
       [`ARQUITETURA_REPOSITORIOS.md`](ARQUITETURA_REPOSITORIOS.md) section 5
