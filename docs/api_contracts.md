@@ -146,15 +146,27 @@ required (400); 409 if the vehicle already has an active round. Returns 201 with
 ### Driver and vehicle allocation (RF-05, RF-06)
 
 The same check runs when a trip is generated, fixed or guaranteed (`hora` is the departure
-time, or now for a guaranteed trip). Being on another trip, resting or paused is only
-checked when the driver starts the trip.
+time, or now for a guaranteed trip). Resting or paused is only checked when the driver
+starts the trip.
+
+A trip occupies its driver and vehicle for its route's `duracao_estimada_minutos` (1 to
+1440, set on `POST /v1/rotas/` and `PUT /v1/rotas/<id>`; `null` uses the
+`VIAGEM_DURACAO_PADRAO_MINUTOS` setting, default 60), in local time (`TIMEZONE`):
+
+- a fixed trip from `data` + `horario_saida`, while not `CANCELADA` or `FINALIZADA`;
+- an on-demand or guaranteed trip from `inicio_real` (or its creation, if not started),
+  while `SOLICITADA`, `BUFFER_ABERTO` or `EM_ANDAMENTO`.
+
+Two trips clash when these intervals overlap; a trip may leave exactly when the other one
+ends. A trip of the day before that crosses midnight counts. Changing a route's
+`duracao_estimada_minutos` does not re-check trips already generated.
 
 | Status | When |
 |---|---|
 | 400 | `data` before today; fixed route without `veiculo_padrao_id` |
 | 400 | driver does not work on that weekday or at that time (the after-midnight part of a night shift counts for the day it started) |
 | 400 | the vehicle has availability windows and none covers that weekday and time (no windows: no limit) |
-| 409 | the driver, or the vehicle, already has another non-`CANCELADA` trip on that date at the same departure time |
+| 409 | the driver, or the vehicle, already has another trip whose interval overlaps this one |
 
 Related checks on the same rules:
 
@@ -386,7 +398,8 @@ Only run in the scheduler process (`RUN_SCHEDULER`).
 - `PUT /v1/viagens/<id>/acao` (`INICIAR`/`FINALIZAR`): only the trip's driver or a gestor
   of the trip's organization. Other roles get 403; another driver or a gestor of another
   organization gets 404 (it was 200 for anyone but another driver, who got 403).
-  `INICIAR` on a trip with no driver returns 409.
+  `INICIAR` on a trip with no driver returns 409, and so does `INICIAR` while the vehicle is
+  on another trip (`SOLICITADA`, `BUFFER_ABERTO` or `EM_ANDAMENTO`).
 - `GET /v1/viagens/<id>/localizacao`: a gestor of another organization gets 404 (it was 403).
   With `?sem_erro=1` (or `true`), a trip that is not in progress returns 200 with
   `latitude`, `longitude` and `atualizado_em` set to `null` instead of 400.

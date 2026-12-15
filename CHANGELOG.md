@@ -174,6 +174,10 @@ All notable changes to this project will be documented in this file.
   the downgrade only recreates them empty.
 
 ### Fixed
+- A driver or vehicle is no longer booked on two trips that overlap in time (RF-05): a trip
+  lasts its route's new `duracao_estimada_minutos` (migration `ba0125ad81a2`) or the new
+  `VIAGEM_DURACAO_PADRAO_MINUTOS` setting (default 60), guaranteed trips are checked too, and
+  `INICIAR` returns 409 while the vehicle is on another trip.
 - Sending an e-mail no longer writes the SMTP password (`MAIL_PASSWORD`), the mail settings or the
   recipient's address to the logs; only the subject is logged. Rotate the mail password if the logs
   of an earlier build were kept.
