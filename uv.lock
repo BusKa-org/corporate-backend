@@ -19,7 +19,6 @@ constraints = [
     { name = "hpack", specifier = ">=4.2.0" },
     { name = "idna", specifier = ">=3.15" },
     { name = "mako", specifier = ">=1.3.12" },
-    { name = "mistune", specifier = ">=3.3.0" },
     { name = "msgpack", specifier = ">=1.2.1" },
     { name = "pip", specifier = ">=26.2.0" },
     { name = "pyasn1", specifier = ">=0.6.5" },
@@ -687,20 +686,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/ee/7a/9f36b504fc6d941d0
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e3/d3/fe159efc61e57acccabc582d6072be77db1534303d823642cccfd0cf51f6/firebase_admin-7.7.0-py3-none-any.whl", hash = "sha256:0a341ebbd1f80301fa11034f5e86ab0d0f00dde19253d2ee50cf98be2a7a2f33", size = 144495, upload-time = "2026-09-23T20:35:05.283Z" },
 ]
-
-[[package]]
-name = "flasgger"
-version = "0.9.7.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "flask" },
-    { name = "jsonschema" },
-    { name = "mistune" },
-    { name = "packaging" },
-    { name = "pyyaml" },
-    { name = "six" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/8a/e4/05e80adeadc39f171b51bd29b24a6d9838127f3aaa1b07c1501e662a8cee/flasgger-0.9.7.1.tar.gz", hash = "sha256:ca098e10bfbb12f047acc6299cc70a33851943a746e550d86e65e60d4df245fb", size = 3979409, upload-time = "2023-05-18T17:15:21.328Z" }
 
 [[package]]
 name = "flask"
@@ -1416,7 +1401,6 @@ dependencies = [
     { name = "alembic" },
     { name = "buska-core", extra = ["firebase", "scheduler"] },
     { name = "firebase-admin" },
-    { name = "flasgger" },
     { name = "flask" },
     { name = "flask-apscheduler" },
     { name = "flask-cors" },
@@ -1456,7 +1440,6 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.13.0" },
     { name = "buska-core", extras = ["firebase", "scheduler"], path = "vendor/buska_core-0.4.1-py3-none-any.whl" },
     { name = "firebase-admin", specifier = ">=7.2.0" },
-    { name = "flasgger", specifier = ">=0.9.7.1" },
     { name = "flask", specifier = ">=3.1.2" },
     { name = "flask-apscheduler", specifier = ">=1.13.1" },
     { name = "flask-cors", specifier = ">=6.0.1" },
@@ -1489,15 +1472,6 @@ dev = [
     { name = "pytest-testmon", specifier = ">=2.1" },
     { name = "pytest-xdist", specifier = ">=3.6.0" },
     { name = "ruff", specifier = ">=0.2.0" },
-]
-
-[[package]]
-name = "mistune"
-version = "3.3.4"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/7b/92/328a294a6de83bacb95bed01f04e0eaff4e3616ee359fc821a5dfc539b02/mistune-3.3.4.tar.gz", hash = "sha256:58b5c96d6fcb61190dfe5fae498d2b2065f99cf61e9649418fd54cf1ada86dfe", size = 121426, upload-time = "2026-07-22T05:22:30.89Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/77/e4/288365afae98953bc01de09f686f40d8ee84578135aa7767d5d4e60b5278/mistune-3.3.4-py3-none-any.whl", hash = "sha256:ee015381e955e370962968befe1d729ab60fafb6a715ac6751763fbce38c8d4a", size = 66862, upload-time = "2026-07-22T05:22:29.419Z" },
 ]
 
 [[package]]
