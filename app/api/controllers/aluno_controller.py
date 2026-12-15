@@ -179,6 +179,41 @@ class AlunoMeTicketsMovimentosResource(Resource):
         }, 200
 
 
+@api.route("/<string:aluno_id>/tickets")
+class AlunoTicketsResource(Resource):
+    @api.doc(
+        "get_aluno_tickets",
+        responses={200: "Saldo por política vigente", 403: "Não é gestor", 404: "Não encontrado"},
+    )
+    @jwt_required()
+    def get(self, aluno_id: str) -> tuple[dict[str, Any], int]:
+        """(Gestor) Saldo de tickets de um passageiro da organização"""
+        saldos = ticket_service.listar_saldos_do_passageiro(get_jwt_identity(), aluno_id)
+        return {
+            "items": saldo_ticket_response_schema.dump(saldos, many=True),
+            "total": len(saldos),
+        }, 200
+
+
+@api.route("/<string:aluno_id>/tickets/movimentos")
+class AlunoTicketsMovimentosResource(Resource):
+    @api.doc(
+        "get_aluno_tickets_movimentos",
+        params={"limite": "Máximo de linhas (padrão 100)"},
+        responses={403: "Não é gestor", 404: "Não encontrado"},
+    )
+    @jwt_required()
+    def get(self, aluno_id: str) -> tuple[dict[str, Any], int]:
+        """(Gestor) Histórico de tickets de um passageiro da organização"""
+        linhas = ticket_service.listar_movimentos_do_passageiro(
+            get_jwt_identity(), aluno_id, limite_da_requisicao()
+        )
+        return {
+            "items": movimento_ticket_response_schema.dump(linhas, many=True),
+            "total": len(linhas),
+        }, 200
+
+
 @api.route("/<string:aluno_id>/projeto")
 class AlunoProjetoResource(Resource):
     @api.doc(
