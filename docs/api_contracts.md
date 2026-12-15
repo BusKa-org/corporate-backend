@@ -158,8 +158,9 @@ A trip occupies its driver and vehicle for its route's `duracao_estimada_minutos
   while `SOLICITADA`, `BUFFER_ABERTO` or `EM_ANDAMENTO`.
 
 Two trips clash when these intervals overlap; a trip may leave exactly when the other one
-ends. A trip of the day before that crosses midnight counts. Changing a route's
-`duracao_estimada_minutos` does not re-check trips already generated.
+ends. A trip of the day before that crosses midnight counts. `PUT /v1/rotas/<id>` with a
+new `duracao_estimada_minutos` returns 409 when a future `AGENDADA` trip of the route would
+then overlap another trip of its driver or vehicle.
 
 | Status | When |
 |---|---|
