@@ -110,6 +110,7 @@ def create_app(
     app.config["OCORRENCIA_RESPOSTA_MAX_CARACTERES"] = settings.OCORRENCIA_RESPOSTA_MAX_CARACTERES
     app.config["CONVITE_PIN_MAX_ERROS_TOTAL"] = settings.CONVITE_PIN_MAX_ERROS_TOTAL
     app.config["CONVITE_PIN_BLOQUEIO_MINUTOS"] = settings.CONVITE_PIN_BLOQUEIO_MINUTOS
+    app.config["INVITE_SEND_BATCH_SIZE"] = settings.INVITE_SEND_BATCH_SIZE
 
     # Test harness and embedding hosts inject config here. Must run before
     # anything reads config (setup_logging reads DEBUG below) and before

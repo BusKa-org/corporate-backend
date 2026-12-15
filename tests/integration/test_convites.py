@@ -523,6 +523,16 @@ def test_tarefa_respeita_o_limite_por_execucao(gestor, email_configurado, emails
     assert len(emails_enviados) == 60
 
 
+def test_tarefa_usa_o_limite_configurado(
+    gestor, app, email_configurado, emails_enviados, monkeypatch
+):
+    monkeypatch.setitem(app.config, "INVITE_SEND_BATCH_SIZE", 10)
+    _convidar(gestor, [{"email": f"q{numero}@org.test"} for numero in range(12)])
+
+    enviar_convites_pendentes()
+    assert len(emails_enviados) == 10
+
+
 def test_tarefa_sem_email_configurado_mantem_a_fila(gestor, app, monkeypatch, emails_enviados, _db):
     monkeypatch.setitem(app.config, "MAIL_SERVER", "")
     _convidar(gestor, [{"email": "g@org.test"}])
