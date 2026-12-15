@@ -280,7 +280,8 @@ def update_motorista(gestor_id: str, motorista_id: str, data: dict[str, Any]) ->
 
     try:
         _aplicar_jornada(motorista, data)
-        _exigir_viagens_dentro_da_jornada(motorista)
+        if "horario_inicio" in data or "horario_fim" in data or "dias_trabalho" in data:
+            _exigir_viagens_dentro_da_jornada(motorista)
     except (ValidationError, ConflictError):
         db.session.rollback()
         raise

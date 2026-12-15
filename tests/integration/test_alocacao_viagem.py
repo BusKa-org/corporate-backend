@@ -149,6 +149,26 @@ def test_jornada_que_deixa_viagem_agendada_de_fora_e_rejeitada(
     assert motorista.user.horario_inicio is None
 
 
+def test_editar_so_o_telefone_nao_confere_a_jornada(_db, gestor, motorista, rota, saida_8h):
+    motorista.user.horario_inicio = time(13, 0)
+    motorista.user.horario_fim = time(18, 0)
+    viagem = ViagemFactory(
+        horario_rota_id=saida_8h.id,
+        rota_id=rota.id,
+        data=date(2026, 11, 9),
+        status=StatusViagem.AGENDADA,
+        motorista_id=motorista.user.id,
+    )
+    _db.session.add(viagem)
+    _db.session.commit()
+
+    r = gestor.client.patch(
+        f"/v1/users/motoristas/{motorista.user.id}", json={"telefone": "83999990000"}
+    )
+
+    assert r.status_code == 200, r.get_data(as_text=True)
+
+
 def test_motorista_padrao_que_nao_cobre_a_grade_e_rejeitado(
     _db, gestor, organizacao, rota, saida_8h
 ):
