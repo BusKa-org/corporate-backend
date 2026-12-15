@@ -2,7 +2,7 @@
 
 import logging
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -397,6 +397,15 @@ def exigir_motorista_ativo(motorista_id: Any, organizacao_id: Any) -> uuid.UUID:
     return motorista_uuid
 
 
+def _exigir_expediente(motorista_id: uuid.UUID, dia: date, hora: time) -> None:
+    motorista = db.session.get(Motorista, motorista_id)
+    if motorista is None:
+        raise NotFoundError("Motorista não encontrado")
+    motivo = motivo_fora_do_expediente(motorista, dia, hora)
+    if motivo is not None:
+        raise ValidationError(motivo)
+
+
 def _resolver_horario(rota: Rota, dia: DiaDaSemana, horario_rota_id: Any) -> HorarioRota:
     """Active schedule of the route for the weekday: the one asked for, or the only one.
 
@@ -474,6 +483,7 @@ def _gerar_viagem_garantida(user: User, rota: Rota, data_viagem: date, motorista
             raise ConflictError("O veículo já tem uma rodada sob demanda em andamento")
 
         motorista_uuid = exigir_motorista_ativo(motorista_id, rota.organizacao_id)
+        _exigir_expediente(motorista_uuid, data_viagem, tempo.agora_local().time())
         viagem = Viagem(
             rota_id=rota.id,
             horario_rota_id=None,
@@ -548,7 +558,8 @@ def gerar_viagem(user_id: str, data_input: dict) -> Viagem:
 
     with transactional():
         if motorista_id:
-            exigir_motorista_ativo(motorista_id, rota.organizacao_id)
+            motorista_uuid = exigir_motorista_ativo(motorista_id, rota.organizacao_id)
+            _exigir_expediente(motorista_uuid, data_viagem, horario_selecionado.horario_saida)
         nova_viagem = Viagem(
             data=data_viagem,
             horario_rota_id=horario_selecionado.id,
@@ -686,6 +697,30 @@ def _horario_liberacao(liberado_em: datetime, agora_local: datetime) -> str:
     return horario
 
 
+def motivo_fora_do_expediente(motorista: Motorista, dia: date, hora: time) -> str | None:
+    """Why the driver does not work on `dia` at `hora` (local), or None if they do."""
+    if motorista.dias_trabalho:
+        dia_semana = _get_dia_semana_enum(dia)
+        if dia_semana.value not in motorista.dias_trabalho:
+            dias = ", ".join(motorista.dias_trabalho)
+            return f"{dia_semana.value} não é dia de trabalho do motorista (dias: {dias})"
+
+    inicio = motorista.horario_inicio
+    fim = motorista.horario_fim
+    if inicio is not None and fim is not None:
+        if inicio < fim:
+            dentro = inicio <= hora < fim
+        else:
+            # Shift that crosses midnight, e.g. 22:00-06:00
+            dentro = hora >= inicio or hora < fim
+        if not dentro:
+            return (
+                "Fora do horário de trabalho do motorista "
+                f"({inicio.strftime('%H:%M')} às {fim.strftime('%H:%M')})"
+            )
+    return None
+
+
 def disponibilidade_motorista(
     motorista: Motorista, agora: datetime, considerar_pausa: bool = False
 ) -> tuple[bool, str | None, datetime | None]:
@@ -726,27 +761,9 @@ def disponibilidade_motorista(
         )
         return False, motivo, liberado_em
 
-    if motorista.dias_trabalho:
-        dia = _get_dia_semana_enum(agora_local.date())
-        if dia.value not in motorista.dias_trabalho:
-            dias = ", ".join(motorista.dias_trabalho)
-            return False, f"Hoje não é dia de trabalho do motorista (dias: {dias})", None
-
-    inicio = motorista.horario_inicio
-    fim = motorista.horario_fim
-    if inicio is not None and fim is not None:
-        hora = agora_local.time()
-        if inicio < fim:
-            dentro = inicio <= hora < fim
-        else:
-            # Shift that crosses midnight, e.g. 22:00-06:00
-            dentro = hora >= inicio or hora < fim
-        if not dentro:
-            motivo = (
-                "Fora do horário de trabalho do motorista "
-                f"({inicio.strftime('%H:%M')} às {fim.strftime('%H:%M')})"
-            )
-            return False, motivo, None
+    motivo_expediente = motivo_fora_do_expediente(motorista, agora_local.date(), agora_local.time())
+    if motivo_expediente is not None:
+        return False, motivo_expediente, None
 
     return True, None, None
 
