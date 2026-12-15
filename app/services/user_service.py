@@ -22,12 +22,17 @@ from app.models.base import db
 from app.models.enum import StatusViagem, UserRole, UserStatus
 from app.models.onibus import JanelaDisponibilidade
 from app.models.password_reset import PasswordResetToken
-from app.models.rota import Rota
+from app.models.rota import HorarioRota, Rota
 from app.models.user import Aluno, Gestor, Motorista, User
 from app.models.viagem import Viagem
 from app.services import solicitacoes_service
 from app.services.auth_service import senha_como_cadastrada
-from app.services.viagens_service import motoristas_em_viagem, status_motorista
+from app.services.viagens_service import (
+    _get_dia_semana_enum,
+    motivo_fora_do_expediente,
+    motoristas_em_viagem,
+    status_motorista,
+)
 from app.utils import (
     audit_logger,
     tempo,
@@ -175,6 +180,35 @@ def _aplicar_jornada(motorista: Motorista, data: dict[str, Any]) -> None:
         raise ValidationError("Início e fim do horário de trabalho não podem ser iguais")
 
 
+def _exigir_viagens_dentro_da_jornada(motorista: Motorista) -> None:
+    """Scheduled trips still to come must fit the edited working days and hours."""
+    # Same lock as exigir_motorista_ativo: a concurrent gerar_viagem sees the new hours or
+    # its trip is seen here.
+    db.session.execute(
+        select(User.id).where(User.id == motorista.id).with_for_update(key_share=True)
+    )
+    viagens = (
+        db.session.query(Viagem.data, HorarioRota.horario_saida)
+        .join(HorarioRota, Viagem.horario_rota_id == HorarioRota.id)
+        .filter(
+            Viagem.motorista_id == motorista.id,
+            Viagem.status == StatusViagem.AGENDADA,
+            Viagem.data >= tempo.agora_local().date(),
+        )
+        .order_by(Viagem.data, HorarioRota.horario_saida)
+        .all()
+    )
+    fora: list[str] = []
+    for data_viagem, horario_saida in viagens:
+        dia = _get_dia_semana_enum(data_viagem)
+        if motivo_fora_do_expediente(motorista, dia, horario_saida) is not None:
+            fora.append(f"{data_viagem.strftime('%d/%m/%Y')} {horario_saida.strftime('%H:%M')}")
+    if fora:
+        raise ConflictError(
+            "Reatribua as viagens agendadas fora da nova jornada do motorista: " + ", ".join(fora)
+        )
+
+
 def create_motorista(gestor_id: str, data: dict[str, Any]) -> Motorista:
     """Create a new driver (gestor only)."""
     gestor = _get_gestor_or_403(
@@ -246,7 +280,8 @@ def update_motorista(gestor_id: str, motorista_id: str, data: dict[str, Any]) ->
 
     try:
         _aplicar_jornada(motorista, data)
-    except ValidationError:
+        _exigir_viagens_dentro_da_jornada(motorista)
+    except (ValidationError, ConflictError):
         db.session.rollback()
         raise
 
