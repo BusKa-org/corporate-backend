@@ -512,7 +512,11 @@ def test_tarefa_marca_falhou_na_terceira_tentativa(gestor, email_configurado, mo
     assert estados == [(1, ENVIO_PENDENTE), (2, ENVIO_PENDENTE), (3, FALHOU), (3, FALHOU)]
 
 
-def test_tarefa_respeita_o_limite_por_execucao(gestor, email_configurado, emails_enviados):
+def test_tarefa_respeita_o_limite_por_execucao(
+    gestor, app, email_configurado, emails_enviados, monkeypatch
+):
+    # conftest loads .env, which may set another batch size.
+    monkeypatch.setitem(app.config, "INVITE_SEND_BATCH_SIZE", 50)
     itens = [{"email": f"p{numero}@org.test"} for numero in range(60)]
     _convidar(gestor, itens)
 
