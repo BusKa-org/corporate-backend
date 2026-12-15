@@ -699,14 +699,20 @@ def _horario_liberacao(liberado_em: datetime, agora_local: datetime) -> str:
 
 def motivo_fora_do_expediente(motorista: Motorista, dia: date, hora: time) -> str | None:
     """Why the driver does not work on `dia` at `hora` (local), or None if they do."""
+    inicio = motorista.horario_inicio
+    fim = motorista.horario_fim
+
+    dia_do_turno = dia
+    # The after-midnight part of a 22:00-06:00 shift belongs to the day the shift started.
+    if inicio is not None and fim is not None and inicio >= fim and hora < fim:
+        dia_do_turno = dia - timedelta(days=1)
+
     if motorista.dias_trabalho:
-        dia_semana = _get_dia_semana_enum(dia)
+        dia_semana = _get_dia_semana_enum(dia_do_turno)
         if dia_semana.value not in motorista.dias_trabalho:
             dias = ", ".join(motorista.dias_trabalho)
             return f"{dia_semana.value} não é dia de trabalho do motorista (dias: {dias})"
 
-    inicio = motorista.horario_inicio
-    fim = motorista.horario_fim
     if inicio is not None and fim is not None:
         if inicio < fim:
             dentro = inicio <= hora < fim
