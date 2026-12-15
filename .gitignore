@@ -71,3 +71,6 @@ instance/
 
 # claude
 .claude/
+
+# pytest-testmon: which tests ran which code, local only
+.testmondata*

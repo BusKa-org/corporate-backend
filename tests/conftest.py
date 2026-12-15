@@ -41,6 +41,13 @@ load_dotenv()
 # default to a dedicated "<db>_test" database, and refuse to run at all if
 # the resolved URI doesn't look like a test database.
 _TEST_DB_URI = os.getenv("TEST_DATABASE_URI") or Settings.load().SQLALCHEMY_DATABASE_URI + "_test"
+# Each xdist worker (pytest -n) gets its own database: `_db` drops every table after each test.
+_worker = os.getenv("PYTEST_XDIST_WORKER")
+if _worker:
+    _url = make_url(_TEST_DB_URI)
+    _TEST_DB_URI = _url.set(database=f"test_{_worker}_{_url.database}").render_as_string(
+        hide_password=False
+    )
 _db_name = make_url(_TEST_DB_URI).database or ""
 assert _db_name.endswith("_test") or _db_name.startswith(
     "test_"
