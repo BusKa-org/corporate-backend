@@ -126,6 +126,11 @@ def update_aluno_gestor(gestor_id: str, aluno_id: str, data: dict[str, Any]) -> 
         gestor_id, "Apenas gestores podem editar alunos", require_active=True
     )
     _get_conta_gerenciavel(gestor, aluno_uuid, (UserRole.ALUNO,))
+    # Same lock as excluir_passageiro: an edit must not write personal data back after deletion.
+    db.session.execute(select(User.id).where(User.id == aluno_uuid).with_for_update(key_share=True))
+    aluno = db.session.get(User, aluno_uuid, populate_existing=True)
+    if aluno is None or aluno.status == UserStatus.DELETED:
+        raise NotFoundError("Usuário não encontrado")
     return update_me(str(aluno_uuid), data)
 
 
