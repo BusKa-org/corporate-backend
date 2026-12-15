@@ -143,6 +143,29 @@ required (400); 409 if the vehicle already has an active round. Returns 201 with
   can be generated again.
 - 404 when the route was deactivated by `DELETE /v1/rotas/<id>`.
 
+### Driver and vehicle allocation (RF-05, RF-06)
+
+The same check runs when a trip is generated, fixed or guaranteed (`hora` is the departure
+time, or now for a guaranteed trip). Being on another trip, resting or paused is only
+checked when the driver starts the trip.
+
+| Status | When |
+|---|---|
+| 400 | `data` before today; fixed route without `veiculo_padrao_id` |
+| 400 | driver does not work on that weekday or at that time (the after-midnight part of a night shift counts for the day it started) |
+| 400 | the vehicle has availability windows and none covers that weekday and time (no windows: no limit) |
+| 409 | the driver, or the vehicle, already has another non-`CANCELADA` trip on that date at the same departure time |
+
+Related checks on the same rules:
+
+- `PATCH /v1/users/motoristas/<id>`: 409 when new working hours or days leave out a future
+  `AGENDADA` trip of the driver; the message lists them (`dd/mm/aaaa HH:MM`).
+  Also 409 when they leave out an active schedule of a route where the driver is
+  `motorista_padrao_id`.
+- `POST /v1/rotas/` and `PUT /v1/rotas/<id>` with `motorista_padrao_id`, and
+  `POST`/`PUT /v1/rotas/<id>/horarios`: 400 when the default driver does not work on one of the
+  route's active schedules (weekday and departure time).
+
 ### Trip by id
 
 `GET /v1/viagens/<id>`: gestor only. Returns the same body as one item of

@@ -18,7 +18,7 @@ from app.models.enum import DiaDaSemana, SentidoViagem, StatusViagem, TipoViagem
 from app.models.geo import Ponto
 from app.models.onibus import Onibus
 from app.models.rota import DiasOperacao, HorarioRota, Rota, RotaAluno, RotaPonto
-from app.models.user import User
+from app.models.user import Motorista, User
 from app.models.viagem import Viagem
 from app.services import viagens_service
 from app.utils import audit_logger, tempo, validate_uuid
@@ -226,6 +226,7 @@ def create_rota(gestor_id: str, data: dict[str, Any]) -> Rota:
                 rota.id, h_data["horario_saida"], h_data["sentido"], h_data["dias"]
             )
             _criar_horario(rota.id, h_data)
+        _exigir_motorista_cobre_grade(motorista_id, rota.id)
 
         db.session.commit()
 
@@ -415,6 +416,39 @@ def _garantir_horario_nao_duplicado(
         )
 
 
+def _exigir_motorista_cobre_horario(motorista_id: Any, horario_saida: Any, dias: list) -> None:
+    """The route's default driver works on each weekday at the departure time.
+
+    Raises: ValidationError, NotFoundError
+    """
+    if motorista_id is None:
+        return
+    motorista = db.session.get(Motorista, motorista_id)
+    if motorista is None:
+        raise NotFoundError("Motorista não encontrado")
+    for dia in dias:
+        dia_enum = DiaDaSemana(dia)
+        motivo = viagens_service.motivo_fora_do_expediente(motorista, dia_enum, horario_saida)
+        if motivo is not None:
+            raise ValidationError(
+                f"O motorista padrão não atende o horário de {dia_enum.value} às "
+                f"{horario_saida.strftime('%H:%M')}: {motivo}"
+            )
+
+
+def _exigir_motorista_cobre_grade(motorista_id: Any, rota_id: Any) -> None:
+    """Raises: ValidationError, NotFoundError"""
+    linhas = (
+        db.session.query(HorarioRota.horario_saida, DiasOperacao.dia)
+        .join(DiasOperacao, DiasOperacao.horario_rota_id == HorarioRota.id)
+        .filter(HorarioRota.rota_id == rota_id, HorarioRota.ativo.is_(True))
+        .order_by(HorarioRota.horario_saida)
+        .all()
+    )
+    for horario_saida, dia in linhas:
+        _exigir_motorista_cobre_horario(motorista_id, horario_saida, [dia])
+
+
 def _preencher_dias(horario: HorarioRota, dias: list[str]) -> None:
     for dia_str in dias:
         horario.dias.append(DiasOperacao(dia=DiaDaSemana(dia_str)))
@@ -442,6 +476,7 @@ def add_horario(gestor_id: str, rota_id: str, data: dict[str, Any]) -> HorarioRo
 
     travar_e_reler_rota(rota)
     _garantir_horario_nao_duplicado(rota.id, data["horario_saida"], data["sentido"], data["dias"])
+    _exigir_motorista_cobre_horario(rota.motorista_padrao_id, data["horario_saida"], data["dias"])
 
     try:
         novo_horario = _criar_horario(rota.id, data)
@@ -525,6 +560,9 @@ def update_horario(
     _garantir_horario_sem_viagem_pendente(horario, "alterá-lo")
     _garantir_horario_nao_duplicado(
         horario.rota_id, data["horario_saida"], data["sentido"], dias_list, horario.id
+    )
+    _exigir_motorista_cobre_horario(
+        horario.rota.motorista_padrao_id, data["horario_saida"], dias_list
     )
 
     try:
@@ -718,6 +756,7 @@ def update_rota(user_id: str, rota_id: str, data: dict[str, Any]) -> Rota:
                 motorista_id = viagens_service.exigir_motorista_ativo(
                     motorista_id, rota.organizacao_id
                 )
+                _exigir_motorista_cobre_grade(motorista_id, rota.id)
             rota.motorista_padrao_id = motorista_id
             updated_fields.append("motorista_padrao_id")
 
