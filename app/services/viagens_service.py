@@ -959,6 +959,13 @@ def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viag
                 travar_e_reler_rota(rota)
                 if not rota.ligada:
                     raise ValidationError("Rota desligada, não é possível iniciar a viagem")
+            # Vehicle before trip, as in solicitacoes_service.travar_viagem.
+            if viagem.veiculo_id is not None:
+                db.session.execute(
+                    select(Onibus.id)
+                    .where(Onibus.id == viagem.veiculo_id)
+                    .with_for_update(key_share=True)
+                )
         # Lock the trip until commit: the driver and a gestor may act on it at the same
         # time (start, finish or cancel), and the second one must see the updated state.
         viagem = _travar_viagem(viagem.id)
@@ -970,6 +977,9 @@ def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viag
             # Same rule as iniciar_percurso: nobody could drive or send GPS.
             if viagem.motorista_id is None:
                 raise ConflictError("Viagem sem motorista atribuído")
+            if viagem.veiculo_id is not None:
+                if buscar_viagem_ativa_do_veiculo(viagem.veiculo_id) is not None:
+                    raise ConflictError("O veículo já está em outra viagem ou rodada sob demanda")
             agora = _agora()
             # Lock the usuario row too, as exigir_motorista_ativo does, so a concurrent
             # deactivation either sees this trip or wins.

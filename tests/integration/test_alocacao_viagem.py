@@ -1,6 +1,6 @@
 """A driver and a vehicle are only put on a trip they can actually run (RF-05, RF-06)."""
 
-from datetime import date, time
+from datetime import UTC, date, datetime, time
 
 import pytest
 
@@ -211,6 +211,37 @@ def test_viagem_garantida_ve_a_viagem_fixa_em_curso(
 
     assert r.status_code == 409, r.get_data(as_text=True)
     assert "se sobrepõe" in r.get_json()["error"]["message"]
+
+
+def test_iniciar_com_o_veiculo_em_outra_viagem_e_rejeitado(
+    _db, gestor, organizacao, rota, onibus, motorista, saida_8h, relogio
+):
+    outro_motorista = MotoristaFactory(organizacao_id=organizacao.id)
+    _db.session.add(outro_motorista)
+    _db.session.flush()
+    em_curso = ViagemFactory(
+        horario_rota_id=saida_8h.id,
+        rota_id=rota.id,
+        data=SEGUNDA,
+        motorista_id=outro_motorista.id,
+        veiculo_id=onibus.id,
+        status=StatusViagem.EM_ANDAMENTO,
+        inicio_real=datetime(2026, 11, 2, 11, 0, tzinfo=UTC),
+    )
+    agendada = ViagemFactory(
+        horario_rota_id=saida_8h.id,
+        rota_id=rota.id,
+        data=SEGUNDA,
+        motorista_id=motorista.user.id,
+        veiculo_id=onibus.id,
+    )
+    _db.session.add_all([em_curso, agendada])
+    _db.session.commit()
+
+    r = gestor.client.put(f"/v1/viagens/{agendada.id}/acao", json={"acao": "INICIAR"})
+
+    assert r.status_code == 409, r.get_data(as_text=True)
+    assert "veículo já está em outra viagem" in r.get_json()["error"]["message"]
 
 
 def test_gestor_define_e_limpa_a_duracao_da_rota(_db, gestor, rota):
