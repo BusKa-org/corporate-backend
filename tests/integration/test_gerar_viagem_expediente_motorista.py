@@ -2,7 +2,11 @@
 
 from datetime import time
 
-HOJE = "2026-11-02"  # a Monday
+import pytest
+
+HOJE = "2026-11-02"  # a Monday, the day `relogio` pins
+
+pytestmark = pytest.mark.usefixtures("relogio")
 
 
 def _gerar(gestor, rota, motorista):
@@ -54,7 +58,7 @@ def test_motorista_sem_expediente_definido_e_aceito(_db, gestor, rota, motorista
 
 
 def test_viagem_garantida_fora_do_horario_de_trabalho_e_rejeitada(
-    _db, gestor, rota_sob_demanda, motorista, relogio
+    _db, gestor, rota_sob_demanda, motorista
 ):
     # relogio pins Monday 10:00 local.
     _expediente(_db, motorista, inicio=time(12, 0), fim=time(18, 0))

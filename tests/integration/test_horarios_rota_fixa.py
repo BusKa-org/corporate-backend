@@ -211,7 +211,7 @@ def _gerar(gestor, rota, data=FUTURO, horario=None):
     return viagens_service.gerar_viagem(str(gestor.user.id), entrada)
 
 
-def test_gerar_viagem_com_varios_horarios_no_dia_exige_horario(_db, gestor, rota):
+def test_gerar_viagem_com_varios_horarios_no_dia_exige_horario(_db, gestor, rota, relogio):
     ida = _horario(_db, rota, [DiaDaSemana.SEG])
     volta = _horario(_db, rota, [DiaDaSemana.SEG], saida=time(17, 0), sentido=SentidoViagem.VOLTA)
 

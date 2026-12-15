@@ -25,7 +25,7 @@ def _viagem_sob_demanda(_db, rota, motorista, status, data=None):
     return v
 
 
-def test_gerar_viagem_fixa_grava_rota_id(gestor, rota, dia_operacao):
+def test_gerar_viagem_fixa_grava_rota_id(gestor, rota, dia_operacao, relogio):
     viagem = viagens_service.gerar_viagem(
         str(gestor.user.id), {"rota_id": rota.id, "data": date(2026, 11, 2)}
     )
@@ -162,7 +162,7 @@ def test_finalizar_viagem_sob_demanda_grava_fim_real(motorista, rota_sob_demanda
     assert v.fim_real is not None
 
 
-def test_post_viagem_fixa_responde_201_com_a_viagem(gestor, rota, dia_operacao):
+def test_post_viagem_fixa_responde_201_com_a_viagem(gestor, rota, dia_operacao, relogio):
     r = gestor.client.post("/v1/viagens/", json={"rota_id": str(rota.id), "data": "2026-11-02"})
     assert r.status_code == 201, r.get_data(as_text=True)
     body = r.get_json()
