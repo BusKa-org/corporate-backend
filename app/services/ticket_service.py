@@ -649,6 +649,22 @@ def listar_saldos_do_aluno(user_id: str) -> list[dict[str, Any]]:
     return linhas
 
 
+def _passageiro_do_gestor(gestor_id: str, aluno_id: str) -> Aluno:
+    gestor = user_service._get_gestor_or_403(
+        gestor_id, "Apenas gestores podem ver os tickets de um passageiro"
+    )
+    aluno = db.session.get(Aluno, validate_uuid(aluno_id, "Passageiro"))
+    if aluno is None or aluno.organizacao_id != gestor.organizacao_id:
+        raise NotFoundError("Passageiro não encontrado")
+    return aluno
+
+
+def listar_saldos_do_passageiro(gestor_id: str, aluno_id: str) -> list[dict[str, Any]]:
+    """The saldo the passenger sees at /alunos/me/tickets, as seen by their manager."""
+    aluno = _passageiro_do_gestor(gestor_id, aluno_id)
+    return listar_saldos_do_aluno(str(aluno.usuario_id))
+
+
 # ─── Concessão manual e histórico ──────────────────────────────────────────────
 
 
@@ -791,3 +807,10 @@ def listar_movimentos_do_aluno(user_id: str, limite: int) -> list[dict[str, Any]
         .limit(max(1, min(limite, 500)))
     )
     return _linhas_de_movimento(consulta.all())
+
+
+def listar_movimentos_do_passageiro(
+    gestor_id: str, aluno_id: str, limite: int
+) -> list[dict[str, Any]]:
+    aluno = _passageiro_do_gestor(gestor_id, aluno_id)
+    return listar_movimentos_do_aluno(str(aluno.usuario_id), limite)
