@@ -173,6 +173,8 @@ test-integration:
 
 docs-openapi:
 	uv run -- flask --app app export-openapi
+	@# flask-restx iterates HTTP methods from a set (hash-randomized order); sort keys for a stable diff
+	uv run -- python -m json.tool --sort-keys --indent 2 --no-ensure-ascii docs/openapi.json docs/openapi.json
 	@echo "OpenAPI spec exported to docs/openapi.json"
 
 docs:
