@@ -4,7 +4,7 @@ from datetime import date, time
 
 import pytest
 
-from app.models.enum import DiaDaSemana, SentidoViagem, StatusViagem
+from app.models.enum import DiaDaSemana, SentidoViagem, StatusViagem, TipoViagem
 from app.models.rota import HorarioRota
 from tests.factories.onibus_factory import OnibusFactory
 from tests.factories.rota_factory import RotaFactory
@@ -68,7 +68,8 @@ def test_motorista_com_outra_viagem_no_mesmo_horario_e_rejeitado(
 
     assert r.status_code == 409, r.get_data(as_text=True)
     assert (
-        "O motorista já tem outra viagem em 02/11/2026 às 08:00" in r.get_json()["error"]["message"]
+        "O motorista já tem outra viagem que se sobrepõe à de 02/11/2026 às 08:00"
+        in r.get_json()["error"]["message"]
     )
 
 
@@ -80,7 +81,7 @@ def test_veiculo_com_outra_viagem_no_mesmo_horario_e_rejeitado(
     r = _gerar(gestor, rota)
 
     assert r.status_code == 409, r.get_data(as_text=True)
-    assert "O veículo já tem outra viagem" in r.get_json()["error"]["message"]
+    assert "O veículo já tem outra viagem que se sobrepõe" in r.get_json()["error"]["message"]
 
 
 def test_viagem_cancelada_no_mesmo_horario_nao_bloqueia(
@@ -91,6 +92,140 @@ def test_viagem_cancelada_no_mesmo_horario_nao_bloqueia(
     _db.session.commit()
 
     assert _gerar(gestor, rota, motorista=motorista).status_code == 201
+
+
+def test_viagem_que_ainda_nao_acabou_bloqueia_saida_10_min_depois(
+    _db, gestor, rota, motorista, saida_8h, outra_rota_8h
+):
+    # Default duration (60 min): the 08:00 trip still runs at 08:10.
+    _viagem_na_outra_rota(_db, outra_rota_8h, motorista_id=motorista.user.id)
+    saida_8h.horario_saida = time(8, 10)
+    _db.session.commit()
+
+    r = _gerar(gestor, rota, motorista=motorista)
+
+    assert r.status_code == 409, r.get_data(as_text=True)
+    assert "se sobrepõe" in r.get_json()["error"]["message"]
+
+
+def test_saida_quando_a_outra_termina_e_aceita(
+    _db, gestor, rota, motorista, saida_8h, outra_rota_8h
+):
+    outra_rota_8h.rota.duracao_estimada_minutos = 30
+    _viagem_na_outra_rota(_db, outra_rota_8h, motorista_id=motorista.user.id)
+    saida_8h.horario_saida = time(8, 30)
+    _db.session.commit()
+
+    assert _gerar(gestor, rota, motorista=motorista).status_code == 201
+
+
+def test_duracao_da_nova_viagem_vale_para_frente(
+    _db, gestor, rota, onibus, saida_8h, outra_rota_8h
+):
+    rota.duracao_estimada_minutos = 90
+    _viagem_na_outra_rota(_db, outra_rota_8h, veiculo_id=onibus.id)
+    outra_rota_8h.horario_saida = time(9, 15)
+    _db.session.commit()
+
+    r = _gerar(gestor, rota)
+
+    assert r.status_code == 409, r.get_data(as_text=True)
+    assert "se sobrepõe" in r.get_json()["error"]["message"]
+
+
+def test_viagem_da_vespera_que_cruza_a_meia_noite_bloqueia(
+    _db, gestor, rota, onibus, saida_8h, outra_rota_8h
+):
+    outra_rota_8h.horario_saida = time(23, 30)
+    viagem = _viagem_na_outra_rota(_db, outra_rota_8h, veiculo_id=onibus.id)
+    viagem.data = date(2026, 11, 8)  # Sunday
+    saida_8h.horario_saida = time(0, 15)
+    _db.session.commit()
+
+    r = _gerar(gestor, rota, data=date(2026, 11, 9))
+
+    assert r.status_code == 409, r.get_data(as_text=True)
+    assert "se sobrepõe" in r.get_json()["error"]["message"]
+
+
+def test_viagem_finalizada_nao_bloqueia(_db, gestor, rota, motorista, saida_8h, outra_rota_8h):
+    viagem = _viagem_na_outra_rota(_db, outra_rota_8h, motorista_id=motorista.user.id)
+    viagem.status = StatusViagem.FINALIZADA
+    _db.session.commit()
+
+    assert _gerar(gestor, rota, motorista=motorista).status_code == 201
+
+
+def test_rodada_sob_demanda_em_andamento_bloqueia_o_motorista(
+    _db, gestor, organizacao, rota, motorista, saida_8h, relogio
+):
+    outra = RotaFactory(
+        organizacao_id=organizacao.id,
+        tipo=TipoViagem.SOB_DEMANDA,
+        buffer_minutos=5,
+        prazo_inicio_minutos=10,
+        motorista_padrao_id=None,
+        veiculo_padrao_id=None,
+    )
+    _db.session.add(outra)
+    _db.session.flush()
+    rodada = ViagemFactory(
+        rota_id=outra.id,
+        data=SEGUNDA,
+        motorista_id=motorista.user.id,
+        status=StatusViagem.EM_ANDAMENTO,
+        inicio_real=relogio.agora,  # 10:00 local
+    )
+    _db.session.add(rodada)
+    saida_8h.horario_saida = time(10, 30)
+    _db.session.commit()
+
+    r = _gerar(gestor, rota, motorista=motorista)
+
+    assert r.status_code == 409, r.get_data(as_text=True)
+    assert "se sobrepõe" in r.get_json()["error"]["message"]
+
+
+def test_viagem_garantida_ve_a_viagem_fixa_em_curso(
+    _db, gestor, rota_sob_demanda, motorista, saida_8h, relogio
+):
+    # rota_sob_demanda and `rota` share the vehicle; the fixed 09:30 trip still runs at 10:00.
+    saida_8h.horario_saida = time(9, 30)
+    viagem = ViagemFactory(
+        horario_rota_id=saida_8h.id,
+        rota_id=saida_8h.rota_id,
+        data=SEGUNDA,
+        motorista_id=motorista.user.id,
+    )
+    _db.session.add(viagem)
+    _db.session.commit()
+
+    r = gestor.client.post(
+        "/v1/viagens/",
+        json={
+            "rota_id": str(rota_sob_demanda.id),
+            "data": str(SEGUNDA),
+            "motorista_id": str(motorista.user.id),
+        },
+    )
+
+    assert r.status_code == 409, r.get_data(as_text=True)
+    assert "se sobrepõe" in r.get_json()["error"]["message"]
+
+
+def test_gestor_define_e_limpa_a_duracao_da_rota(_db, gestor, rota):
+    assert (
+        gestor.client.put(f"/v1/rotas/{rota.id}", json={"duracao_estimada_minutos": 0}).status_code
+        == 400
+    )
+
+    r = gestor.client.put(f"/v1/rotas/{rota.id}", json={"duracao_estimada_minutos": 45})
+    assert r.status_code == 200, r.get_data(as_text=True)
+    assert r.get_json()["duracao_estimada_minutos"] == 45
+
+    r = gestor.client.put(f"/v1/rotas/{rota.id}", json={"duracao_estimada_minutos": None})
+    assert r.status_code == 200, r.get_data(as_text=True)
+    assert r.get_json()["duracao_estimada_minutos"] is None
 
 
 def test_data_passada_e_rejeitada(gestor, rota, dia_operacao):

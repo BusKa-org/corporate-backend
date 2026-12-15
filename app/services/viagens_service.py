@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from buska_core.geo import haversine_distance_meters
 from flask import current_app
-from sqlalchemy import exists, func, select
+from sqlalchemy import Interval, and_, case, exists, func, literal, or_, select
 
 from app.core.exceptions import (
     AppError,
@@ -397,18 +397,46 @@ def exigir_motorista_ativo(motorista_id: Any, organizacao_id: Any) -> uuid.UUID:
     return motorista_uuid
 
 
-def _horario_ocupado(filtro: Any, dia: date, hora: time) -> bool:
-    """Another non-cancelled scheduled trip matching `filtro` leaves on `dia` at `hora`."""
-    # shortcut: trips have no duration, so only the same departure time clashes; use
-    # overlap once a trip has an expected end.
+def duracao_da_viagem(rota: Rota) -> timedelta:
+    """How long a trip of `rota` occupies its driver and vehicle (RF-05)."""
+    minutos = rota.duracao_estimada_minutos
+    if minutos is None:
+        minutos = current_app.config["VIAGEM_DURACAO_PADRAO_MINUTOS"]
+    return timedelta(minutes=minutos)
+
+
+def _horario_ocupado(filtro: Any, inicio: datetime, fim: datetime) -> bool:
+    """Another trip matching `filtro` overlaps [inicio, fim), in naive local time.
+
+    Fixed trips occupy from their departure; on-demand ones (no horario_rota) from their
+    start, or creation while not started, and only while active. Both for their route's
+    duration. Lock the vehicle and driver first, so a concurrent booking is seen.
+    """
+    fuso = current_app.config["TIMEZONE"]
+    duracao = func.coalesce(
+        Rota.duracao_estimada_minutos, current_app.config["VIAGEM_DURACAO_PADRAO_MINUTOS"]
+    ) * literal(timedelta(minutes=1), Interval)
+    inicio_outra = case(
+        (Viagem.horario_rota_id.isnot(None), Viagem.data + HorarioRota.horario_saida),
+        else_=func.timezone(fuso, func.coalesce(Viagem.inicio_real, Viagem.created_at)),
+    )
+    fixa_pendente = and_(
+        Viagem.horario_rota_id.isnot(None),
+        Viagem.status.notin_((StatusViagem.CANCELADA, StatusViagem.FINALIZADA)),
+        # Durations are at most 24 h, so only a trip of the day before or after can reach in.
+        Viagem.data.between(inicio.date() - timedelta(days=1), fim.date()),
+    )
+    sob_demanda_ativa = and_(
+        Viagem.horario_rota_id.is_(None),
+        Viagem.status.in_(ESTADOS_ATIVOS_SOB_DEMANDA),
+    )
     conflito = (
-        db.session.query(Viagem.id)
-        .join(HorarioRota, Viagem.horario_rota_id == HorarioRota.id)
+        juntar_rota(db.session.query(Viagem.id))
         .filter(
             filtro,
-            Viagem.data == dia,
-            HorarioRota.horario_saida == hora,
-            Viagem.status != StatusViagem.CANCELADA,
+            or_(fixa_pendente, sob_demanda_ativa),
+            inicio_outra < fim,
+            inicio_outra + duracao > inicio,
         )
         .first()
     )
@@ -416,9 +444,10 @@ def _horario_ocupado(filtro: Any, dia: date, hora: time) -> bool:
 
 
 def exigir_alocacao_possivel(
-    motorista_id: uuid.UUID | None, veiculo_id: Any, dia: date, hora: time
+    motorista_id: uuid.UUID | None, veiculo_id: Any, dia: date, hora: time, duracao: timedelta
 ) -> None:
-    """The driver and the vehicle can take a trip on `dia` leaving at `hora` (local time).
+    """The driver and the vehicle can take a trip on `dia` leaving at `hora` (local time)
+    and lasting `duracao`.
 
     Only rules known in advance; on another trip, resting or paused is checked at the start.
     Lock the vehicle, then the driver (exigir_motorista_ativo), before calling it.
@@ -429,6 +458,8 @@ def exigir_alocacao_possivel(
         raise ValidationError("Não é possível gerar viagem para uma data passada")
     dia_semana = _get_dia_semana_enum(dia)
     quando = f"{dia.strftime('%d/%m/%Y')} às {hora.strftime('%H:%M')}"
+    inicio = datetime.combine(dia, hora)
+    fim = inicio + duracao
 
     if motorista_id is not None:
         motorista = db.session.get(Motorista, motorista_id)
@@ -437,16 +468,16 @@ def exigir_alocacao_possivel(
         motivo = motivo_fora_do_expediente(motorista, dia_semana, hora)
         if motivo is not None:
             raise ValidationError(motivo)
-        if _horario_ocupado(Viagem.motorista_id == motorista_id, dia, hora):
-            raise ConflictError(f"O motorista já tem outra viagem em {quando}")
+        if _horario_ocupado(Viagem.motorista_id == motorista_id, inicio, fim):
+            raise ConflictError(f"O motorista já tem outra viagem que se sobrepõe à de {quando}")
 
     if veiculo_id is not None:
         if not _veiculo_na_janela(veiculo_id, dia_semana, hora):
             raise ValidationError(
                 f"Veículo fora da janela de disponibilidade em {dia_semana.value} {quando}"
             )
-        if _horario_ocupado(Viagem.veiculo_id == veiculo_id, dia, hora):
-            raise ConflictError(f"O veículo já tem outra viagem em {quando}")
+        if _horario_ocupado(Viagem.veiculo_id == veiculo_id, inicio, fim):
+            raise ConflictError(f"O veículo já tem outra viagem que se sobrepõe à de {quando}")
 
 
 def _veiculo_na_janela(veiculo_id: Any, dia: DiaDaSemana, hora: time) -> bool:
@@ -542,7 +573,11 @@ def _gerar_viagem_garantida(user: User, rota: Rota, data_viagem: date, motorista
 
         motorista_uuid = exigir_motorista_ativo(motorista_id, rota.organizacao_id)
         exigir_alocacao_possivel(
-            motorista_uuid, rota.veiculo_padrao_id, data_viagem, tempo.agora_local().time()
+            motorista_uuid,
+            rota.veiculo_padrao_id,
+            data_viagem,
+            tempo.agora_local().time(),
+            duracao_da_viagem(rota),
         )
         viagem = Viagem(
             rota_id=rota.id,
@@ -630,7 +665,11 @@ def gerar_viagem(user_id: str, data_input: dict) -> Viagem:
         if motorista_id:
             motorista_uuid = exigir_motorista_ativo(motorista_id, rota.organizacao_id)
         exigir_alocacao_possivel(
-            motorista_uuid, rota.veiculo_padrao_id, data_viagem, horario_selecionado.horario_saida
+            motorista_uuid,
+            rota.veiculo_padrao_id,
+            data_viagem,
+            horario_selecionado.horario_saida,
+            duracao_da_viagem(rota),
         )
         nova_viagem = Viagem(
             data=data_viagem,
