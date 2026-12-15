@@ -259,6 +259,22 @@ def test_gestor_define_e_limpa_a_duracao_da_rota(_db, gestor, rota):
     assert r.get_json()["duracao_estimada_minutos"] is None
 
 
+def test_aumentar_a_duracao_que_sobrepoe_viagem_ja_gerada_e_rejeitado(
+    _db, gestor, rota, motorista, saida_8h, outra_rota_8h
+):
+    _viagem_na_outra_rota(_db, outra_rota_8h, motorista_id=motorista.user.id)  # 08:00
+    saida_8h.horario_saida = time(9, 30)
+    _db.session.commit()
+    assert _gerar(gestor, rota, motorista=motorista).status_code == 201  # 08:00-09:00 is free
+
+    r = gestor.client.put(
+        f"/v1/rotas/{outra_rota_8h.rota_id}", json={"duracao_estimada_minutos": 120}
+    )
+
+    assert r.status_code == 409, r.get_data(as_text=True)
+    assert "nova duração" in r.get_json()["error"]["message"]
+
+
 def test_data_passada_e_rejeitada(gestor, rota, dia_operacao):
     r = _gerar(gestor, rota, data=date(2026, 10, 26))  # the Monday before
 

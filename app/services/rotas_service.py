@@ -764,6 +764,7 @@ def update_rota(user_id: str, rota_id: str, data: dict[str, Any]) -> Rota:
         if "duracao_estimada_minutos" in data:
             rota.duracao_estimada_minutos = data["duracao_estimada_minutos"]
             updated_fields.append("duracao_estimada_minutos")
+            viagens_service.exigir_viagens_agendadas_sem_sobreposicao(rota)
         for campo in PARAMETROS_SOB_DEMANDA:
             if campo in data:
                 setattr(rota, campo, data[campo])
