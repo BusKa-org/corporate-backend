@@ -20,7 +20,11 @@ from app.models.geo import Endereco, Ponto
 from app.models.user import Aluno, User
 from app.models.viagem import AlunosConfirmados, SolicitacaoViagem, Viagem
 from app.services import projeto_service
-from app.services.user_service import _get_gestor_or_403, _get_user_or_404
+from app.services.user_service import (
+    _get_conta_gerenciavel,
+    _get_gestor_or_403,
+    _get_user_or_404,
+)
 from app.utils.imagem import dimensoes, remover_metadados
 from app.utils.validators import validate_uuid
 
@@ -113,6 +117,16 @@ def update_me(user_id: str, data: dict[str, Any]) -> Aluno:
         db.session.rollback()
         logger.exception("Error updating student profile")
         raise AppError("Erro ao atualizar perfil", 500)
+
+
+def update_aluno_gestor(gestor_id: str, aluno_id: str, data: dict[str, Any]) -> Aluno:
+    """Gestor edits a passenger of its organization with the same rules as the self-edit."""
+    aluno_uuid = validate_uuid(aluno_id, "Aluno ID")
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem editar alunos", require_active=True
+    )
+    _get_conta_gerenciavel(gestor, aluno_uuid, (UserRole.ALUNO,))
+    return update_me(str(aluno_uuid), data)
 
 
 def get_aluno_by_id(gestor_id: str, aluno_id: str) -> Aluno:

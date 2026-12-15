@@ -660,6 +660,23 @@ Criar, reenviar e cancelar convites e resolver ocorrências também exigem gesto
 | 404 | não encontrado, não é motorista, ou motorista `DELETED` |
 | 409 | cadastro não está `PENDING_SIGNUP` (já `ACTIVE`, ou `DISABLED`) |
 
+## Gestor edita e remove passageiro (RF-02, RF-20)
+
+| Método | Rota | Regra |
+|---|---|---|
+| `PUT` | `/v1/alunos/<aluno_id>` | mesmo body e resposta de `PUT /v1/alunos/me` (atualização parcial) |
+| `DELETE` | `/v1/alunos/<aluno_id>` | mesma exclusão e anonimização de `DELETE /v1/users/me`, sem pedir e-mail e senha |
+
+Gestor `ACTIVE` da organização do passageiro. A remoção vale para qualquer status (inclusive
+`PENDING_APPROVAL`), envia ao passageiro o mesmo e-mail de conta excluída e retorna 200.
+
+| Status | When |
+|---|---|
+| 400 | `aluno_id` não é um UUID; body inválido (`PUT`) |
+| 403 | não é gestor ou o gestor não está `ACTIVE`; passageiro de outra organização |
+| 404 | não encontrado, não é passageiro, ou já `DELETED` |
+| 409 | passageiro em viagem em andamento (`DELETE`) |
+
 ## Projetos dos alunos (gestor)
 
 Fora do documento de requisitos; o mais próximo é o RF-02 (usuário vinculado a instituição,
