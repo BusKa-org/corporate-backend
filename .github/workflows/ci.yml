@@ -610,6 +610,7 @@ jobs:
           ROTA_BUFFER_MINUTOS_MAX: ${{ vars.ROTA_BUFFER_MINUTOS_MAX }}
           ROTA_PRAZO_INICIO_MINUTOS_PADRAO: ${{ vars.ROTA_PRAZO_INICIO_MINUTOS_PADRAO }}
           ROTA_PRAZO_INICIO_MINUTOS_MAX: ${{ vars.ROTA_PRAZO_INICIO_MINUTOS_MAX }}
+          MAIL_SENDER_NAME: ${{ vars.MAIL_SENDER_NAME }}
         run: |
           cat > .env.prod <<EOF
           DB_USER=${DB_USER}
@@ -629,7 +630,7 @@ jobs:
           FIREBASE_CREDENTIALS=${FIREBASE_CREDENTIALS}
           EOF
           # Optional repository variables: an empty line would override the Settings default
-          for name in TIMEZONE ROTA_BUFFER_MINUTOS_PADRAO ROTA_BUFFER_MINUTOS_MAX ROTA_PRAZO_INICIO_MINUTOS_PADRAO ROTA_PRAZO_INICIO_MINUTOS_MAX; do
+          for name in TIMEZONE ROTA_BUFFER_MINUTOS_PADRAO ROTA_BUFFER_MINUTOS_MAX ROTA_PRAZO_INICIO_MINUTOS_PADRAO ROTA_PRAZO_INICIO_MINUTOS_MAX MAIL_SENDER_NAME; do
             if [ -n "${!name}" ]; then
               echo "${name}=${!name}" >> .env.prod
             fi
