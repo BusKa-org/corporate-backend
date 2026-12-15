@@ -43,7 +43,6 @@ logger = logging.getLogger(__name__)
 
 VALIDADE_DIAS = 7
 LIMITE_LOTE = 500
-LIMITE_ENVIO_POR_EXECUCAO = 50
 MAX_TENTATIVAS_ENVIO = 3
 PIN_VALIDADE_MINUTOS = 10
 PIN_MAX_TENTATIVAS = 5
@@ -574,7 +573,7 @@ def processar_envios() -> int:
             Convite.expira_em > _agora(),
         )
         .order_by(Convite.created_at.asc())
-        .limit(LIMITE_ENVIO_POR_EXECUCAO)
+        .limit(current_app.config["INVITE_SEND_BATCH_SIZE"])
         .all()
     )
 

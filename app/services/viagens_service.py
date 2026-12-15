@@ -1158,11 +1158,12 @@ def atualizar_localizacao(user_id: str, viagem_id: str, data: dict) -> dict:
     }
 
 
-def obter_localizacao_onibus(user_id: str, viagem_id: str) -> dict:
+def obter_localizacao_onibus(user_id: str, viagem_id: str, sem_erro: bool = False) -> dict:
     """Return the bus's current location (driver GPS) for a trip in progress.
 
     The student (confirmed on the trip), the trip's driver or a manager of the
-    trip's organization may query it.
+    trip's organization may query it. With sem_erro, a trip not in progress answers
+    with a null position instead of 400; opt-in because old apps read any 200 as a position.
     """
     user = db.session.get(User, user_id)
     if not user:
@@ -1190,6 +1191,8 @@ def obter_localizacao_onibus(user_id: str, viagem_id: str) -> dict:
         )
 
     if viagem.status != StatusViagem.EM_ANDAMENTO:
+        if sem_erro:
+            return {"latitude": None, "longitude": None, "atualizado_em": None}
         raise ValidationError(
             "A localização do ônibus só está disponível enquanto a viagem está em andamento."
         )
