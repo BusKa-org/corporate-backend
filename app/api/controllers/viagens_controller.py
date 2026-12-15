@@ -280,14 +280,18 @@ class ViagemLocalizacaoResource(Resource):
         result = viagens_service.atualizar_localizacao(user_id, str(id), data)
         return result, 200
 
-    @api.doc("obter_localizacao_onibus")
+    @api.doc(
+        "obter_localizacao_onibus",
+        params={"sem_erro": "Com 1, viagem fora de andamento responde 200 com posição nula"},
+    )
     @api.response(200, "Success", models["localizacao_onibus_response"])
     @jwt_required()
     @limite_tempo_real
     def get(self, id: UUID):
         """(Student/Driver/Manager) Gets the bus's current location (trip in progress)."""
         user_id = get_jwt_identity()
-        result = viagens_service.obter_localizacao_onibus(user_id, str(id))
+        sem_erro = request.args.get("sem_erro", "").lower() in ("1", "true")
+        result = viagens_service.obter_localizacao_onibus(user_id, str(id), sem_erro=sem_erro)
         return result, 200
 
 
