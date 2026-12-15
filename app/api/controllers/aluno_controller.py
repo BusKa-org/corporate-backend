@@ -5,7 +5,7 @@ from flask_jwt_extended import get_jwt_identity, jwt_required
 from flask_restx import Namespace, Resource, reqparse
 from werkzeug.datastructures import FileStorage
 
-from app.api.contracts import aluno_contract
+from app.api.contracts import aluno_contract, ticket_contract
 from app.core.exceptions import ValidationError
 from app.schemas.aluno_schema import (
     AlunoListResponseSchema,
@@ -25,6 +25,7 @@ api = Namespace("alunos", description="Área do Aluno (App)")
 
 # API contracts (Swagger documentation)
 models = aluno_contract.register_models(api)
+ticket_models = ticket_contract.register_models(api)
 
 # Validation schemas (Marshmallow)
 me_update_schema = AlunoMeUpdateRequestSchema()
@@ -154,6 +155,7 @@ class AlunoDetailResource(Resource):
 @api.route("/me/tickets")
 class AlunoMeTicketsResource(Resource):
     @api.doc("aluno_tickets", responses={200: "Saldo por política vigente"})
+    @api.response(200, "Success", ticket_models["saldo_list_response"])
     @jwt_required()
     def get(self) -> tuple[dict[str, Any], int]:
         """Saldo de tickets do passageiro, uma linha por política vigente"""
@@ -167,6 +169,7 @@ class AlunoMeTicketsResource(Resource):
 @api.route("/me/tickets/movimentos")
 class AlunoMeTicketsMovimentosResource(Resource):
     @api.doc("aluno_tickets_movimentos", params={"limite": "Máximo de linhas (padrão 100)"})
+    @api.response(200, "Success", ticket_models["movimento_list_response"])
     @jwt_required()
     def get(self) -> tuple[dict[str, Any], int]:
         """Histórico de tickets do passageiro, do mais novo ao mais velho"""
@@ -185,6 +188,7 @@ class AlunoTicketsResource(Resource):
         "get_aluno_tickets",
         responses={200: "Saldo por política vigente", 403: "Não é gestor", 404: "Não encontrado"},
     )
+    @api.response(200, "Success", ticket_models["saldo_list_response"])
     @jwt_required()
     def get(self, aluno_id: str) -> tuple[dict[str, Any], int]:
         """(Gestor) Saldo de tickets de um passageiro da organização"""
@@ -202,6 +206,7 @@ class AlunoTicketsMovimentosResource(Resource):
         params={"limite": "Máximo de linhas (padrão 100)"},
         responses={403: "Não é gestor", 404: "Não encontrado"},
     )
+    @api.response(200, "Success", ticket_models["movimento_list_response"])
     @jwt_required()
     def get(self, aluno_id: str) -> tuple[dict[str, Any], int]:
         """(Gestor) Histórico de tickets de um passageiro da organização"""
