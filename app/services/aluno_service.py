@@ -20,7 +20,12 @@ from app.models.geo import Endereco, Ponto
 from app.models.user import Aluno, User
 from app.models.viagem import AlunosConfirmados, SolicitacaoViagem, Viagem
 from app.services import projeto_service
-from app.services.user_service import _get_gestor_or_403, _get_user_or_404
+from app.services.user_service import (
+    _get_conta_gerenciavel,
+    _get_gestor_or_403,
+    _get_user_or_404,
+)
+from app.utils import audit_logger
 from app.utils.imagem import dimensoes, remover_metadados
 from app.utils.validators import validate_uuid
 
@@ -113,6 +118,28 @@ def update_me(user_id: str, data: dict[str, Any]) -> Aluno:
         db.session.rollback()
         logger.exception("Error updating student profile")
         raise AppError("Erro ao atualizar perfil", 500)
+
+
+def update_aluno_gestor(gestor_id: str, aluno_id: str, data: dict[str, Any]) -> Aluno:
+    """Gestor edits a passenger of its organization with the same rules as the self-edit."""
+    aluno_uuid = validate_uuid(aluno_id, "Aluno ID")
+    gestor = _get_gestor_or_403(
+        gestor_id, "Apenas gestores podem editar alunos", require_active=True
+    )
+    _get_conta_gerenciavel(gestor, aluno_uuid, (UserRole.ALUNO,))
+    # Same lock as excluir_passageiro: an edit must not write personal data back after deletion.
+    db.session.execute(select(User.id).where(User.id == aluno_uuid).with_for_update(key_share=True))
+    aluno = db.session.get(User, aluno_uuid, populate_existing=True)
+    if aluno is None or aluno.status == UserStatus.DELETED:
+        raise NotFoundError("Usuário não encontrado")
+    atualizado = update_me(str(aluno_uuid), data)
+    audit_logger.log_user_action(
+        action="update_aluno",
+        user_id=gestor_id,
+        resource_type="user",
+        resource_id=str(aluno_uuid),
+    )
+    return atualizado
 
 
 def get_aluno_by_id(gestor_id: str, aluno_id: str) -> Aluno:

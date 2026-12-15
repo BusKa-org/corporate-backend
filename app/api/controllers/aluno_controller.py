@@ -19,7 +19,7 @@ from app.schemas.ticket_schema import (
     limite_da_requisicao,
 )
 from app.schemas.user_schema import UserStatusQuerySchema
-from app.services import aluno_service, projeto_service, ticket_service
+from app.services import aluno_service, conta_service, projeto_service, ticket_service
 
 api = Namespace("alunos", description="Área do Aluno (App)")
 
@@ -121,6 +121,34 @@ class AlunoDetailResource(Resource):
         gestor_id = get_jwt_identity()
         aluno = aluno_service.get_aluno_by_id(gestor_id, aluno_id)
         return aluno_response_schema.dump(aluno), 200
+
+    @api.doc(
+        "update_aluno_gestor",
+        responses={400: "Dados inválidos", 403: "Não é gestor ativo", 404: "Aluno não encontrado"},
+    )
+    @api.expect(models["me_update_request"])
+    @api.response(200, "Success", models["aluno_response"])
+    @jwt_required()
+    def put(self, aluno_id: str) -> tuple[dict[str, Any], int]:
+        """(Manager) Edits a student's profile, same fields as PUT /me"""
+        payload = me_update_schema.load(request.get_json(silent=True) or {})
+        aluno = aluno_service.update_aluno_gestor(get_jwt_identity(), aluno_id, payload)
+        return aluno_response_schema.dump(aluno), 200
+
+    @api.doc(
+        "delete_aluno_gestor",
+        responses={
+            200: "Passageiro removido",
+            403: "Não é gestor ativo",
+            404: "Aluno não encontrado ou já removido",
+            409: "Viagem em andamento",
+        },
+    )
+    @jwt_required()
+    def delete(self, aluno_id: str) -> tuple[dict[str, str], int]:
+        """(Manager) Removes a student: deletes and anonymizes data like self-deletion (RF-20)"""
+        conta_service.excluir_passageiro(get_jwt_identity(), aluno_id)
+        return {"message": "Passageiro removido com sucesso"}, 200
 
 
 @api.route("/me/tickets")
