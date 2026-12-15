@@ -185,6 +185,7 @@ def create_rota(gestor_id: str, data: dict[str, Any]) -> Rota:
             nome=nome,
             tipo=tipo,
             **parametros,
+            duracao_estimada_minutos=data.get("duracao_estimada_minutos"),
             motorista_padrao_id=motorista_id,
             veiculo_padrao_id=veiculo_id,
             organizacao_id=user.organizacao_id,
@@ -760,6 +761,9 @@ def update_rota(user_id: str, rota_id: str, data: dict[str, Any]) -> Rota:
             rota.motorista_padrao_id = motorista_id
             updated_fields.append("motorista_padrao_id")
 
+        if "duracao_estimada_minutos" in data:
+            rota.duracao_estimada_minutos = data["duracao_estimada_minutos"]
+            updated_fields.append("duracao_estimada_minutos")
         for campo in PARAMETROS_SOB_DEMANDA:
             if campo in data:
                 setattr(rota, campo, data[campo])

@@ -14,6 +14,11 @@ class Rota(db.Model):
             "tipo = 'FIXA' OR (buffer_minutos IS NOT NULL AND prazo_inicio_minutos IS NOT NULL)",
             name="ck_rota_parametros_sob_demanda",
         ),
+        # Up to 24 h: the overlap check only looks one day back and ahead.
+        db.CheckConstraint(
+            "duracao_estimada_minutos BETWEEN 1 AND 1440",
+            name="ck_rota_duracao_estimada_minutos",
+        ),
     )
 
     id = db.Column(
@@ -35,6 +40,8 @@ class Rota(db.Model):
 
     buffer_minutos = db.Column(db.Integer, nullable=True)
     prazo_inicio_minutos = db.Column(db.Integer, nullable=True)
+    # How long a trip occupies driver and vehicle (RF-05); null = VIAGEM_DURACAO_PADRAO_MINUTOS.
+    duracao_estimada_minutos = db.Column(db.Integer, nullable=True)
 
     motorista_padrao_id = db.Column(
         UUID(as_uuid=True), db.ForeignKey("motorista.usuario_id", ondelete="SET NULL")

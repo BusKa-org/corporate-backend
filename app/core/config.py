@@ -97,6 +97,10 @@ class Settings(CoreSettings):
         self.MOTORISTA_DESCANSO_MINUTOS = self._get_int(
             "MOTORISTA_DESCANSO_MINUTOS", default=30, min_val=1, max_val=1440
         )
+        # How long a trip occupies driver and vehicle when its route has no duracao_estimada_minutos.
+        self.VIAGEM_DURACAO_PADRAO_MINUTOS = self._get_int(
+            "VIAGEM_DURACAO_PADRAO_MINUTOS", default=60, min_val=1, max_val=1440
+        )
         # Student photos (RF-15/RF-17). Empty = <instance_path>/fotos_aluno.
         self.FOTOS_ALUNO_DIR = os.getenv("FOTOS_ALUNO_DIR", "")
         self.FOTO_ALUNO_MAX_BYTES = self._get_int(
