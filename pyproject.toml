@@ -145,6 +145,7 @@ dev = [
     "pre-commit>=3.6.0",
     "bandit>=1.9.4",
     "pip-audit>=2.7.0",
+    "pytest-testmon>=2.1",
 ]
 
 # Version floors for transitive dependencies, to clear the advisories
