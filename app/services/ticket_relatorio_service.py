@@ -184,7 +184,6 @@ def consumo_por_passageiro(
             }
         )
 
-    # People with trips but no movement (e.g. ILIMITADO policy) show up too.
     ja_listados = set()
     for linha in resultado:
         ja_listados.add(linha["usuario_id"])

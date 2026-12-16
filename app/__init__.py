@@ -113,8 +113,6 @@ def create_app(
     app.config["CONVITE_PIN_BLOQUEIO_MINUTOS"] = settings.CONVITE_PIN_BLOQUEIO_MINUTOS
     app.config["INVITE_SEND_BATCH_SIZE"] = settings.INVITE_SEND_BATCH_SIZE
 
-    # Before anything reads config and before db.init_app(): Flask-SQLAlchemy 3.1
-    # binds engines there, so a later config update would be silently ignored.
     if config_overrides:
         app.config.update(config_overrides)
 

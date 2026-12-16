@@ -57,7 +57,6 @@ def _inscritos_da_rota(user: User, rota_id: str) -> set:
     rota = db.session.get(Rota, validate_uuid(rota_id, "rota_id"))
     if not rota or rota.organizacao_id != user.organizacao_id:
         raise NotFoundError("Rota não encontrada.")
-    # A route's audience is its subscriber list; the on-demand round is addressed by viagem_id.
     usuarios = set()
     for inscricao in RotaAluno.query.filter_by(rota_id=rota_id).all():
         usuarios.add(inscricao.aluno_id)
@@ -73,7 +72,6 @@ def _publico_da_viagem(user: User, viagem_id: str) -> set:
         raise ValidationError("Não é possível enviar aviso para uma viagem encerrada.")
 
     usuarios = set()
-    # The motorista sending the notice does not need a copy of it.
     motorista = viagem.motorista
     if (
         motorista is not None
@@ -84,7 +82,6 @@ def _publico_da_viagem(user: User, viagem_id: str) -> set:
     confirmados = AlunosConfirmados.query.filter_by(viagem_id=viagem_id, confirmacao=True).all()
     for confirmado in confirmados:
         usuarios.add(confirmado.aluno_id)
-    # On demand, before the buffer ends, the audience is the active requests.
     solicitacoes = SolicitacaoViagem.query.filter_by(
         viagem_id=viagem_id, status=StatusSolicitacao.ATIVA
     ).all()

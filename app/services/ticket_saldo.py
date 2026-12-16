@@ -32,7 +32,6 @@ def _inicio_da_janela(politica, agora: datetime) -> datetime:
     if politica.janela == JanelaCota.MES:
         return meia_noite.replace(day=1)
 
-    # HORAS: back-to-back windows counted from the anchor.
     janela = timedelta(hours=politica.janela_horas)
     if politica.vigencia_inicio is not None:
         dia_ancora: date = politica.vigencia_inicio
@@ -69,7 +68,7 @@ def _recarregar(politica, quantidade: int, referencia_em: datetime, agora: datet
         return quantidade, referencia_em
 
     intervalo = timedelta(minutes=politica.recarga_intervalo_minutos)
-    passos = max((agora - referencia_em) // intervalo, 0)  # instants ref + k*intervalo <= agora
+    passos = max((agora - referencia_em) // intervalo, 0)
     faltam = -(-(teto - quantidade) // politica.recarga_quantidade)  # refills until full
     if politica.recarga_dias_semana is None:
         usados = min(passos, faltam)
@@ -129,7 +128,6 @@ def proxima_recarga_em(politica, quantidade: int, referencia_em: datetime, agora
         return None
 
     intervalo = timedelta(minutes=politica.recarga_intervalo_minutos)
-    # First instant ref + k*intervalo after agora.
     k = max((agora - referencia_em) // intervalo, 0) + 1
     instante = referencia_em + k * intervalo
     if politica.recarga_dias_semana is None:

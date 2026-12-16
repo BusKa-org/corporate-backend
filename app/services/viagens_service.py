@@ -964,14 +964,12 @@ def _travar_rota_e_veiculo_para_iniciar(viagem: Viagem) -> None:
         travar_e_reler_rota(rota)
         if not rota.ligada:
             raise ValidationError("Rota desligada, não é possível iniciar a viagem")
-    # Vehicle before trip, as in solicitacoes_service.travar_viagem.
     lock_rows(db.session, (Onibus.id, viagem.veiculo_id))
 
 
 def _iniciar(viagem: Viagem) -> None:
     """Start a trip already locked by the caller."""
     _exigir_agendada_para_iniciar(viagem)
-    # Same rule as iniciar_percurso: nobody could drive or send GPS.
     if viagem.motorista_id is None:
         raise ConflictError("Viagem sem motorista atribuído")
     if viagem.veiculo_id is not None:
@@ -988,7 +986,6 @@ def _iniciar(viagem: Viagem) -> None:
         .populate_existing()
         .one()
     )
-    # A gestor may start it for the driver, so check the account is still active.
     if motorista.status != UserStatus.ACTIVE:
         raise ConflictError("Motorista sem cadastro ativo")
     validar_jornada_motorista(motorista, agora)
