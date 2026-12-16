@@ -1,7 +1,7 @@
-"""Conta do saldo de tickets. Funções puras, sem banco: recebem a política e o saldo salvo
-e devolvem o saldo de agora. A recarga nunca depende de job agendado.
+"""Ticket balance math. Pure functions, no database: take the policy and the stored balance
+and return the balance now. Refills never depend on a scheduled job.
 
-Política ILIMITADO não passa por aqui, quem chama trata antes.
+ILIMITADO policies never reach this module; the caller handles them first.
 """
 
 import math
@@ -9,8 +9,8 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from app.models.enum import JanelaCota, TipoPoliticaTicket
 
-# shortcut: Fortaleza fixa em UTC-3 (sem horário de verão desde 2019), trocar por zoneinfo
-# se a plataforma passar a atender outro fuso.
+# shortcut: Fortaleza fixed at UTC-3 (no DST since 2019), switch to zoneinfo
+# if the platform starts serving another time zone.
 FUSO = timezone(timedelta(hours=-3))
 
 
@@ -32,7 +32,7 @@ def _inicio_da_janela(politica, agora: datetime) -> datetime:
     if politica.janela == JanelaCota.MES:
         return meia_noite.replace(day=1)
 
-    # HORAS: janelas seguidas contadas a partir da âncora.
+    # HORAS: back-to-back windows counted from the anchor.
     janela = timedelta(hours=politica.janela_horas)
     if politica.vigencia_inicio is not None:
         dia_ancora: date = politica.vigencia_inicio
@@ -51,7 +51,7 @@ def _fim_da_janela(politica, inicio: datetime) -> datetime:
     if politica.janela == JanelaCota.SEMANA:
         return inicio + timedelta(days=7)
     if politica.janela == JanelaCota.MES:
-        # Dia 28 + 4 dias cai sempre no mês seguinte.
+        # Day 28 + 4 days always lands in the next month.
         proximo_mes = inicio.replace(day=28) + timedelta(days=4)
         return proximo_mes.replace(day=1)
     return inicio + timedelta(hours=politica.janela_horas)
@@ -65,12 +65,12 @@ def _recarregar(politica, quantidade: int, referencia_em: datetime, agora: datet
     if politica.recarga_dias_semana is not None and len(politica.recarga_dias_semana) == 0:
         return quantidade, referencia_em
     if quantidade >= teto:
-        # Cheio. O relógio recomeça quando o primeiro ticket sai (quem gasta ajusta a referência).
+        # Full. The clock restarts when the first ticket is spent (the spender moves the reference).
         return quantidade, referencia_em
 
     intervalo = timedelta(minutes=politica.recarga_intervalo_minutos)
-    passos = max((agora - referencia_em) // intervalo, 0)  # instantes ref + k*intervalo <= agora
-    faltam = -(-(teto - quantidade) // politica.recarga_quantidade)  # recargas até encher
+    passos = max((agora - referencia_em) // intervalo, 0)  # instants ref + k*intervalo <= agora
+    faltam = -(-(teto - quantidade) // politica.recarga_quantidade)  # refills until full
     if politica.recarga_dias_semana is None:
         usados = min(passos, faltam)
         return (
@@ -78,7 +78,7 @@ def _recarregar(politica, quantidade: int, referencia_em: datetime, agora: datet
             referencia_em + usados * intervalo,
         )
 
-    # O padrão de dias se repete a cada `periodo` passos: pula períodos inteiros e anda o resto.
+    # The weekday pattern repeats every `periodo` steps: skip whole periods, walk the rest.
     periodo, permitidos = _periodo(politica, intervalo, referencia_em)
     pulos = passos // periodo
     if permitidos:
@@ -95,7 +95,7 @@ def _recarregar(politica, quantidade: int, referencia_em: datetime, agora: datet
 
 
 def _periodo(politica, intervalo: timedelta, referencia_em: datetime) -> tuple[int, int]:
-    """Passos até o dia da semana repetir (no máximo 10080) e quantos caem em dia permitido."""
+    """Steps until the weekday repeats (at most 10080) and how many land on an allowed day."""
     minutos = intervalo // timedelta(minutes=1)
     periodo = 10080 // math.gcd(minutos, 10080)
     permitidos = sum(
@@ -105,7 +105,7 @@ def _periodo(politica, intervalo: timedelta, referencia_em: datetime) -> tuple[i
 
 
 def calcular_saldo(politica, quantidade: int, referencia_em: datetime, agora: datetime):
-    """Devolve (quantidade, referencia_em) de agora. Quem chama grava o resultado."""
+    """Returns (quantidade, referencia_em) as of now. The caller saves the result."""
     if politica.tipo == TipoPoliticaTicket.COTA:
         inicio = _inicio_da_janela(politica, agora)
         if inicio <= agora and referencia_em < inicio:
@@ -115,8 +115,8 @@ def calcular_saldo(politica, quantidade: int, referencia_em: datetime, agora: da
 
 
 def proxima_recarga_em(politica, quantidade: int, referencia_em: datetime, agora: datetime):
-    """Quando o saldo volta a crescer. Nulo se já está cheio ou se nunca recarrega.
-    Recebe o saldo já calculado por `calcular_saldo`."""
+    """When the balance grows again. None if already full or if it never refills.
+    Takes the balance already computed by `calcular_saldo`."""
     if politica.tipo == TipoPoliticaTicket.COTA:
         if quantidade >= politica.teto:
             return None
@@ -129,7 +129,7 @@ def proxima_recarga_em(politica, quantidade: int, referencia_em: datetime, agora
         return None
 
     intervalo = timedelta(minutes=politica.recarga_intervalo_minutos)
-    # Primeiro instante ref + k*intervalo depois de agora.
+    # First instant ref + k*intervalo after agora.
     k = max((agora - referencia_em) // intervalo, 0) + 1
     instante = referencia_em + k * intervalo
     if politica.recarga_dias_semana is None:

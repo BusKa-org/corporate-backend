@@ -1,7 +1,7 @@
-"""Relatório de consumo de tickets por política e, dentro de uma política, por passageiro.
+"""Ticket usage report per policy and, within a policy, per passenger.
 
-Os tickets (gastos, devolvidos, concedidos) vêm do histórico e respeitam o período pela data
-do movimento. As viagens vêm de `alunos_confirmados` e respeitam o período pela data da viagem.
+Tickets (spent, refunded, granted) come from the history, filtered by movement date.
+Trips come from `alunos_confirmados`, filtered by trip date.
 """
 
 from datetime import date, datetime, time, timedelta
@@ -21,7 +21,7 @@ from app.utils import validate_uuid
 
 
 def _soma_do_tipo(tipo: TipoMovimentoTicket):
-    """Soma as quantidades dos movimentos de um tipo. Os outros tipos entram como zero."""
+    """Sums the quantities of one movement type; other types count as zero."""
     return func.coalesce(
         func.sum(case((MovimentoTicket.tipo == tipo, MovimentoTicket.quantidade), else_=0)), 0
     )
@@ -38,7 +38,7 @@ def _condicao_do_periodo(de: date | None, ate: date | None) -> list:
 
 
 def _viagens_confirmadas(de: date | None, ate: date | None, agrupar_por):
-    """Viagens com ticket pago ou liberado por uma política, contadas por política ou por pessoa."""
+    """Trips paid or allowed by a policy, counted per policy or per person."""
     consulta = (
         db.session.query(agrupar_por, func.count(AlunosConfirmados.viagem_id))
         .join(Viagem, Viagem.id == AlunosConfirmados.viagem_id)
@@ -72,7 +72,7 @@ def consumo_por_politica(
     gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem ver o consumo de tickets")
     _validar_periodo(de, ate)
 
-    # O período entra na condição do join, assim política sem movimento no período aparece zerada.
+    # The period goes in the join condition, so a policy with no movement still shows as zero.
     condicao_do_join = MovimentoTicket.politica_id == PoliticaTicket.id
     for condicao in _condicao_do_periodo(de, ate):
         condicao_do_join = condicao_do_join & condicao
@@ -184,7 +184,7 @@ def consumo_por_passageiro(
             }
         )
 
-    # Quem fez viagens mas não tem movimento (ex.: política ILIMITADO) também aparece.
+    # People with trips but no movement (e.g. ILIMITADO policy) show up too.
     ja_listados = set()
     for linha in resultado:
         ja_listados.add(linha["usuario_id"])

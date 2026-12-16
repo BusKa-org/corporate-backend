@@ -1201,7 +1201,7 @@ def cancelar_viagem(user_id: str, viagem_id: str, motivo: str | None = None) -> 
 
 
 def definir_custo_da_viagem(user_id: str, viagem_id: str, custo_tickets: int) -> Viagem:
-    """Gestor muda quantos tickets uma viagem agendada custa (evento, rota longa)."""
+    """Gestor changes how many tickets a scheduled trip costs (event, long route)."""
     user = db.session.get(User, user_id)
     if not user or user.role != UserRole.GESTOR:
         raise ForbiddenError("Apenas gestores podem alterar o custo da viagem")

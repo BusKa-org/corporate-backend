@@ -27,7 +27,7 @@ DIA_DA_SEMANA = validate.Range(min=0, max=6)
 
 
 class PoliticaTicketCreateRequestSchema(BaseSchema):
-    """O alvo vem de `grupo_id` ou `usuario_id`. Sem nenhum dos dois, vale para a organização."""
+    """The target comes from `grupo_id` or `usuario_id`. With neither, it is the organization."""
 
     nome = fields.String(required=True, validate=validate.Length(min=1, max=100))
     tipo = fields.String(required=True, validate=validate.OneOf(TIPOS))
@@ -61,7 +61,7 @@ class PoliticaTicketCreateRequestSchema(BaseSchema):
 
 
 class PoliticaTicketUpdateRequestSchema(BaseSchema):
-    """Sem load_default: o que não vier no corpo continua como está. O alvo não muda."""
+    """No load_default: fields missing from the body stay as they are. The target never changes."""
 
     nome = fields.String(validate=validate.Length(min=1, max=100))
     tipo = fields.String(validate=validate.OneOf(TIPOS))
@@ -151,7 +151,7 @@ class CustoViagemRequestSchema(BaseSchema):
 
 
 class ConcessaoRequestSchema(BaseSchema):
-    """Soma tickets ao bônus de uma pessoa ou de todos os membros atuais de um grupo."""
+    """Adds tickets to the bonus of one person or of every current member of a group."""
 
     politica_id = fields.String(required=True)
     usuario_id = fields.String(load_default=None, allow_none=True)
@@ -215,7 +215,7 @@ class ConsumoPassageiroResponseSchema(BaseSchema):
 
 
 def limite_da_requisicao(padrao: int = 100) -> int:
-    """Lê `?limite=` da requisição. Valor que não é número volta ao padrão."""
+    """Reads `?limite=` from the request. A non-numeric value falls back to the default."""
     try:
         return int(request.args.get("limite", padrao))
     except ValueError:

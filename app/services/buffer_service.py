@@ -111,7 +111,7 @@ def notificar_abertura_buffer(viagem: Viagem) -> None:
     ).all()
 
     for aluno in alunos:
-        # shortcut: uma consulta de consentimento por aluno, trocar por uma única consulta quando as organizações crescerem.
+        # shortcut: one consent query per student, batch it into one query when organizations grow.
         if consentimento_service.consentimento_pendente(aluno.id):
             continue
         NotificacaoService._criar_notificacao_interna(

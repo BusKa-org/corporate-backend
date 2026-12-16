@@ -56,7 +56,7 @@ class Viagem(db.Model):
     aviso_24h_enviado = db.Column(db.Boolean, default=False, nullable=False)
     aviso_10min_enviado = db.Column(db.Boolean, default=False, nullable=False)
 
-    # Quantos tickets esta viagem custa. Copiado do horário ao gerar a viagem.
+    # How many tickets this trip costs. Copied from the timetable when the trip is generated.
     custo_tickets = db.Column(db.Integer, default=1, server_default="1", nullable=False)
     buffer_fim = db.Column(db.DateTime(timezone=True), nullable=True)
     # Created by the gestor: runs without student requests and ignores minimo_alunos.
@@ -203,7 +203,7 @@ class AlunosConfirmados(db.Model):
 
     embarcou = db.Column(db.Boolean, default=False, nullable=False)
 
-    # Política que cobrou esta confirmação e quanto cobrou. Servem para devolver uma vez só.
+    # Policy that charged this confirmation and how much, so the refund happens only once.
     politica_ticket_id = db.Column(
         UUID(as_uuid=True), db.ForeignKey("politica_ticket.id", ondelete="SET NULL")
     )

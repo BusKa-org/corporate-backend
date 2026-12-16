@@ -14,8 +14,8 @@ class TelemetriaVeiculo(db.Model):
     vehicle adapter that lives in the client repository; only ingestion and
     storage live here.
 
-    ponytail: série temporal em tabela Postgres comum. Basta para um veículo;
-    se virarem muitos, particionar por mês ou migrar para TimescaleDB.
+    shortcut: time series in a plain Postgres table, enough for one vehicle;
+    partition by month or move to TimescaleDB if the fleet grows.
     """
 
     __tablename__ = "telemetria_veiculo"

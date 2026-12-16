@@ -38,8 +38,8 @@ from app.utils.validators import validate_uuid
 
 logger = logging.getLogger(__name__)
 
-# ponytail: 10 anos, prazo geral de prescrição civil (art. 205 do Código Civil). Decisão da
-# equipe, sem validação jurídica formal. Passado o prazo, e-mail e CPF viram hashes.
+# shortcut: 10 years, the general civil limitation period (Civil Code art. 205), a team decision
+# without formal legal review; revisit once legal signs off. After it, e-mail and CPF become hashes.
 ANOS_DE_RETENCAO = 10
 LIMITE_ANONIMIZACAO_POR_EXECUCAO = 500
 EM_VIAGEM = (
@@ -55,7 +55,7 @@ def _anonimizar(user: User) -> None:
     """The only place that knows which fields hold personal data."""
     user.nome = "Usuário removido"
     user.email = f"removido-{user.id}@removido.invalid"
-    # ponytail: 40 bits do uuid, colisão vira ConflictError. Coluna cpf é única e obrigatória.
+    # shortcut: 40 bits of the uuid (cpf is unique and required), a collision is a ConflictError.
     user.cpf = f"del-{user.id.hex[:10]}"
     user.telefone = None
     user.fcm_token = None
