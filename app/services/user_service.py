@@ -7,6 +7,7 @@ from typing import Any, cast
 
 from buska_core import auth as core_auth
 from buska_core.auth.models import as_utc
+from buska_core.transaction import lock_rows
 from flask_jwt_extended import create_access_token
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import with_polymorphic
@@ -184,9 +185,7 @@ def _exigir_viagens_dentro_da_jornada(motorista: Motorista) -> None:
     """Scheduled trips still to come must fit the edited working days and hours."""
     # Same lock as exigir_motorista_ativo: a concurrent gerar_viagem sees the new hours or
     # its trip is seen here.
-    db.session.execute(
-        select(User.id).where(User.id == motorista.id).with_for_update(key_share=True)
-    )
+    lock_rows(db.session, (User.id, motorista.id))
     viagens = (
         db.session.query(Viagem.data, HorarioRota.horario_saida)
         .join(HorarioRota, Viagem.horario_rota_id == HorarioRota.id)

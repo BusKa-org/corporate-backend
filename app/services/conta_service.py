@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 
 from buska_core.auth import verify_password
 from buska_core.notifications import send_email
-from sqlalchemy import select
+from buska_core.transaction import lock_rows
 
 from app.core.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
 from app.core.transaction import transactional
@@ -118,7 +118,7 @@ def excluir_conta(user_id: str, email: str, senha: str) -> None:
     viagens_travadas = solicitacoes_service.travar_viagens_do_aluno(user_id)
 
     # FOR NO KEY UPDATE serializes two deletions without blocking FK KEY SHARE locks of inserts.
-    db.session.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
+    lock_rows(db.session, (User.id, user_id))
     user = db.session.get(User, user_id, populate_existing=True)
     if user is None or user.status == UserStatus.DELETED:
         raise NotFoundError("Usuário não encontrado")
@@ -153,7 +153,7 @@ def excluir_passageiro(gestor_id: str, aluno_id: str) -> None:
     _get_conta_gerenciavel(gestor, aluno_uuid, (UserRole.ALUNO,))
 
     viagens_travadas = solicitacoes_service.travar_viagens_do_aluno(aluno_uuid)
-    db.session.execute(select(User.id).where(User.id == aluno_uuid).with_for_update(key_share=True))
+    lock_rows(db.session, (User.id, aluno_uuid))
     user = db.session.get(User, aluno_uuid, populate_existing=True)
     if user is None or user.status == UserStatus.DELETED:
         raise NotFoundError("Usuário não encontrado")

@@ -5,8 +5,8 @@ import os
 import tempfile
 from typing import IO, Any, cast
 
+from buska_core.transaction import lock_rows
 from flask import current_app
-from sqlalchemy import select
 
 from app.core.exceptions import (
     AppError,
@@ -128,7 +128,7 @@ def update_aluno_gestor(gestor_id: str, aluno_id: str, data: dict[str, Any]) -> 
     )
     _get_conta_gerenciavel(gestor, aluno_uuid, (UserRole.ALUNO,))
     # Same lock as excluir_passageiro: an edit must not write personal data back after deletion.
-    db.session.execute(select(User.id).where(User.id == aluno_uuid).with_for_update(key_share=True))
+    lock_rows(db.session, (User.id, aluno_uuid))
     aluno = db.session.get(User, aluno_uuid, populate_existing=True)
     if aluno is None or aluno.status == UserStatus.DELETED:
         raise NotFoundError("Usuário não encontrado")
@@ -201,7 +201,7 @@ def salvar_foto(user_id: str, arquivo: IO[bytes]) -> Aluno:
     """Student uploads their own photo (used to check boarding, RF-17)."""
     # Lock the student until commit: two simultaneous uploads (PNG and JPEG) would
     # delete each other's file and the photo would vanish.
-    db.session.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
+    lock_rows(db.session, (User.id, user_id))
     aluno = db.session.get(Aluno, user_id)
     if not aluno:
         raise NotFoundError("Aluno não encontrado")
