@@ -20,8 +20,7 @@ logger = logging.getLogger(__name__)
 
 def _organizacao_da_viagem(viagem: Viagem) -> Any:
     """The route's organization; the driver's or vehicle's if the route was deleted (SET NULL)."""
-    rota = viagem.rota or (viagem.horario_rota.rota if viagem.horario_rota else None)
-    dono = rota or viagem.motorista or viagem.veiculo
+    dono = viagem.rota_efetiva or viagem.motorista or viagem.veiculo
     return dono.organizacao_id if dono else None
 
 

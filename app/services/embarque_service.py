@@ -145,7 +145,7 @@ def _materializar_pontos(viagem: Viagem) -> None:
     if viagem.pontos_visitados:
         return
 
-    rota = viagem.rota or (viagem.horario_rota.rota if viagem.horario_rota else None)
+    rota = viagem.rota_efetiva
     if not rota:
         raise ValidationError("Viagem sem circuito de pontos definido")
 

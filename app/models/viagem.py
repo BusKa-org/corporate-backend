@@ -1,11 +1,15 @@
 import uuid
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
 from .base import db
 from .enum import StatusSolicitacao, StatusViagem
+
+if TYPE_CHECKING:
+    from .rota import Rota
 
 
 class Viagem(db.Model):
@@ -71,6 +75,15 @@ class Viagem(db.Model):
     rota = relationship("Rota")
     motorista = relationship("Motorista")
     veiculo = relationship("Onibus")
+
+    @property
+    def rota_efetiva(self) -> "Rota | None":
+        # On-demand trips have no horario_rota; older fixed trips may lack rota_id.
+        if self.rota is not None:
+            return self.rota
+        if self.horario_rota is not None:
+            return self.horario_rota.rota
+        return None
 
     pontos_visitados = relationship(
         "ViagemPonto",

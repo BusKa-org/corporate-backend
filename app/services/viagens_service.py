@@ -82,19 +82,10 @@ def juntar_rota(query):
     )
 
 
-def _rota_da_viagem(viagem: Viagem) -> Rota | None:
-    # On-demand trips have no horario_rota; older fixed trips may lack rota_id.
-    if viagem.rota is not None:
-        return viagem.rota
-    if viagem.horario_rota is not None:
-        return viagem.horario_rota.rota
-    return None
-
-
 def _exigir_viagem_da_organizacao(viagem: Viagem, user: User) -> None:
     """Raise NotFoundError unless the trip's route belongs to the user's organização."""
     # 404, not 403, so trip ids do not leak across tenants.
-    rota = _rota_da_viagem(viagem)
+    rota = viagem.rota_efetiva
     if rota is None or rota.organizacao_id != user.organizacao_id:
         raise NotFoundError("Viagem não encontrada")
 
@@ -988,9 +979,7 @@ def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viag
                 )
             # Route before trip, as in update_rota: a past AGENDADA trip does not block a
             # switch-off, so the start itself must see it.
-            rota = viagem.rota
-            if rota is None and viagem.horario_rota is not None:
-                rota = viagem.horario_rota.rota
+            rota = viagem.rota_efetiva
             if rota is not None:
                 travar_e_reler_rota(rota)
                 if not rota.ligada:
@@ -1131,7 +1120,7 @@ def cancelar_viagem(user_id: str, viagem_id: str, motivo: str | None = None) -> 
 
     # Route, then trip, as in solicitar_viagem: a student joining the round either lands
     # before the cancel (and is cancelled with it) or sees the trip already cancelled.
-    rota = _rota_da_viagem(viagem)
+    rota = viagem.rota_efetiva
     if rota is not None:
         travar_rota(rota.id)
     # Locked so a FINALIZAR running at the same time cannot overwrite the cancel.

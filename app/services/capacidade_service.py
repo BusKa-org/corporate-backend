@@ -38,7 +38,7 @@ def _get_viagem(viagem_id: IdLike) -> Viagem:
 
 
 def _rota_da_viagem(viagem: Viagem) -> Rota:
-    rota = viagem.rota or (viagem.horario_rota.rota if viagem.horario_rota else None)
+    rota = viagem.rota_efetiva
     if not rota:
         raise ValidationError("Viagem sem circuito de pontos definido")
     return rota

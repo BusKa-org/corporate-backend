@@ -141,15 +141,6 @@ class ViagemListQuerySchema(PaginacaoQuerySchema):
 # ==========================================
 
 
-def _rota_da_viagem(obj):
-    # On-demand trips have no horario_rota; older fixed trips may lack rota_id.
-    if obj.rota:
-        return obj.rota
-    if obj.horario_rota:
-        return obj.horario_rota.rota
-    return None
-
-
 class MessageResponseSchema(BaseSchema):
     message = fields.String(required=True)
 
@@ -205,7 +196,7 @@ class ViagemResponseSchema(BaseSchema):
 
     def get_total_alunos(self, obj):
         """Total students enrolled in the route."""
-        rota = _rota_da_viagem(obj)
+        rota = obj.rota_efetiva
         if rota:
             return len(rota.alunos_inscritos)
         return 0
@@ -233,18 +224,18 @@ class ViagemResponseSchema(BaseSchema):
         return None
 
     def get_rota_id(self, obj):
-        rota = _rota_da_viagem(obj)
+        rota = obj.rota_efetiva
         return str(rota.id) if rota else None
 
     def get_rota_nome(self, obj):
-        rota = _rota_da_viagem(obj)
+        rota = obj.rota_efetiva
         return rota.nome if rota else None
 
     origem = fields.Method("get_origem")
     destino = fields.Method("get_destino")
 
     def get_origem(self, obj):
-        rota = _rota_da_viagem(obj)
+        rota = obj.rota_efetiva
         if rota:
             if rota.pontos_padrao and len(rota.pontos_padrao) > 0:
                 primeiro_ponto = sorted(rota.pontos_padrao, key=lambda p: p.ordem)[0]
@@ -253,7 +244,7 @@ class ViagemResponseSchema(BaseSchema):
         return None
 
     def get_destino(self, obj):
-        rota = _rota_da_viagem(obj)
+        rota = obj.rota_efetiva
         if rota:
             if rota.pontos_padrao and len(rota.pontos_padrao) > 0:
                 ultimo_ponto = sorted(rota.pontos_padrao, key=lambda p: p.ordem)[-1]
@@ -304,7 +295,7 @@ class ViagemAgendaAlunoResponseSchema(BaseSchema):
 
     def get_total_alunos(self, obj):
         """Total students subscribed to the route."""
-        rota = _rota_da_viagem(obj)
+        rota = obj.rota_efetiva
         if rota:
             from app.models.rota import RotaAluno
 
@@ -331,11 +322,11 @@ class ViagemAgendaAlunoResponseSchema(BaseSchema):
         return obj.horario_rota.sentido.name if obj.horario_rota else None
 
     def get_rota_id(self, obj):
-        rota = _rota_da_viagem(obj)
+        rota = obj.rota_efetiva
         return str(rota.id) if rota else None
 
     def get_rota_nome(self, obj):
-        rota = _rota_da_viagem(obj)
+        rota = obj.rota_efetiva
         return rota.nome if rota else None
 
     def get_status_confirmacao(self, obj):
