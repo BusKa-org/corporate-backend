@@ -44,19 +44,7 @@ def senha_como_cadastrada(senha_hash: str, senha: str) -> str:
 
 
 def login_user(data: dict[str, Any]) -> dict[str, Any]:
-    """
-    Authenticate user and return JWT token.
-
-    Args:
-        data: Login credentials (email and password)
-
-    Returns:
-        dict with token and user info
-
-    Raises:
-        UnauthorizedError: If credentials are invalid
-        ValidationError: If input data is invalid
-    """
+    """Authenticate the user and return the JWT token with the user's info."""
     email = data.get("email", "").strip()
     password = data.get("password")
 
@@ -153,21 +141,7 @@ def login_user(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def register_user(data: dict[str, Any]) -> User:
-    """
-    Register a new user (admin/dev endpoint).
-
-    Args:
-        data: User registration data
-
-    Returns:
-        User object
-
-    Raises:
-        ValidationError: If input data is invalid
-        NotFoundError: If referenced resources don't exist
-        ConflictError: If email/CPF/CNH already registered
-        AppError: If database operation fails
-    """
+    """Register a new user (admin/dev endpoint)."""
     organizacao_id = data.get("organizacao_id")
     if not organizacao_id:
         raise ValidationError("Organizacao ID is required")
@@ -202,63 +176,38 @@ def register_user(data: dict[str, Any]) -> User:
         if Motorista.query.filter_by(cnh=cnh).first():
             raise ConflictError("CNH already registered")
 
-    # Validate password
     password = validate_password(data.get("password", ""))
 
     try:
-        hashed_pw = core_auth.hash_password(password)
-
+        campos = {
+            "organizacao_id": organizacao_id,
+            "nome": data["nome"],
+            "email": email,
+            "senha_hash": core_auth.hash_password(password),
+            "telefone": data.get("telefone"),
+            "cpf": cpf_clean,
+            "role": role_enum,
+        }
+        new_user: User
         if role_enum == UserRole.ALUNO:
             new_user = Aluno(
-                organizacao_id=organizacao_id,
-                nome=data["nome"],
-                email=email,
-                senha_hash=hashed_pw,
-                telefone=data.get("telefone"),
-                cpf=cpf_clean,
-                role=role_enum,
+                **campos,
                 matricula=data.get("matricula"),
                 nome_pai=data.get("nome_pai"),
                 nome_mae=data.get("nome_mae"),
             )
         elif role_enum == UserRole.MOTORISTA:
-            new_user = Motorista(
-                organizacao_id=organizacao_id,
-                nome=data["nome"],
-                email=email,
-                senha_hash=hashed_pw,
-                telefone=data.get("telefone"),
-                cpf=cpf_clean,
-                role=role_enum,
-                cnh=data.get("cnh"),
-            )
+            new_user = Motorista(**campos, cnh=data.get("cnh"))
         elif role_enum == UserRole.GESTOR:
             new_user = Gestor(
-                organizacao_id=organizacao_id,
-                nome=data["nome"],
-                email=email,
-                senha_hash=hashed_pw,
-                telefone=data.get("telefone"),
-                cpf=cpf_clean,
-                role=role_enum,
-                matricula=data.get("matricula"),
-                salario=data.get("salario"),
+                **campos, matricula=data.get("matricula"), salario=data.get("salario")
             )
         else:
-            new_user = User(
-                organizacao_id=organizacao_id,
-                nome=data["nome"],
-                email=email,
-                senha_hash=hashed_pw,
-                telefone=data.get("telefone"),
-                cpf=cpf_clean,
-                role=role_enum,
-            )
+            new_user = User(**campos)
 
         db.session.add(new_user)
         db.session.commit()
 
-        # Audit log successful registration
         audit_logger.log_auth(
             action="register",
             user_id=str(new_user.id),
