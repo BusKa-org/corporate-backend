@@ -117,7 +117,6 @@ def login_user(data: dict[str, Any]) -> dict[str, Any]:
         identity=str(user.id), additional_claims={"role": str(user.role)}
     )
 
-    # Log successful login
     audit_logger.log_auth(
         action="login",
         user_id=str(user.id),

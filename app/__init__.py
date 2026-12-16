@@ -113,10 +113,8 @@ def create_app(
     app.config["CONVITE_PIN_BLOQUEIO_MINUTOS"] = settings.CONVITE_PIN_BLOQUEIO_MINUTOS
     app.config["INVITE_SEND_BATCH_SIZE"] = settings.INVITE_SEND_BATCH_SIZE
 
-    # Test harness and embedding hosts inject config here. Must run before
-    # anything reads config (setup_logging reads DEBUG below) and before
-    # db.init_app(): Flask-SQLAlchemy 3.1 binds engines during init_app, so a
-    # later app.config.update() would be silently ignored.
+    # Before anything reads config and before db.init_app(): Flask-SQLAlchemy 3.1
+    # binds engines there, so a later config update would be silently ignored.
     if config_overrides:
         app.config.update(config_overrides)
 
