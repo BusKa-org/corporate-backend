@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from buska_core.geo import haversine_distance_meters
 from flask import current_app
-from sqlalchemy import exists, func, select
+from sqlalchemy import Interval, and_, case, exists, func, literal, or_, select
 
 from app.core.exceptions import (
     AppError,
@@ -397,28 +397,107 @@ def exigir_motorista_ativo(motorista_id: Any, organizacao_id: Any) -> uuid.UUID:
     return motorista_uuid
 
 
-def _horario_ocupado(filtro: Any, dia: date, hora: time) -> bool:
-    """Another non-cancelled scheduled trip matching `filtro` leaves on `dia` at `hora`."""
-    # shortcut: trips have no duration, so only the same departure time clashes; use
-    # overlap once a trip has an expected end.
-    conflito = (
-        db.session.query(Viagem.id)
+def duracao_da_viagem(rota: Rota) -> timedelta:
+    """How long a trip of `rota` occupies its driver and vehicle (RF-05)."""
+    minutos = rota.duracao_estimada_minutos
+    if minutos is None:
+        minutos = current_app.config["VIAGEM_DURACAO_PADRAO_MINUTOS"]
+    return timedelta(minutes=minutos)
+
+
+def _horario_ocupado(filtro: Any, inicio: datetime, fim: datetime, excluir: Any = None) -> bool:
+    """Another trip matching `filtro` overlaps [inicio, fim), in naive local time.
+
+    Fixed trips occupy from their departure; on-demand ones (no horario_rota) from their
+    start, or creation while not started, and only while active. Both for their route's
+    duration. Lock the vehicle and driver first, so a concurrent booking is seen.
+    `excluir` is a trip id left out (the trip being re-checked).
+    """
+    fuso = current_app.config["TIMEZONE"]
+    duracao = func.coalesce(
+        Rota.duracao_estimada_minutos, current_app.config["VIAGEM_DURACAO_PADRAO_MINUTOS"]
+    ) * literal(timedelta(minutes=1), Interval)
+    inicio_outra = case(
+        (Viagem.horario_rota_id.isnot(None), Viagem.data + HorarioRota.horario_saida),
+        else_=func.timezone(fuso, func.coalesce(Viagem.inicio_real, Viagem.created_at)),
+    )
+    fixa_pendente = and_(
+        Viagem.horario_rota_id.isnot(None),
+        Viagem.status.notin_((StatusViagem.CANCELADA, StatusViagem.FINALIZADA)),
+        # Durations are at most 24 h, so only a trip of the day before or after can reach in.
+        Viagem.data.between(inicio.date() - timedelta(days=1), fim.date()),
+    )
+    sob_demanda_ativa = and_(
+        Viagem.horario_rota_id.is_(None),
+        Viagem.status.in_(ESTADOS_ATIVOS_SOB_DEMANDA),
+    )
+    consulta = juntar_rota(db.session.query(Viagem.id)).filter(
+        filtro,
+        or_(fixa_pendente, sob_demanda_ativa),
+        inicio_outra < fim,
+        inicio_outra + duracao > inicio,
+    )
+    if excluir is not None:
+        consulta = consulta.filter(Viagem.id != excluir)
+    return consulta.first() is not None
+
+
+def exigir_viagens_agendadas_sem_sobreposicao(rota: Rota) -> None:
+    """After `rota`'s duration changed: its scheduled trips must not overlap another trip.
+
+    Locks every vehicle, then every driver, of those trips. Call with the route locked.
+    """
+    db.session.flush()  # the overlap query reads the route's new duration
+    viagens = (
+        db.session.query(Viagem, HorarioRota.horario_saida)
         .join(HorarioRota, Viagem.horario_rota_id == HorarioRota.id)
         .filter(
-            filtro,
-            Viagem.data == dia,
-            HorarioRota.horario_saida == hora,
-            Viagem.status != StatusViagem.CANCELADA,
+            HorarioRota.rota_id == rota.id,
+            Viagem.status == StatusViagem.AGENDADA,
+            Viagem.data >= tempo.agora_local().date(),
         )
-        .first()
+        .all()
     )
-    return conflito is not None
+    veiculo_ids: set[Any] = set()
+    motorista_ids: set[Any] = set()
+    for viagem, _ in viagens:
+        if viagem.veiculo_id is not None:
+            veiculo_ids.add(viagem.veiculo_id)
+        if viagem.motorista_id is not None:
+            motorista_ids.add(viagem.motorista_id)
+    # Vehicles before drivers, each in id order, as in gerar_viagem.
+    for veiculo_id in sorted(veiculo_ids):
+        db.session.execute(
+            select(Onibus.id).where(Onibus.id == veiculo_id).with_for_update(key_share=True)
+        )
+    for motorista_id in sorted(motorista_ids):
+        db.session.execute(
+            select(User.id).where(User.id == motorista_id).with_for_update(key_share=True)
+        )
+    duracao = duracao_da_viagem(rota)
+    for viagem, saida in viagens:
+        inicio = datetime.combine(viagem.data, saida)
+        quando = f"{viagem.data.strftime('%d/%m/%Y')} às {saida.strftime('%H:%M')}"
+        fim = inicio + duracao
+        if viagem.motorista_id is not None and _horario_ocupado(
+            Viagem.motorista_id == viagem.motorista_id, inicio, fim, excluir=viagem.id
+        ):
+            raise ConflictError(
+                f"O motorista já tem outra viagem que se sobrepõe à de {quando} com a nova duração"
+            )
+        if viagem.veiculo_id is not None and _horario_ocupado(
+            Viagem.veiculo_id == viagem.veiculo_id, inicio, fim, excluir=viagem.id
+        ):
+            raise ConflictError(
+                f"O veículo já tem outra viagem que se sobrepõe à de {quando} com a nova duração"
+            )
 
 
 def exigir_alocacao_possivel(
-    motorista_id: uuid.UUID | None, veiculo_id: Any, dia: date, hora: time
+    motorista_id: uuid.UUID | None, veiculo_id: Any, dia: date, hora: time, duracao: timedelta
 ) -> None:
-    """The driver and the vehicle can take a trip on `dia` leaving at `hora` (local time).
+    """The driver and the vehicle can take a trip on `dia` leaving at `hora` (local time)
+    and lasting `duracao`.
 
     Only rules known in advance; on another trip, resting or paused is checked at the start.
     Lock the vehicle, then the driver (exigir_motorista_ativo), before calling it.
@@ -429,6 +508,8 @@ def exigir_alocacao_possivel(
         raise ValidationError("Não é possível gerar viagem para uma data passada")
     dia_semana = _get_dia_semana_enum(dia)
     quando = f"{dia.strftime('%d/%m/%Y')} às {hora.strftime('%H:%M')}"
+    inicio = datetime.combine(dia, hora)
+    fim = inicio + duracao
 
     if motorista_id is not None:
         motorista = db.session.get(Motorista, motorista_id)
@@ -437,16 +518,16 @@ def exigir_alocacao_possivel(
         motivo = motivo_fora_do_expediente(motorista, dia_semana, hora)
         if motivo is not None:
             raise ValidationError(motivo)
-        if _horario_ocupado(Viagem.motorista_id == motorista_id, dia, hora):
-            raise ConflictError(f"O motorista já tem outra viagem em {quando}")
+        if _horario_ocupado(Viagem.motorista_id == motorista_id, inicio, fim):
+            raise ConflictError(f"O motorista já tem outra viagem que se sobrepõe à de {quando}")
 
     if veiculo_id is not None:
         if not _veiculo_na_janela(veiculo_id, dia_semana, hora):
             raise ValidationError(
                 f"Veículo fora da janela de disponibilidade em {dia_semana.value} {quando}"
             )
-        if _horario_ocupado(Viagem.veiculo_id == veiculo_id, dia, hora):
-            raise ConflictError(f"O veículo já tem outra viagem em {quando}")
+        if _horario_ocupado(Viagem.veiculo_id == veiculo_id, inicio, fim):
+            raise ConflictError(f"O veículo já tem outra viagem que se sobrepõe à de {quando}")
 
 
 def _veiculo_na_janela(veiculo_id: Any, dia: DiaDaSemana, hora: time) -> bool:
@@ -542,7 +623,11 @@ def _gerar_viagem_garantida(user: User, rota: Rota, data_viagem: date, motorista
 
         motorista_uuid = exigir_motorista_ativo(motorista_id, rota.organizacao_id)
         exigir_alocacao_possivel(
-            motorista_uuid, rota.veiculo_padrao_id, data_viagem, tempo.agora_local().time()
+            motorista_uuid,
+            rota.veiculo_padrao_id,
+            data_viagem,
+            tempo.agora_local().time(),
+            duracao_da_viagem(rota),
         )
         viagem = Viagem(
             rota_id=rota.id,
@@ -630,7 +715,11 @@ def gerar_viagem(user_id: str, data_input: dict) -> Viagem:
         if motorista_id:
             motorista_uuid = exigir_motorista_ativo(motorista_id, rota.organizacao_id)
         exigir_alocacao_possivel(
-            motorista_uuid, rota.veiculo_padrao_id, data_viagem, horario_selecionado.horario_saida
+            motorista_uuid,
+            rota.veiculo_padrao_id,
+            data_viagem,
+            horario_selecionado.horario_saida,
+            duracao_da_viagem(rota),
         )
         nova_viagem = Viagem(
             data=data_viagem,
@@ -920,6 +1009,13 @@ def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viag
                 travar_e_reler_rota(rota)
                 if not rota.ligada:
                     raise ValidationError("Rota desligada, não é possível iniciar a viagem")
+            # Vehicle before trip, as in solicitacoes_service.travar_viagem.
+            if viagem.veiculo_id is not None:
+                db.session.execute(
+                    select(Onibus.id)
+                    .where(Onibus.id == viagem.veiculo_id)
+                    .with_for_update(key_share=True)
+                )
         # Lock the trip until commit: the driver and a gestor may act on it at the same
         # time (start, finish or cancel), and the second one must see the updated state.
         viagem = _travar_viagem(viagem.id)
@@ -931,6 +1027,9 @@ def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viag
             # Same rule as iniciar_percurso: nobody could drive or send GPS.
             if viagem.motorista_id is None:
                 raise ConflictError("Viagem sem motorista atribuído")
+            if viagem.veiculo_id is not None:
+                if buscar_viagem_ativa_do_veiculo(viagem.veiculo_id) is not None:
+                    raise ConflictError("O veículo já está em outra viagem ou rodada sob demanda")
             agora = _agora()
             # Lock the usuario row too, as exigir_motorista_ativo does, so a concurrent
             # deactivation either sees this trip or wins.

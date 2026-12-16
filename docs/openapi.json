@@ -3057,6 +3057,10 @@
           "description": "SOB_DEMANDA: duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX), padrão ROTA_BUFFER_MINUTOS_PADRAO",
           "type": "integer"
         },
+        "duracao_estimada_minutos": {
+          "description": "Quanto tempo uma viagem ocupa motorista e veículo, em minutos (1 a 1440); null usa VIAGEM_DURACAO_PADRAO_MINUTOS",
+          "type": "integer"
+        },
         "horarios": {
           "description": "Grade de horários",
           "items": {
@@ -3106,6 +3110,10 @@
       "properties": {
         "buffer_minutos": {
           "description": "SOB_DEMANDA: duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX)",
+          "type": "integer"
+        },
+        "duracao_estimada_minutos": {
+          "description": "Quanto tempo uma viagem ocupa motorista e veículo, em minutos (1 a 1440); null usa VIAGEM_DURACAO_PADRAO_MINUTOS",
           "type": "integer"
         },
         "horarios": {
@@ -3284,6 +3292,10 @@
           "description": "SOB_DEMANDA: duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX)",
           "type": "integer"
         },
+        "duracao_estimada_minutos": {
+          "description": "Quanto tempo uma viagem ocupa motorista e veículo, em minutos (1 a 1440); null usa VIAGEM_DURACAO_PADRAO_MINUTOS",
+          "type": "integer"
+        },
         "id": {
           "description": "UUID",
           "type": "string"
@@ -3335,6 +3347,10 @@
       "properties": {
         "buffer_minutos": {
           "description": "SOB_DEMANDA: duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX)",
+          "type": "integer"
+        },
+        "duracao_estimada_minutos": {
+          "description": "Quanto tempo uma viagem ocupa motorista e veículo, em minutos (1 a 1440); null usa VIAGEM_DURACAO_PADRAO_MINUTOS",
           "type": "integer"
         },
         "ligada": {
