@@ -7,8 +7,9 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from buska_core.geo import haversine_distance_meters
+from buska_core.transaction import lock_rows
 from flask import current_app
-from sqlalchemy import Interval, and_, case, exists, func, literal, or_, select
+from sqlalchemy import Interval, and_, case, exists, func, literal, or_
 
 from app.core.exceptions import (
     AppError,
@@ -214,9 +215,7 @@ def confirmar_presenca_aluno(
         )
         # A double tap waits for the first and finds the record already created (200,
         # same result) instead of hitting the PK (409).
-        db.session.execute(
-            select(User.id).where(User.id == aluno.usuario_id).with_for_update(key_share=True)
-        )
+        lock_rows(db.session, (User.id, aluno.usuario_id))
         capacidade_service.exigir_conta_ativa(aluno.usuario_id)
 
         if viagem.status == StatusViagem.EM_ANDAMENTO and not confirmacao:
@@ -384,9 +383,7 @@ def listar_pontos_embarque(user_id: str, viagem_id: str) -> list[dict]:
 def exigir_motorista_ativo(motorista_id: Any, organizacao_id: Any) -> uuid.UUID:
     """Lock the driver row first: a concurrent deactivation either sees the new work or wins."""
     motorista_uuid = validate_uuid(str(motorista_id), "ID do motorista")
-    db.session.execute(
-        select(User.id).where(User.id == motorista_uuid).with_for_update(key_share=True)
-    )
+    lock_rows(db.session, (User.id, motorista_uuid))
     motorista = db.session.get(Motorista, motorista_uuid, populate_existing=True)
     if not motorista:
         raise NotFoundError("Motorista não encontrado")
@@ -466,14 +463,11 @@ def exigir_viagens_agendadas_sem_sobreposicao(rota: Rota) -> None:
         if viagem.motorista_id is not None:
             motorista_ids.add(viagem.motorista_id)
     # Vehicles before drivers, each in id order, as in gerar_viagem.
-    for veiculo_id in sorted(veiculo_ids):
-        db.session.execute(
-            select(Onibus.id).where(Onibus.id == veiculo_id).with_for_update(key_share=True)
-        )
-    for motorista_id in sorted(motorista_ids):
-        db.session.execute(
-            select(User.id).where(User.id == motorista_id).with_for_update(key_share=True)
-        )
+    lock_rows(
+        db.session,
+        *((Onibus.id, v) for v in sorted(veiculo_ids)),
+        *((User.id, m) for m in sorted(motorista_ids)),
+    )
     duracao = duracao_da_viagem(rota)
     for viagem, saida in viagens:
         inicio = datetime.combine(viagem.data, saida)
@@ -613,11 +607,7 @@ def _gerar_viagem_garantida(user: User, rota: Rota, data_viagem: date, motorista
             raise ValidationError("Rota desligada, não é possível gerar viagens")
         if rota.veiculo_padrao_id is None:
             raise ValidationError("Rota sem veículo padrão definido")
-        db.session.execute(
-            select(Onibus.id)
-            .where(Onibus.id == rota.veiculo_padrao_id)
-            .with_for_update(key_share=True)
-        )
+        lock_rows(db.session, (Onibus.id, rota.veiculo_padrao_id))
         if buscar_viagem_ativa_do_veiculo(rota.veiculo_padrao_id) is not None:
             raise ConflictError("O veículo já tem uma rodada sob demanda em andamento")
 
@@ -706,11 +696,7 @@ def gerar_viagem(user_id: str, data_input: dict) -> Viagem:
     with transactional():
         # Vehicle before driver, as in solicitar_viagem and janelas_service: two routes
         # sharing the vehicle book the same slot one after the other.
-        db.session.execute(
-            select(Onibus.id)
-            .where(Onibus.id == rota.veiculo_padrao_id)
-            .with_for_update(key_share=True)
-        )
+        lock_rows(db.session, (Onibus.id, rota.veiculo_padrao_id))
         motorista_uuid = None
         if motorista_id:
             motorista_uuid = exigir_motorista_ativo(motorista_id, rota.organizacao_id)
@@ -1010,12 +996,7 @@ def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viag
                 if not rota.ligada:
                     raise ValidationError("Rota desligada, não é possível iniciar a viagem")
             # Vehicle before trip, as in solicitacoes_service.travar_viagem.
-            if viagem.veiculo_id is not None:
-                db.session.execute(
-                    select(Onibus.id)
-                    .where(Onibus.id == viagem.veiculo_id)
-                    .with_for_update(key_share=True)
-                )
+            lock_rows(db.session, (Onibus.id, viagem.veiculo_id))
         # Lock the trip until commit: the driver and a gestor may act on it at the same
         # time (start, finish or cancel), and the second one must see the updated state.
         viagem = _travar_viagem(viagem.id)
@@ -1033,11 +1014,7 @@ def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viag
             agora = _agora()
             # Lock the usuario row too, as exigir_motorista_ativo does, so a concurrent
             # deactivation either sees this trip or wins.
-            db.session.execute(
-                select(User.id)
-                .where(User.id == viagem.motorista_id)
-                .with_for_update(key_share=True)
-            )
+            lock_rows(db.session, (User.id, viagem.motorista_id))
             motorista = (
                 db.session.query(Motorista)
                 .filter(Motorista.id == viagem.motorista_id)
