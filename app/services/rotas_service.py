@@ -225,6 +225,8 @@ def create_rota(gestor_id: str, data: dict[str, Any]) -> Rota:
 
                     rota_ponto = RotaPonto(rota_id=rota.id, ponto_id=novo_ponto.id, ordem=ordem)
                     db.session.add(rota_ponto)
+            # A skipped stop would leave a gap in ordem.
+            _renumerar_pontos(rota.id)
 
         # No travar_rota here: the new route is invisible to other transactions until commit.
         for h_data in data.get("horarios", []):

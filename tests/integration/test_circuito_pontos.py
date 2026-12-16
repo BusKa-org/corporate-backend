@@ -103,8 +103,8 @@ def test_criar_rota_ignora_ponto_de_outra_organizacao(gestor, _db, ponto, other_
     payload = {
         "nome": "Rota com ponto alheio",
         "pontos": [
-            {"ponto_id": str(ponto.id), "ordem": 1},
-            {"ponto_id": str(ponto_alheio.id), "ordem": 2},
+            {"ponto_id": str(ponto_alheio.id), "ordem": 1},
+            {"ponto_id": str(ponto.id), "ordem": 2},
         ],
     }
     r = gestor.client.post("/v1/rotas/", json=payload)
@@ -112,6 +112,7 @@ def test_criar_rota_ignora_ponto_de_outra_organizacao(gestor, _db, ponto, other_
 
     assert _pontos_da_rota(_db, r.get_json()["id"]) == [ponto.id]
     assert _db.session.query(RotaPonto).filter_by(ponto_id=ponto_alheio.id).count() == 0
+    assert _ordens(gestor.client, r.get_json()["id"]) == [1]
 
 
 def test_criar_rota_com_pontos_da_organizacao(gestor, _db, pontos_circuito):
