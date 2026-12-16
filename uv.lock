@@ -217,8 +217,8 @@ wheels = [
 
 [[package]]
 name = "buska-core"
-version = "0.4.1"
-source = { path = "vendor/buska_core-0.4.1-py3-none-any.whl" }
+version = "0.5.0"
+source = { path = "vendor/buska_core-0.5.0-py3-none-any.whl" }
 dependencies = [
     { name = "flask" },
     { name = "flask-cors" },
@@ -229,7 +229,7 @@ dependencies = [
     { name = "sqlalchemy" },
 ]
 wheels = [
-    { filename = "buska_core-0.4.1-py3-none-any.whl", hash = "sha256:3574c3450045a291d69d67a5578f6ed933e388877e51358c51e094b37f95c79d" },
+    { filename = "buska_core-0.5.0-py3-none-any.whl", hash = "sha256:4c6a9471ef4115f2627580175819c7f0900a8ebacad5feac5ecfc06e025b09db" },
 ]
 
 [package.optional-dependencies]
@@ -1438,7 +1438,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.13.0" },
-    { name = "buska-core", extras = ["firebase", "scheduler"], path = "vendor/buska_core-0.4.1-py3-none-any.whl" },
+    { name = "buska-core", extras = ["firebase", "scheduler"], path = "vendor/buska_core-0.5.0-py3-none-any.whl" },
     { name = "firebase-admin", specifier = ">=7.2.0" },
     { name = "flask", specifier = ">=3.1.2" },
     { name = "flask-apscheduler", specifier = ">=1.13.1" },
@@ -1460,7 +1460,7 @@ requires-dist = [
 dev = [
     { name = "bandit", specifier = ">=1.9.4" },
     { name = "black", specifier = ">=26.10.1" },
-    { name = "buska-core", extras = ["testing"], path = "vendor/buska_core-0.4.1-py3-none-any.whl" },
+    { name = "buska-core", extras = ["testing"], path = "vendor/buska_core-0.5.0-py3-none-any.whl" },
     { name = "factory-boy", specifier = ">=3.3.0" },
     { name = "faker", specifier = ">=26.0.0" },
     { name = "mypy", specifier = ">=1.8.0" },
