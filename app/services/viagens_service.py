@@ -3,6 +3,7 @@
 import logging
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
+from itertools import pairwise
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -949,6 +950,83 @@ def list_viagens_motorista(user_id: str) -> list[Viagem]:
     )
 
 
+def _exigir_agendada_para_iniciar(viagem: Viagem) -> None:
+    if viagem.status != StatusViagem.AGENDADA:
+        raise ValidationError(f"Não é possível iniciar viagem com status {viagem.status.name}")
+
+
+def _travar_rota_e_veiculo_para_iniciar(viagem: Viagem) -> None:
+    _exigir_agendada_para_iniciar(viagem)
+    # Route before trip, as in update_rota: a past AGENDADA trip does not block a
+    # switch-off, so the start itself must see it.
+    rota = viagem.rota_efetiva
+    if rota is not None:
+        travar_e_reler_rota(rota)
+        if not rota.ligada:
+            raise ValidationError("Rota desligada, não é possível iniciar a viagem")
+    # Vehicle before trip, as in solicitacoes_service.travar_viagem.
+    lock_rows(db.session, (Onibus.id, viagem.veiculo_id))
+
+
+def _iniciar(viagem: Viagem) -> None:
+    """Start a trip already locked by the caller."""
+    _exigir_agendada_para_iniciar(viagem)
+    # Same rule as iniciar_percurso: nobody could drive or send GPS.
+    if viagem.motorista_id is None:
+        raise ConflictError("Viagem sem motorista atribuído")
+    if viagem.veiculo_id is not None:
+        if buscar_viagem_ativa_do_veiculo(viagem.veiculo_id) is not None:
+            raise ConflictError("O veículo já está em outra viagem ou rodada sob demanda")
+    agora = _agora()
+    # Lock the usuario row too, as exigir_motorista_ativo does, so a concurrent
+    # deactivation either sees this trip or wins.
+    lock_rows(db.session, (User.id, viagem.motorista_id))
+    motorista = (
+        db.session.query(Motorista)
+        .filter(Motorista.id == viagem.motorista_id)
+        .with_for_update(of=Motorista)
+        .populate_existing()
+        .one()
+    )
+    # A gestor may start it for the driver, so check the account is still active.
+    if motorista.status != UserStatus.ACTIVE:
+        raise ConflictError("Motorista sem cadastro ativo")
+    validar_jornada_motorista(motorista, agora)
+    motorista.descanso_ate = None
+    viagem.status = StatusViagem.EM_ANDAMENTO
+    viagem.inicio_real = agora
+
+
+def _finalizar(viagem: Viagem) -> None:
+    """Finish a trip already locked by the caller."""
+    if viagem.status != StatusViagem.EM_ANDAMENTO:
+        raise ValidationError("A viagem precisa estar em andamento para ser finalizada")
+    viagem.status = StatusViagem.FINALIZADA
+    viagem.fim_real = _agora()
+    tratar_tickets_ao_finalizar(viagem, viagem.fim_real)
+    db.session.flush()
+    if viagem.motorista is not None:
+        _gravar_descanso_apos_viagem(viagem)
+    viagem.km_real = _km_percorridos(viagem)
+
+
+def _km_percorridos(viagem: Viagem) -> float:
+    rastros = (
+        TelemetriaViagem.query.filter_by(viagem_id=viagem.id)
+        .order_by(TelemetriaViagem.timestamp.asc())
+        .all()
+    )
+    distancia_metros = 0.0
+    for anterior, atual in pairwise(rastros):
+        distancia_metros += haversine_distance_meters(
+            float(anterior.latitude),
+            float(anterior.longitude),
+            float(atual.latitude),
+            float(atual.longitude),
+        )
+    return round(distancia_metros / 1000.0, 2)
+
+
 def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viagem:
     """Start or finish a trip: only its driver or a manager of its organização may."""
     user = db.session.get(User, user_id)
@@ -973,85 +1051,15 @@ def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viag
 
     with transactional():
         if acao == "INICIAR":
-            if viagem.status != StatusViagem.AGENDADA:
-                raise ValidationError(
-                    f"Não é possível iniciar viagem com status {viagem.status.name}"
-                )
-            # Route before trip, as in update_rota: a past AGENDADA trip does not block a
-            # switch-off, so the start itself must see it.
-            rota = viagem.rota_efetiva
-            if rota is not None:
-                travar_e_reler_rota(rota)
-                if not rota.ligada:
-                    raise ValidationError("Rota desligada, não é possível iniciar a viagem")
-            # Vehicle before trip, as in solicitacoes_service.travar_viagem.
-            lock_rows(db.session, (Onibus.id, viagem.veiculo_id))
+            _travar_rota_e_veiculo_para_iniciar(viagem)
         # Lock the trip until commit: the driver and a gestor may act on it at the same
         # time (start, finish or cancel), and the second one must see the updated state.
         viagem = _travar_viagem(viagem.id)
         if acao == "INICIAR":
-            if viagem.status != StatusViagem.AGENDADA:
-                raise ValidationError(
-                    f"Não é possível iniciar viagem com status {viagem.status.name}"
-                )
-            # Same rule as iniciar_percurso: nobody could drive or send GPS.
-            if viagem.motorista_id is None:
-                raise ConflictError("Viagem sem motorista atribuído")
-            if viagem.veiculo_id is not None:
-                if buscar_viagem_ativa_do_veiculo(viagem.veiculo_id) is not None:
-                    raise ConflictError("O veículo já está em outra viagem ou rodada sob demanda")
-            agora = _agora()
-            # Lock the usuario row too, as exigir_motorista_ativo does, so a concurrent
-            # deactivation either sees this trip or wins.
-            lock_rows(db.session, (User.id, viagem.motorista_id))
-            motorista = (
-                db.session.query(Motorista)
-                .filter(Motorista.id == viagem.motorista_id)
-                .with_for_update(of=Motorista)
-                .populate_existing()
-                .one()
-            )
-            # A gestor may start it for the driver, so check the account is still active.
-            if motorista.status != UserStatus.ACTIVE:
-                raise ConflictError("Motorista sem cadastro ativo")
-            validar_jornada_motorista(motorista, agora)
-            motorista.descanso_ate = None
-            viagem.status = StatusViagem.EM_ANDAMENTO
-            viagem.inicio_real = agora
-
+            _iniciar(viagem)
             NotificacaoService.notificar_alunos_viagem_iniciada(viagem_id=viagem_id)
-
         elif acao == "FINALIZAR":
-            if viagem.status != StatusViagem.EM_ANDAMENTO:
-                raise ValidationError("A viagem precisa estar em andamento para ser finalizada")
-            viagem.status = StatusViagem.FINALIZADA
-            viagem.fim_real = _agora()
-            tratar_tickets_ao_finalizar(viagem, viagem.fim_real)
-            db.session.flush()
-            if viagem.motorista is not None:
-                _gravar_descanso_apos_viagem(viagem)
-
-            rastros = (
-                TelemetriaViagem.query.filter_by(viagem_id=viagem.id)
-                .order_by(TelemetriaViagem.timestamp.asc())
-                .all()
-            )
-
-            km_total = 0.0
-            if len(rastros) > 1:
-                distancia_metros = 0.0
-                for i in range(len(rastros) - 1):
-                    p1 = rastros[i]
-                    p2 = rastros[i + 1]
-                    distancia_metros += haversine_distance_meters(
-                        float(p1.latitude),
-                        float(p1.longitude),
-                        float(p2.latitude),
-                        float(p2.longitude),
-                    )
-                km_total = round(distancia_metros / 1000.0, 2)
-
-            viagem.km_real = km_total
+            _finalizar(viagem)
         else:
             raise ValidationError("Ação inválida. Use INICIAR ou FINALIZAR")
 
