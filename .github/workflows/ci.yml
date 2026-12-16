@@ -664,6 +664,7 @@ jobs:
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
           MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
           MAIL_USE_TLS: ${{ secrets.MAIL_USE_TLS }}
+          MAIL_SENDER_NAME: ${{ vars.MAIL_SENDER_NAME || 'BusKá' }}
           FRONTEND_URL: ${{ secrets.FRONTEND_URL }}
           CORS_ORIGINS: ${{ secrets.CORS_ORIGINS }}
           FIREBASE_CREDENTIALS: ${{ secrets.FIREBASE_CREDENTIALS }}
@@ -686,6 +687,7 @@ jobs:
           MAIL_USERNAME=${MAIL_USERNAME}
           MAIL_PASSWORD=${MAIL_PASSWORD}
           MAIL_USE_TLS=${MAIL_USE_TLS:-true}
+          MAIL_SENDER_NAME=${MAIL_SENDER_NAME}
           FRONTEND_URL=${FRONTEND_URL}
           CORS_ORIGINS=${CORS_ORIGINS}
           FIREBASE_CREDENTIALS=${FIREBASE_CREDENTIALS}

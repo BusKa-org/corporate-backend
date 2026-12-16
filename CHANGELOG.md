@@ -157,7 +157,7 @@ All notable changes to this project will be documented in this file.
   returns a new `token` and revokes every token issued before the change (401
   `TOKEN_REVOKED`); a wrong current password is 400 (was 401).
 - buska-core bumped to v0.5.0: e-mails carry `Date` and `Message-ID` headers and a
-  `From` display name (optional `MAIL_SENDER_NAME`, not wired into deploy yet); single-row id
+  `From` display name (`MAIL_SENDER_NAME`, default `BusKá`, passed by the deploy files); single-row id
   locks use its `lock_rows`.
 
 ### Removed
