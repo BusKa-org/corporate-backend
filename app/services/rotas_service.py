@@ -205,6 +205,11 @@ def create_rota(gestor_id: str, data: dict[str, Any]) -> Rota:
                     if not existing_ponto:
                         logger.warning(f"Ponto {ponto_id} not found, skipping")
                         continue
+                    if existing_ponto.organizacao_id != rota.organizacao_id:
+                        logger.warning(
+                            f"Point {ponto_id} belongs to different organizacao, skipping"
+                        )
+                        continue
                     rota_ponto = RotaPonto(rota_id=rota.id, ponto_id=ponto_id, ordem=ordem)
                     db.session.add(rota_ponto)
                 elif "latitude" in p_data and "longitude" in p_data:
