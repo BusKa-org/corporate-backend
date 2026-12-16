@@ -212,7 +212,6 @@ def fechar_buffers_expirados() -> int:
             )
             continue
 
-        # RF-15, secondary flow 1, also for gestor trips: no route declared, no trip.
         if solicitacoes_service.cancelar_se_sem_passageiros(viagem):
             continue
 

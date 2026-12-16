@@ -345,7 +345,6 @@ def test_ultimo_passageiro_desiste_depois_do_inicio_e_cancela_viagem(
     assert r.status_code == 200, r.get_data(as_text=True)
     assert r.get_json()["status"] == "DESISTENCIA"
     assert r.get_json()["viagem"]["status"] == "CANCELADA"
-    # One notice for the dropout, one for the cancelled trip.
     assert _notificacoes(motorista.user.id) == 2
 
 

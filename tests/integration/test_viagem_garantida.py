@@ -96,7 +96,6 @@ def test_ultimo_passageiro_sai_no_buffer_e_o_fechamento_cancela_garantida(
     _declarar(aluno, viagem_id, p1, p3)
 
     assert aluno.client.delete(f"/v1/viagens/{viagem_id}/solicitacao").status_code == 200
-    # The seat stays open for the rest of the round (RF-19).
     assert _status(_db, viagem_id) == StatusViagem.BUFFER_ABERTO
 
     relogio.avancar(minutes=circuito.buffer_minutos + 1)
@@ -186,7 +185,6 @@ def test_garantida_sem_horario_finaliza_e_cancela_com_tickets_ativos(
     assert _db.session.get(Viagem, viagem_id).horario_rota_id is None
     assert _db.session.get(Viagem, viagem_id).custo_tickets == 1
     assert motorista.client.post(f"/v1/viagens/{viagem_id}/iniciar-percurso").status_code == 200
-    # With nobody on board the buffer close would cancel the trip.
     _declarar(aluno, viagem_id, p1, p3)
     relogio.avancar(minutes=rota_sob_demanda.buffer_minutos + 1)
     assert buffer_service.fechar_buffers_expirados() == 1

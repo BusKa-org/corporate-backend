@@ -374,7 +374,6 @@ def cancelar_na_viagem_travada(aluno: Aluno, viagem: Viagem) -> SolicitacaoViage
     solicitacao.status = StatusSolicitacao.CANCELADA
     db.session.flush()
 
-    # In the buffer the seat stays open for others (RF-19); the buffer close decides (RF-15).
     if viagem.status == StatusViagem.SOLICITADA:
         cancelar_se_sem_passageiros(viagem)
 

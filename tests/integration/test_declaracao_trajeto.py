@@ -128,7 +128,6 @@ def test_desistir_depois_da_partida_tira_da_lista_de_embarque(
 ):
     p1, _, p3, p4 = pontos_circuito
     assert _declarar(aluno, buffer, p1, p3).status_code == 200
-    # A second passenger keeps the trip running after the dropout.
     outro = _passageiro(client, app, _db, organizacao)
     reservar_trajeto(_db, buffer, outro.user.id, p3.id, p4.id)
     buffer.buffer_fim = buffer.buffer_fim - timedelta(minutes=10)

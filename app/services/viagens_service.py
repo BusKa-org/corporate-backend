@@ -1120,7 +1120,6 @@ def obter_viagem_gestor(user_id: str, viagem_id: str) -> Viagem:
 def marcar_cancelada(viagem: Viagem) -> None:
     """Set the trip CANCELADA, without commit, closing the driver's time if it had started."""
     viagem.status = StatusViagem.CANCELADA
-    # A started trip counts toward the driver's driving time, so it needs an end too.
     if viagem.inicio_real and not viagem.fim_real:
         viagem.fim_real = _agora()
         db.session.flush()
