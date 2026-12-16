@@ -1117,6 +1117,17 @@ def obter_viagem_gestor(user_id: str, viagem_id: str) -> Viagem:
     return viagem
 
 
+def marcar_cancelada(viagem: Viagem) -> None:
+    """Set the trip CANCELADA, without commit, closing the driver's time if it had started."""
+    viagem.status = StatusViagem.CANCELADA
+    # A started trip counts toward the driver's driving time, so it needs an end too.
+    if viagem.inicio_real and not viagem.fim_real:
+        viagem.fim_real = _agora()
+        db.session.flush()
+        if viagem.motorista is not None:
+            _gravar_descanso_apos_viagem(viagem)
+
+
 def cancelar_viagem(user_id: str, viagem_id: str, motivo: str | None = None) -> dict[str, Any]:
     """Cancel a trip and notify its students and driver, with the gestor's optional reason."""
     user = db.session.get(User, user_id)
@@ -1145,13 +1156,7 @@ def cancelar_viagem(user_id: str, viagem_id: str, motivo: str | None = None) -> 
         complemento_motivo = f" Motivo: {motivo}"
 
     try:
-        viagem.status = StatusViagem.CANCELADA
-        # A started trip counts toward the driver's driving time, so it needs an end too.
-        if viagem.inicio_real and not viagem.fim_real:
-            viagem.fim_real = _agora()
-            db.session.flush()
-            if viagem.motorista is not None:
-                _gravar_descanso_apos_viagem(viagem)
+        marcar_cancelada(viagem)
 
         confirmados = AlunosConfirmados.query.filter_by(viagem_id=viagem.id, confirmacao=True).all()
         devolver_a_todos_os_confirmados(viagem, datetime.now(UTC))
