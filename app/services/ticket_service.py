@@ -1,7 +1,7 @@
-"""Tickets de viagem: qual política vale, cobrar na confirmação e devolver.
+"""Trip tickets: which policy applies, charging on confirmation and refunding.
 
-A conta do saldo (recarga e janela) fica em `ticket_saldo.py`. Aqui entram o banco e as
-regras de quando cobrar e quando devolver. Quem chama é responsável pela transação.
+Balance math (refill and window) lives in `ticket_saldo.py`. This module holds the database
+side and the rules for when to charge and refund. The caller owns the transaction.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -25,7 +25,7 @@ from app.utils import audit_logger, validate_uuid
 
 
 def avisar_passageiro(usuario_id, titulo: str, mensagem: str) -> None:
-    """Notificação interna, e push se houver token. Respeita quem desligou as notificações."""
+    """In-app notification, plus push if there is a token. Skips users who opted out."""
     usuario = db.session.get(User, usuario_id)
     if usuario is None or not usuario.receber_notificacoes:
         return
@@ -42,7 +42,7 @@ def _recarrega(politica: PoliticaTicket) -> bool:
 
 
 def _casa_com_a_viagem(politica: PoliticaTicket, viagem, horario) -> bool:
-    """Vigência, rota, sentido e faixa de horário. Campo nulo vale para qualquer viagem."""
+    """Validity, route, direction and time range. A null field matches any trip."""
     if politica.vigencia_inicio is not None and viagem.data < politica.vigencia_inicio:
         return False
     if politica.vigencia_fim is not None and viagem.data > politica.vigencia_fim:
@@ -59,7 +59,7 @@ def _casa_com_a_viagem(politica: PoliticaTicket, viagem, horario) -> bool:
 
 
 def _mais_generosa(candidatas: list[PoliticaTicket]) -> PoliticaTicket:
-    """ILIMITADO vence. Entre as demais, vence o maior teto."""
+    """ILIMITADO wins. Among the others, the highest cap wins."""
     escolhida = candidatas[0]
     for politica in candidatas:
         if politica.tipo == TipoPoliticaTicket.ILIMITADO:
@@ -70,7 +70,7 @@ def _mais_generosa(candidatas: list[PoliticaTicket]) -> PoliticaTicket:
 
 
 def _grupos_do_passageiro(usuario_id) -> list:
-    """Grupos ativos em que a pessoa tem vínculo aberto. Quem está num subgrupo conta no pai."""
+    """Active groups the person has an open membership in. Subgroup members count in the parent."""
     vinculos = GrupoMembro.query.filter(
         GrupoMembro.usuario_id == usuario_id, GrupoMembro.data_fim.is_(None)
     ).all()
@@ -88,7 +88,7 @@ def _grupos_do_passageiro(usuario_id) -> list:
 
 
 def _politicas_por_nivel(aluno) -> list[list[PoliticaTicket]]:
-    """Políticas do passageiro na ordem de precedência: pessoa, grupo, organização."""
+    """The passenger's policies in precedence order: person, group, organization."""
     da_pessoa = PoliticaTicket.query.filter_by(usuario_id=aluno.usuario_id).all()
 
     do_grupo: list[PoliticaTicket] = []
@@ -106,7 +106,7 @@ def _politicas_por_nivel(aluno) -> list[list[PoliticaTicket]]:
 
 
 def escolher_politica(aluno, viagem, horario) -> PoliticaTicket | None:
-    """Vale o primeiro nível que tem política casando com a viagem."""
+    """The first level with a policy matching the trip wins."""
     for nivel in _politicas_por_nivel(aluno):
         candidatas: list[PoliticaTicket] = []
         for politica in nivel:
@@ -118,8 +118,7 @@ def escolher_politica(aluno, viagem, horario) -> PoliticaTicket | None:
 
 
 def _saldo_atual(usuario_id, politica: PoliticaTicket, agora: datetime) -> SaldoTicket:
-    """Linha de saldo travada para escrita, já com a recarga ou a janela aplicada."""
-    # Insert-if-missing first, so two first-time spends never both insert the same key.
+    """Balance row locked for writing, with the refill or window already applied."""
     db.session.execute(
         insert(SaldoTicket)
         .values(
@@ -135,7 +134,7 @@ def _saldo_atual(usuario_id, politica: PoliticaTicket, agora: datetime) -> Saldo
     saldo = db.session.get(
         SaldoTicket, (usuario_id, politica.id), with_for_update=True, populate_existing=True
     )
-    assert saldo is not None  # just inserted, or already there
+    assert saldo is not None
 
     quantidade, referencia_em = calcular_saldo(
         politica, saldo.quantidade, saldo.referencia_em, agora
@@ -174,7 +173,7 @@ def _validar_antecedencia(politica: PoliticaTicket, inicio: datetime, agora: dat
 
 
 def _tirar(saldo: SaldoTicket, politica: PoliticaTicket, quantidade: int, agora: datetime) -> int:
-    """Tira do bônus primeiro e depois da quantidade. Devolve quanto saiu de fato."""
+    """Takes from the bonus first, then from `quantidade`. Returns how much was actually taken."""
     tirado = min(quantidade, saldo.bonus + saldo.quantidade)
     estava_cheio = saldo.quantidade >= politica.teto
 
@@ -182,19 +181,16 @@ def _tirar(saldo: SaldoTicket, politica: PoliticaTicket, quantidade: int, agora:
     saldo.bonus -= do_bonus
     saldo.quantidade -= tirado - do_bonus
 
-    # O relógio da recarga recomeça quando o primeiro ticket sai de um saldo cheio.
     if estava_cheio and saldo.quantidade < politica.teto:
         saldo.referencia_em = agora
     return tirado
 
 
 def cobrar_confirmacao(aluno, viagem, horario, registro: AlunosConfirmados, agora: datetime):
-    """Gasta os tickets da viagem. Sem política aplicável, não cobra nada."""
-    # Lock the record so two concurrent confirms cannot both charge.
+    """Spends the trip's tickets. With no applicable policy, charges nothing."""
     db.session.flush()
     db.session.refresh(registro, with_for_update=True)
     if registro.politica_ticket_id is not None or registro.confirmacao:
-        # Já pagou, ou já estava confirmada (sem política na época): confirmar de novo não cobra.
         return
 
     politica = escolher_politica(aluno, viagem, horario)
@@ -220,7 +216,6 @@ def cobrar_confirmacao(aluno, viagem, horario, registro: AlunosConfirmados, agor
     registrar_movimento(aluno.usuario_id, politica.id, viagem.id, TipoMovimentoTicket.GASTO, custo)
 
     if saldo.quantidade + saldo.bonus == 0:
-        # A tarefa de recarga avisa quando voltar a ter ticket.
         saldo.aguardando_aviso = _recarrega(politica)
         avisar_passageiro(
             aluno.usuario_id,
@@ -230,13 +225,13 @@ def cobrar_confirmacao(aluno, viagem, horario, registro: AlunosConfirmados, agor
 
 
 def _travar(registro: AlunosConfirmados) -> None:
-    """Trava o registro para que dois reembolsos concorrentes não devolvam duas vezes."""
+    """Locks the record so two concurrent refunds never refund twice."""
     db.session.flush()
     db.session.refresh(registro, with_for_update=True)
 
 
 def _cobrado_na_janela_atual(registro, politica: PoliticaTicket, viagem, agora: datetime) -> bool:
-    """COTA: só devolve se a cobrança é da janela de agora. Sem movimento, devolve."""
+    """COTA: refunds only if the charge is from the current window. With no movement, refunds."""
     gasto_em = (
         db.session.query(MovimentoTicket.created_at)
         .filter_by(
@@ -257,9 +252,9 @@ def _cobrado_na_janela_atual(registro, politica: PoliticaTicket, viagem, agora: 
 def devolver_tickets(
     registro: AlunosConfirmados, viagem, agora: datetime, manter_vinculo: bool = False
 ) -> None:
-    """Devolve o que a confirmação pagou. A parte que passa do teto vai para o bônus.
+    """Refunds what the confirmation paid. The part above the cap goes to the bonus.
 
-    manter_vinculo: a viagem foi feita, então a política continua ligada para o relatório.
+    manter_vinculo: the trip happened, so the policy stays linked for the report.
     """
     _travar(registro)
     if registro.politica_ticket_id is None:
@@ -270,10 +265,8 @@ def devolver_tickets(
     if not manter_vinculo:
         registro.politica_ticket_id = None
     registro.tickets_gastos = 0
-    # ILIMITADO (política trocada depois da cobrança) não tem teto nem saldo.
     if politica is None or politica.tipo == TipoPoliticaTicket.ILIMITADO or gastos == 0:
         return
-    # COTA: ticket de janela que já virou não volta, senão viraria bônus eterno.
     if politica.tipo == TipoPoliticaTicket.COTA and not _cobrado_na_janela_atual(
         registro, politica, viagem, agora
     ):
@@ -291,7 +284,7 @@ def devolver_tickets(
 
 
 def devolver_ao_desmarcar(registro: AlunosConfirmados, viagem, agora: datetime) -> None:
-    """Passageiro desmarca. Se faltar menos que o prazo da política, o ticket se perde."""
+    """Passenger cancels. If less time is left than the policy's deadline, the ticket is lost."""
     _travar(registro)
     if registro.politica_ticket_id is None:
         return
@@ -317,7 +310,7 @@ def devolver_ao_desmarcar(registro: AlunosConfirmados, viagem, agora: datetime) 
 
 
 def devolver_a_todos_os_confirmados(viagem, agora: datetime) -> None:
-    """Viagem cancelada pelo gestor: todo mundo recupera o que pagou."""
+    """Trip cancelled by the gestor: everyone gets back what they paid."""
     registros = AlunosConfirmados.query.filter(
         AlunosConfirmados.viagem_id == viagem.id,
         AlunosConfirmados.politica_ticket_id.isnot(None),
@@ -327,7 +320,7 @@ def devolver_a_todos_os_confirmados(viagem, agora: datetime) -> None:
 
 
 def _registrar_no_show(registro: AlunosConfirmados, politica: PoliticaTicket, viagem, agora):
-    """Quem confirmou e não embarcou perde o ticket gasto e paga a penalidade da política."""
+    """Whoever confirmed and did not board loses the spent ticket and pays the policy's penalty."""
     if politica.tipo == TipoPoliticaTicket.ILIMITADO:
         return
 
@@ -346,8 +339,8 @@ def _registrar_no_show(registro: AlunosConfirmados, politica: PoliticaTicket, vi
 
 
 def tratar_tickets_ao_finalizar(viagem, agora: datetime) -> None:
-    """Viagem finalizada. Quem embarcou recebe de volta se a política devolve ao finalizar.
-    Quem confirmou e não embarcou é registrado como no-show."""
+    """Trip finished. Boarded passengers get a refund if the policy refunds on finish.
+    Confirmed passengers who did not board are recorded as no-shows."""
     registros = AlunosConfirmados.query.filter(
         AlunosConfirmados.viagem_id == viagem.id,
         AlunosConfirmados.confirmacao.is_(True),
@@ -363,7 +356,7 @@ def tratar_tickets_ao_finalizar(viagem, agora: datetime) -> None:
             devolver_tickets(registro, viagem, agora, manter_vinculo=True)
 
 
-# ─── Políticas (gestor) ────────────────────────────────────────────────────────
+# ─── Policies (gestor) ─────────────────────────────────────────────────────────
 
 CAMPOS_SIMPLES = (
     "nome",
@@ -555,7 +548,7 @@ def obter_politica(gestor_id: str, politica_id: str) -> PoliticaTicket:
 
 
 def atualizar_politica(gestor_id: str, politica_id: str, dados: dict[str, Any]) -> PoliticaTicket:
-    """Muda só os campos enviados. O alvo (organização, grupo ou pessoa) não muda."""
+    """Changes only the fields sent. The target (organization, group or person) never changes."""
     gestor = user_service._get_gestor_or_403(
         gestor_id, "Apenas gestores podem editar políticas de ticket"
     )
@@ -584,7 +577,6 @@ def apagar_politica(gestor_id: str, politica_id: str) -> None:
     if com_historico is not None:
         raise ConflictError("Política com histórico não se apaga. Encerre com vigencia_fim")
 
-    # A charge landing after the check above makes the FK fail; transactional() maps it to 409.
     with transactional():
         db.session.delete(politica)
 
@@ -596,11 +588,11 @@ def apagar_politica(gestor_id: str, politica_id: str) -> None:
     )
 
 
-# ─── Saldo do passageiro ───────────────────────────────────────────────────────
+# ─── Passenger balance ─────────────────────────────────────────────────────────
 
 
 def listar_saldos_do_aluno(user_id: str) -> list[dict[str, Any]]:
-    """Uma linha por política vigente do passageiro, de todos os níveis. Só lê, não grava."""
+    """One row per active policy of the passenger, at every level. Read only."""
     aluno = db.session.get(Aluno, user_id)
     if aluno is None:
         raise ForbiddenError("Acesso restrito a passageiros")
@@ -665,11 +657,11 @@ def listar_saldos_do_passageiro(gestor_id: str, aluno_id: str) -> list[dict[str,
     return listar_saldos_do_aluno(str(aluno.usuario_id))
 
 
-# ─── Concessão manual e histórico ──────────────────────────────────────────────
+# ─── Manual grants and history ─────────────────────────────────────────────────
 
 
 def _membros_atuais(grupo: Grupo) -> list:
-    """Quem tem vínculo aberto no grupo ou nos subgrupos dele."""
+    """People with an open membership in the group or its subgroups."""
     grupo_ids = [grupo.id]
     for filho in Grupo.query.filter(Grupo.grupo_pai_id == grupo.id).all():
         grupo_ids.append(filho.id)
@@ -725,7 +717,6 @@ def conceder_tickets(gestor_id: str, dados: dict[str, Any]) -> dict[str, Any]:
                 )
             )
 
-    # After the commit, so the saldo locks are not held while notifying.
     for destinatario in destinatarios:
         avisar_passageiro(
             destinatario,

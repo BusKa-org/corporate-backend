@@ -135,9 +135,37 @@ def list_my_rotas(user_id: str) -> list[Rota]:
             return []
 
 
+def _vincular_ponto_novo_ou_existente(rota: Rota, p_data: dict[str, Any]) -> None:
+    """Link an existing ponto by `ponto_id`, or create one from its coordinates."""
+    ponto_id = p_data.get("ponto_id")
+    ordem = p_data.get("ordem", 0)
+
+    if ponto_id:
+        existing_ponto = db.session.get(Ponto, ponto_id)
+        if not existing_ponto:
+            logger.warning(f"Ponto {ponto_id} not found, skipping")
+            return
+        if existing_ponto.organizacao_id != rota.organizacao_id:
+            logger.warning(f"Point {ponto_id} belongs to different organizacao, skipping")
+            return
+    elif "latitude" in p_data and "longitude" in p_data:
+        novo_ponto = Ponto(
+            organizacao_id=rota.organizacao_id,
+            latitude=p_data["latitude"],
+            longitude=p_data["longitude"],
+            apelido=p_data.get("apelido", f"Ponto {ordem}"),
+        )
+        db.session.add(novo_ponto)
+        db.session.flush()
+        ponto_id = novo_ponto.id
+    else:
+        return
+
+    db.session.add(RotaPonto(rota_id=rota.id, ponto_id=ponto_id, ordem=ordem))
+
+
 def create_rota(gestor_id: str, data: dict[str, Any]) -> Rota:
-    """
-    Create a new route with optional points and schedules.
+    """Create a new route with optional points and schedules.
 
     Raises: ForbiddenError, ValidationError, AppError
     """
@@ -155,26 +183,22 @@ def create_rota(gestor_id: str, data: dict[str, Any]) -> Rota:
         if data.get("horarios"):
             raise ValidationError("Rotas sob demanda não possuem grade de horários")
         buffer_minutos = data.get("buffer_minutos")
+        if buffer_minutos is None:
+            buffer_minutos = current_app.config["ROTA_BUFFER_MINUTOS_PADRAO"]
         prazo_inicio_minutos = data.get("prazo_inicio_minutos")
+        if prazo_inicio_minutos is None:
+            prazo_inicio_minutos = current_app.config["ROTA_PRAZO_INICIO_MINUTOS_PADRAO"]
         parametros = {
             "buffer_minutos": buffer_minutos,
             "prazo_inicio_minutos": prazo_inicio_minutos,
         }
-        if buffer_minutos is None:
-            parametros["buffer_minutos"] = current_app.config["ROTA_BUFFER_MINUTOS_PADRAO"]
-        if prazo_inicio_minutos is None:
-            parametros["prazo_inicio_minutos"] = current_app.config[
-                "ROTA_PRAZO_INICIO_MINUTOS_PADRAO"
-            ]
     elif any(data.get(k) is not None for k in PARAMETROS_SOB_DEMANDA):
         raise ValidationError("Parâmetros de buffer só se aplicam a rotas sob demanda")
 
     try:
-        # Vehicle before driver, as in solicitar_viagem and janelas_service.
         veiculo_id = data.get("veiculo_padrao_id") or None
         if veiculo_id:
             veiculo_id = _exigir_onibus_da_organizacao(veiculo_id, user.organizacao_id)
-        # If a driver creates a route, automatically assign themselves as the default driver
         motorista_id = data.get("motorista_padrao_id") or None
         if not motorista_id and user.role == UserRole.MOTORISTA:
             motorista_id = user.id
@@ -194,41 +218,11 @@ def create_rota(gestor_id: str, data: dict[str, Any]) -> Rota:
         db.session.add(rota)
         db.session.flush()
 
-        if "pontos" in data:
-            for p_data in data["pontos"]:
-                ponto_id = p_data.get("ponto_id")
-                ordem = p_data.get("ordem", 0)
+        for p_data in data.get("pontos", []):
+            _vincular_ponto_novo_ou_existente(rota, p_data)
 
-                if ponto_id:
-                    # Link an existing ponto by ID
-                    existing_ponto = db.session.get(Ponto, ponto_id)
-                    if not existing_ponto:
-                        logger.warning(f"Ponto {ponto_id} not found, skipping")
-                        continue
-                    if existing_ponto.organizacao_id != rota.organizacao_id:
-                        logger.warning(
-                            f"Point {ponto_id} belongs to different organizacao, skipping"
-                        )
-                        continue
-                    rota_ponto = RotaPonto(rota_id=rota.id, ponto_id=ponto_id, ordem=ordem)
-                    db.session.add(rota_ponto)
-                elif "latitude" in p_data and "longitude" in p_data:
-                    # Create a brand-new ponto from coordinates
-                    novo_ponto = Ponto(
-                        organizacao_id=user.organizacao_id,
-                        latitude=p_data["latitude"],
-                        longitude=p_data["longitude"],
-                        apelido=p_data.get("apelido", f"Ponto {ordem}"),
-                    )
-                    db.session.add(novo_ponto)
-                    db.session.flush()
+        _renumerar_pontos(rota.id)
 
-                    rota_ponto = RotaPonto(rota_id=rota.id, ponto_id=novo_ponto.id, ordem=ordem)
-                    db.session.add(rota_ponto)
-            # A skipped stop would leave a gap in ordem.
-            _renumerar_pontos(rota.id)
-
-        # No travar_rota here: the new route is invisible to other transactions until commit.
         for h_data in data.get("horarios", []):
             _garantir_horario_nao_duplicado(
                 rota.id, h_data["horario_saida"], h_data["sentido"], h_data["dias"]
@@ -264,7 +258,6 @@ def add_ponto(gestor_id: str, rota_id: str, data: dict[str, Any]) -> None:
     garantir_rota_sem_viagem_ativa(rota.id)
 
     try:
-        # Clear existing route points (replacing with new set)
         RotaPonto.query.filter_by(rota_id=rota.id).delete()
         db.session.flush()
 
@@ -305,7 +298,6 @@ def add_ponto(gestor_id: str, rota_id: str, data: dict[str, Any]) -> None:
                 novo_rota_ponto = RotaPonto(rota_id=rota.id, ponto_id=ponto.id, ordem=ordem)
                 db.session.add(novo_rota_ponto)
 
-        # Close the gaps left by the stops skipped above.
         _renumerar_pontos(rota.id)
 
         db.session.commit()
@@ -371,7 +363,6 @@ def _exigir_onibus_da_organizacao(onibus_id: Any, organizacao_id: Any) -> Any:
     Raises: ValidationError, NotFoundError
     """
     onibus_uuid = validate_uuid(str(onibus_id), "ID do ônibus")
-    # Same 404 for another organization's vehicle, so its ids do not leak.
     linha = db.session.execute(
         select(Onibus.id)
         .where(Onibus.id == onibus_uuid, Onibus.organizacao_id == organizacao_id)
@@ -719,8 +710,6 @@ def update_rota(user_id: str, rota_id: str, data: dict[str, Any]) -> Rota:
     if rota.tipo != TipoViagem.SOB_DEMANDA and any(k in data for k in PARAMETROS_SOB_DEMANDA):
         raise ValidationError("Parâmetros de buffer só se aplicam a rotas sob demanda")
 
-    # Same lock as trip generation, so no trip is created between the checks below and the
-    # commit. Taken before the driver and vehicle locks, as in delete_motorista/delete_onibus.
     travar_e_reler_rota(rota)
 
     if data.get("ligada") is False:
@@ -750,7 +739,6 @@ def update_rota(user_id: str, rota_id: str, data: dict[str, Any]) -> Rota:
             rota.nome = data.get("nome")
             updated_fields.append("nome")
 
-        # Vehicle before driver, as in solicitar_viagem and janelas_service.
         if "veiculo_padrao_id" in data:
             veiculo_id = data.get("veiculo_padrao_id") or None
             if veiculo_id:
@@ -847,7 +835,6 @@ def delete_rota(user_id: str, rota_id: str) -> None:
     try:
         rota_nome = rota.nome
 
-        # The trip FKs are SET NULL: deleting would wipe route, time and direction of past trips.
         if viagens_da_rota.first():
             rota.ativa = False
             for horario in rota.grade_horarios:
