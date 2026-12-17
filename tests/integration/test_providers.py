@@ -38,11 +38,11 @@ def test_plugin_adiciona_filtro_e_campo_na_lista_de_alunos(
     assert gestor.client.get("/v1/alunos/").get_json()["total"] == 2
 
 
-def test_app_registra_os_providers_sob_demanda(app):
-    assert "negacoes_por_ponto" in providers.dashboard_indicators
-    assert "sob_demanda" in providers.dropout_sources
-    assert "solicitantes" in providers.trip_recipients
-    assert "sob_demanda" in providers.driver_passenger_checks
+def test_sem_plugin_o_produto_nao_registra_providers(app):
+    assert providers.dashboard_indicators == {}
+    assert providers.dropout_sources == {}
+    assert providers.trip_recipients == {}
+    assert providers.driver_passenger_checks == {}
 
 
 def test_servicos_genericos_nao_consultam_solicitacoes():

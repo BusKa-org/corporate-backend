@@ -75,7 +75,7 @@ EXCLUDED_TABLES = {"spatial_ref_sys", "topology", "layer", "apscheduler_jobs"}
 # no model for them. projeto and parametros_operacao were created by product
 # revisions and later moved to the ParqueTec plugin; the tables stay in the
 # database. A plugin migrations package lists its own tables in OWNED_TABLES.
-PLUGIN_TABLES = {"projeto", "parametros_operacao"}
+PLUGIN_TABLES = {"projeto", "parametros_operacao", "solicitacao_viagem", "janela_disponibilidade"}
 for package in plugin_migrations:
     PLUGIN_TABLES.update(getattr(package, "OWNED_TABLES", ()))
 

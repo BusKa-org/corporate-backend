@@ -6,9 +6,9 @@ from app.api.contracts.ponto_contract import register_models as register_ponto_m
 from app.models.enum import TipoViagem
 
 TIPOS_VIAGEM = [t.value for t in TipoViagem]
-BUFFER_DESC = "SOB_DEMANDA: duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX)"
+BUFFER_DESC = "Duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX), se o tipo usar"
 PRAZO_DESC = (
-    "SOB_DEMANDA: prazo do motorista para iniciar, em minutos "
+    "Prazo do motorista para iniciar, em minutos, se o tipo usar "
     "(1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)"
 )
 DURACAO_DESC = (
@@ -56,12 +56,8 @@ def register_models(api):
         {
             "nome": fields.String(required=True, description="Nome da rota"),
             "tipo": fields.String(enum=TIPOS_VIAGEM, description="Padrão: FIXA"),
-            "buffer_minutos": fields.Integer(
-                description=f"{BUFFER_DESC}, padrão ROTA_BUFFER_MINUTOS_PADRAO"
-            ),
-            "prazo_inicio_minutos": fields.Integer(
-                description=f"{PRAZO_DESC}, padrão ROTA_PRAZO_INICIO_MINUTOS_PADRAO"
-            ),
+            "buffer_minutos": fields.Integer(description=BUFFER_DESC),
+            "prazo_inicio_minutos": fields.Integer(description=PRAZO_DESC),
             "duracao_estimada_minutos": fields.Integer(description=DURACAO_DESC),
             "motorista_padrao_id": fields.String(description="UUID do motorista padrão"),
             "veiculo_padrao_id": fields.String(description="UUID do veículo padrão"),

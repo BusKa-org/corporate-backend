@@ -6,11 +6,11 @@ import pytest
 from sqlalchemy import delete, update
 from sqlalchemy.orm.attributes import set_committed_value
 
-from app.core.exceptions import ConflictError, NotFoundError, ValidationError
+from app.core.exceptions import ConflictError, NotFoundError
 from app.models.enum import StatusViagem
 from app.models.rota import Rota
 from app.models.viagem import Viagem
-from app.services import rotas_service, solicitacoes_service
+from app.services import rotas_service
 from tests.factories.viagem_factory import ViagemFactory
 
 # relogio pins "today" to Monday 2026-11-02 (local time).
@@ -72,27 +72,6 @@ def test_rota_desligada_nao_gera_viagem(_db, gestor, horario_rota):
     assert "Rota desligada" in r.get_data(as_text=True)
 
 
-def test_rota_desligada_nao_aceita_solicitacao(gestor, aluno, rota_sob_demanda, janela, relogio):
-    assert _ligar(gestor, rota_sob_demanda, False).status_code == 200
-
-    r = aluno.client.post(f"/v1/rotas/{rota_sob_demanda.id}/solicitacoes")
-    assert r.status_code == 400
-    assert "Rota desligada" in r.get_data(as_text=True)
-
-
-def test_solicitacao_rele_a_rota_sob_o_lock(_db, aluno, rota_sob_demanda, janela, relogio):
-    # Another transaction switched the route off after this one loaded it: the stale
-    # ligada=True in the session must not let the request open a round.
-    _db.session.execute(
-        update(Rota).where(Rota.id == rota_sob_demanda.id).values(ligada=False),
-        execution_options={"synchronize_session": False},
-    )
-    assert rota_sob_demanda.ligada is True
-
-    with pytest.raises(ValidationError, match="Rota desligada"):
-        solicitacoes_service.solicitar_viagem(str(aluno.user.id), str(rota_sob_demanda.id))
-
-
 def test_desligar_rele_a_rota_sob_o_lock(_db, gestor, horario_rota, relogio):
     # This gestor loaded the route while it was off; another one switched it on and a
     # trip opened. The stale ligada=False must not skip the pending-trip check.
@@ -120,16 +99,6 @@ def test_desligar_com_sessao_desatualizada_grava_no_banco(_db, gestor, rota):
     rotas_service.update_rota(str(gestor.user.id), str(rota.id), {"ligada": False})
     _db.session.expire_all()
     assert _db.session.get(Rota, rota.id).ligada is False
-
-
-def test_solicitacao_em_rota_removida_sob_o_lock(_db, aluno, rota_sob_demanda, janela, relogio):
-    _db.session.execute(
-        update(Rota).where(Rota.id == rota_sob_demanda.id).values(ativa=False),
-        execution_options={"synchronize_session": False},
-    )
-
-    with pytest.raises(NotFoundError):
-        solicitacoes_service.solicitar_viagem(str(aluno.user.id), str(rota_sob_demanda.id))
 
 
 def test_ligar_com_sessao_desatualizada_grava_no_banco(_db, gestor, rota):

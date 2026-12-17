@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
 from .base import db
-from .enum import StatusSolicitacao, StatusViagem
+from .enum import StatusViagem
 
 if TYPE_CHECKING:
     from .rota import Rota
@@ -25,7 +25,7 @@ class Viagem(db.Model):
     horario_rota_id = db.Column(
         UUID(as_uuid=True), db.ForeignKey("horario_rota.id", ondelete="SET NULL"), nullable=True
     )
-    # On-demand trips have no horario_rota, so the route is stored here too.
+    # Trips of routes without a timetable have no horario_rota, so the route is stored here too.
     rota_id = db.Column(
         UUID(as_uuid=True), db.ForeignKey("rota.id", ondelete="SET NULL"), nullable=True, index=True
     )
@@ -94,58 +94,6 @@ class Viagem(db.Model):
         "AlunosConfirmados", back_populates="viagem", cascade="all, delete-orphan"
     )
 
-    solicitacoes = relationship(
-        "SolicitacaoViagem", back_populates="viagem", cascade="all, delete-orphan"
-    )
-
-
-class SolicitacaoViagem(db.Model):
-    """A student's interest in an on-demand trip (RF-10, RF-19).
-
-    During the buffer the student declares origin and destination (RF-13); the
-    capacity check decides whether the route fits (RF-14). When the buffer ends,
-    those who declared become AlunosConfirmados.
-    """
-
-    __tablename__ = "solicitacao_viagem"
-    __table_args__ = (
-        db.Index(
-            "uq_solicitacao_ativa",
-            "viagem_id",
-            "aluno_id",
-            unique=True,
-            postgresql_where=db.text("status = 'ATIVA'"),
-        ),
-    )
-
-    id = db.Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    viagem_id = db.Column(
-        UUID(as_uuid=True), db.ForeignKey("viagem.id", ondelete="CASCADE"), nullable=False
-    )
-    aluno_id = db.Column(
-        UUID(as_uuid=True),
-        db.ForeignKey("aluno.usuario_id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    status = db.Column(
-        db.Enum(StatusSolicitacao, name="status_solicitacao"),
-        nullable=False,
-        default=StatusSolicitacao.ATIVA,
-        server_default=StatusSolicitacao.ATIVA.value,
-    )
-    created_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now())
-    cancelada_em = db.Column(db.DateTime(timezone=True), nullable=True)
-
-    ponto_embarque_id = db.Column(UUID(as_uuid=True), db.ForeignKey("ponto.id"), nullable=True)
-    ponto_destino_id = db.Column(UUID(as_uuid=True), db.ForeignKey("ponto.id"), nullable=True)
-    declarada_em = db.Column(db.DateTime(timezone=True), nullable=True)
-
-    viagem = relationship("Viagem", back_populates="solicitacoes")
-    aluno = relationship("Aluno")
-    ponto_embarque = relationship("Ponto", foreign_keys=[ponto_embarque_id])
-    ponto_destino = relationship("Ponto", foreign_keys=[ponto_destino_id])
-
 
 class ViagemPonto(db.Model):
     """Tracks the trip's progress stop by stop."""
@@ -172,8 +120,8 @@ class ViagemPonto(db.Model):
 
 
 class AlunosConfirmados(db.Model):
-    """A trip passenger: who confirmed presence on a fixed trip, or whose route was
-    accepted on an on-demand one (created when the buffer ends).
+    """A trip passenger: who confirmed presence on a fixed trip, or one added by a
+    route-type extension.
     """
 
     __tablename__ = "alunos_confirmados"
@@ -215,7 +163,7 @@ class AlunosConfirmados(db.Model):
 
     embarcado_em = db.Column(db.DateTime(timezone=True), nullable=True)
 
-    # Fixed trip dropout after departure; on-demand dropouts live in SolicitacaoViagem.
+    # Dropout after departure.
     desistencia_em = db.Column(db.DateTime(timezone=True), nullable=True)
 
 

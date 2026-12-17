@@ -38,7 +38,7 @@ def verificar_viagens_24h(app):
 
         viagens = Viagem.query.filter(
             Viagem.status == StatusViagem.AGENDADA,
-            # on-demand trips have no timetable, so no reminders
+            # trips without a timetable have no departure time, so no reminders
             Viagem.horario_rota_id.isnot(None),
             Viagem.aviso_24h_enviado.is_(False),
             Viagem.data >= agora.date(),

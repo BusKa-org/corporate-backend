@@ -334,23 +334,6 @@ class ViagemAgendaAlunoResponseSchema(BaseSchema):
         return str(c.ponto_embarque_id) if (c and c.ponto_embarque_id) else None
 
 
-# On-demand route declaration (RF-13)
-
-
-class DeclaracaoTrajetoRequestSchema(BaseSchema):
-    """RF-13: origin and destination among the circuit's fixed stops."""
-
-    ponto_origem_id = fields.UUID(required=True)
-    ponto_destino_id = fields.UUID(required=True)
-
-    @validates_schema
-    def validate_pontos(self, data: dict[str, Any], **kwargs) -> None:
-        if data.get("ponto_origem_id") == data.get("ponto_destino_id"):
-            raise MarshmallowValidationError(
-                {"ponto_destino_id": ["A origem e o destino precisam ser pontos diferentes."]}
-            )
-
-
 class ViagemListResponseSchema(BaseSchema):
     items = fields.List(fields.Nested(ViagemResponseSchema))
     total = fields.Integer()

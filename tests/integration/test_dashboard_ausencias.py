@@ -2,15 +2,14 @@ from datetime import UTC, date, datetime, time
 from zoneinfo import ZoneInfo
 
 import pytest
+from sqlalchemy import DateTime, cast, column, select, values
+from sqlalchemy.dialects.postgresql import UUID
 
-from app.models.enum import StatusSolicitacao, StatusViagem
+from app.core import providers
+from app.models.enum import StatusViagem
 from tests.factories.rota_factory import RotaFactory
 from tests.factories.user_factory import AlunoFactory
-from tests.factories.viagem_factory import (
-    AlunosConfirmadosFactory,
-    SolicitacaoViagemFactory,
-    ViagemFactory,
-)
+from tests.factories.viagem_factory import AlunosConfirmadosFactory, ViagemFactory
 
 DIA = date(2026, 3, 10)
 URL = "/v1/dashboard/ausencias?inicio=2026-03-10&fim=2026-03-10"
@@ -32,6 +31,28 @@ def _confirmado(_db, viagem, aluno, embarcou):
 
 
 @pytest.fixture()
+def desistencias(monkeypatch):
+    """Rows of a plugin dropout source (providers.dropout_sources); add at least one."""
+    linhas: list[tuple] = []
+
+    def fonte():
+        tabela = values(
+            column("viagem_id", UUID(as_uuid=True)),
+            column("aluno_id", UUID(as_uuid=True)),
+            column("registrado_em", DateTime(timezone=True)),
+            name="desistencias_do_plugin",
+        ).data(linhas)
+        # A NULL-only VALUES column is text in Postgres: the cast keeps it a timestamp.
+        registrado_em = cast(tabela.c.registrado_em, DateTime(timezone=True))
+        return select(
+            tabela.c.viagem_id, tabela.c.aluno_id, registrado_em.label("registrado_em")
+        ).subquery()
+
+    monkeypatch.setitem(providers.dropout_sources, "teste", fonte)
+    return linhas
+
+
+@pytest.fixture()
 def alunos(_db, organizacao):
     lista = []
     for nome in ("Ana", "Bruno", "Carla", "Davi"):
@@ -42,7 +63,9 @@ def alunos(_db, organizacao):
     return lista
 
 
-def test_lista_ausentes_e_desistentes_do_periodo(app, _db, gestor, rota, alunos, other_organizacao):
+def test_lista_ausentes_e_desistentes_do_periodo(
+    app, _db, gestor, rota, alunos, other_organizacao, desistencias
+):
     ana, bruno, carla, davi = alunos
     finalizada = _viagem(_db, rota)
     _confirmado(_db, finalizada, ana, embarcou=False)
@@ -54,20 +77,7 @@ def test_lista_ausentes_e_desistentes_do_periodo(app, _db, gestor, rota, alunos,
 
     em_rota = _viagem(_db, rota, status=StatusViagem.EM_ANDAMENTO)
     cancelada_em = datetime(2026, 3, 10, 7, 30, tzinfo=UTC)
-    _db.session.add(
-        SolicitacaoViagemFactory(
-            viagem_id=em_rota.id,
-            aluno_id=carla.id,
-            status=StatusSolicitacao.DESISTENCIA,
-            cancelada_em=cancelada_em,
-        )
-    )
-    # Cancelled before the trip left: the seat was given back, not a dropout.
-    _db.session.add(
-        SolicitacaoViagemFactory(
-            viagem_id=em_rota.id, aluno_id=davi.id, status=StatusSolicitacao.CANCELADA
-        )
-    )
+    desistencias.append((em_rota.id, carla.id, cancelada_em))
 
     outra_rota = RotaFactory(
         organizacao_id=other_organizacao.id, motorista_padrao_id=None, veiculo_padrao_id=None
@@ -126,15 +136,8 @@ def test_pagina_as_ausencias(_db, gestor, rota, alunos):
     assert [i["aluno_nome"] for i in body["items"]] == ["Davi"]
 
 
-def _desistencia(_db, viagem, aluno, cancelada_em=None):
-    _db.session.add(
-        SolicitacaoViagemFactory(
-            viagem_id=viagem.id,
-            aluno_id=aluno.id,
-            status=StatusSolicitacao.DESISTENCIA,
-            cancelada_em=cancelada_em or datetime(2026, 3, 10, 7, 30, tzinfo=UTC),
-        )
-    )
+def _desistencia(desistencias, viagem, aluno):
+    desistencias.append((viagem.id, aluno.id, datetime(2026, 3, 10, 7, 30, tzinfo=UTC)))
 
 
 def test_ausencia_usa_o_fim_real_da_viagem(_db, gestor, rota, alunos):
@@ -171,8 +174,8 @@ def test_viagem_de_rota_fixa_aparece_como_ausencia(app, _db, gestor, horario_rot
     assert datetime.fromisoformat(body["items"][0]["registrado_em"]) == partida
 
 
-def test_desistencia_ignora_viagem_cancelada(_db, gestor, rota, alunos):
-    _desistencia(_db, _viagem(_db, rota, status=StatusViagem.CANCELADA), alunos[0])
+def test_desistencia_ignora_viagem_cancelada(_db, gestor, rota, alunos, desistencias):
+    _desistencia(desistencias, _viagem(_db, rota, status=StatusViagem.CANCELADA), alunos[0])
     _db.session.commit()
 
     body = gestor.client.get(URL).get_json()
@@ -181,12 +184,12 @@ def test_desistencia_ignora_viagem_cancelada(_db, gestor, rota, alunos):
     assert body["items"] == []
 
 
-def test_desistencia_ignora_quem_embarcou(_db, gestor, rota, alunos):
+def test_desistencia_ignora_quem_embarcou(_db, gestor, rota, alunos, desistencias):
     ana, bruno = alunos[0], alunos[1]
     viagem = _viagem(_db, rota, status=StatusViagem.EM_ANDAMENTO)
     _confirmado(_db, viagem, ana, embarcou=True)
-    _desistencia(_db, viagem, ana)
-    _desistencia(_db, viagem, bruno)
+    _desistencia(desistencias, viagem, ana)
+    _desistencia(desistencias, viagem, bruno)
     _db.session.commit()
 
     body = gestor.client.get(URL).get_json()
@@ -194,36 +197,16 @@ def test_desistencia_ignora_quem_embarcou(_db, gestor, rota, alunos):
     assert [i["aluno_nome"] for i in body["items"]] == ["Bruno"]
 
 
-def test_desistencia_repetida_aparece_uma_vez(_db, gestor, rota, alunos):
-    # The API never leaves two DESISTENCIA rows, but older data might.
+def test_desistencia_sem_horario_usa_a_partida_prevista(
+    app, _db, gestor, rota, alunos, desistencias
+):
     viagem = _viagem(_db, rota, status=StatusViagem.EM_ANDAMENTO)
-    ultima = datetime(2026, 3, 10, 8, 0, tzinfo=UTC)
-    _desistencia(_db, viagem, alunos[0], datetime(2026, 3, 10, 7, 0, tzinfo=UTC))
-    _desistencia(_db, viagem, alunos[0], ultima)
+    desistencias.append((viagem.id, alunos[0].id, None))
     _db.session.commit()
 
     body = gestor.client.get(URL).get_json()
 
-    assert body["total"] == 1
-    assert len(body["items"]) == 1
-    assert body["items"][0]["registrado_em"] == ultima.isoformat()
-
-
-def test_desistencia_sem_cancelada_em_usa_a_partida_prevista(app, _db, gestor, rota, alunos):
-    viagem = _viagem(_db, rota, status=StatusViagem.EM_ANDAMENTO)
-    _db.session.add(
-        SolicitacaoViagemFactory(
-            viagem_id=viagem.id,
-            aluno_id=alunos[0].id,
-            status=StatusSolicitacao.DESISTENCIA,
-            cancelada_em=None,
-        )
-    )
-    _db.session.commit()
-
-    body = gestor.client.get(URL).get_json()
-
-    # Not the request's created_at: on-demand trips fall back to the trip date at 00:00.
+    # No timetable: falls back to the trip date at 00:00.
     meia_noite = datetime.combine(DIA, time(0, 0), tzinfo=ZoneInfo(app.config["TIMEZONE"]))
     assert datetime.fromisoformat(body["items"][0]["registrado_em"]) == meia_noite
 

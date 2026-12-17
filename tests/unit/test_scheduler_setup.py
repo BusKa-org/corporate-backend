@@ -30,8 +30,6 @@ JOBS_ESPERADOS = {
     "job_convites",
     "job_retencao",
     "job_tickets",
-    "job_fechar_buffers",
-    "job_prazo_inicio",
 }
 
 
@@ -41,8 +39,6 @@ def scheduler_app():
     app = Flask("scheduler_test")
     app.config["SCHEDULER_API_ENABLED"] = False
     app.config["SCHEDULER_JOBSTORES"] = {"default": MemoryJobStore()}
-    app.config["JOB_BUFFER_INTERVALO_SEGUNDOS"] = 30
-    app.config["JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS"] = 60
     return app
 
 

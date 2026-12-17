@@ -48,7 +48,7 @@ from .core import providers
 from .core.config import Settings
 from .models import Ocorrencia  # noqa: F401 — registers table with SQLAlchemy
 from .models.base import db
-from .services import consentimento_service, extensoes_paqtcpb, sob_demanda_providers
+from .services import consentimento_service, extensoes_paqtcpb
 
 jwt = JWTManager()
 logger = logging.getLogger(__name__)
@@ -72,16 +72,12 @@ def create_app(
     configure_base(app, settings)
     app.config["MAIL_TIMEOUT_SECONDS"] = settings.MAIL_TIMEOUT_SECONDS
     app.config["APP_DOWNLOAD_URL"] = settings.APP_DOWNLOAD_URL
-    app.config["JOB_BUFFER_INTERVALO_SEGUNDOS"] = settings.JOB_BUFFER_INTERVALO_SEGUNDOS
-    app.config["JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS"] = settings.JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS
     app.config["MOTORISTA_HORAS_MAX_DIRECAO"] = settings.MOTORISTA_HORAS_MAX_DIRECAO
     app.config["MOTORISTA_DESCANSO_MINUTOS"] = settings.MOTORISTA_DESCANSO_MINUTOS
     app.config["VIAGEM_DURACAO_PADRAO_MINUTOS"] = settings.VIAGEM_DURACAO_PADRAO_MINUTOS
     app.config["TIMEZONE"] = settings.TIMEZONE
     app.config["PUSH_DATA_TTL_SECONDS"] = settings.PUSH_DATA_TTL_SECONDS
-    app.config["ROTA_BUFFER_MINUTOS_PADRAO"] = settings.ROTA_BUFFER_MINUTOS_PADRAO
     app.config["ROTA_BUFFER_MINUTOS_MAX"] = settings.ROTA_BUFFER_MINUTOS_MAX
-    app.config["ROTA_PRAZO_INICIO_MINUTOS_PADRAO"] = settings.ROTA_PRAZO_INICIO_MINUTOS_PADRAO
     app.config["ROTA_PRAZO_INICIO_MINUTOS_MAX"] = settings.ROTA_PRAZO_INICIO_MINUTOS_MAX
     app.config["OPERACAO_MINIMO_ALUNOS_PADRAO"] = settings.OPERACAO_MINIMO_ALUNOS_PADRAO
     app.config["OPERACAO_PAUSA_ENTRE_VIAGENS_MINUTOS_PADRAO"] = (
@@ -226,9 +222,8 @@ Inclua o header: `Authorization: Bearer <seu_token>`
     api.add_namespace(embarque_ns, path="/v1/embarque")
     api.add_namespace(telemetria_ns, path="/v1/telemetria")
 
-    # Before the plugins, so a plugin can replace or drop these entries.
+    # Before the plugins, so a plugin starts from an empty registry.
     providers.clear()
-    sob_demanda_providers.register_defaults()
 
     # Client-specific extensions — see `plugins` param contract on the signature.
     # Read by registrar_job, so plugin jobs exist only in the scheduler process.

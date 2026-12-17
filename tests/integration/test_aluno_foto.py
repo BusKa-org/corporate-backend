@@ -7,7 +7,7 @@ import pytest
 
 from app.models.enum import StatusViagem
 from app.models.user import Aluno
-from tests.factories.viagem_factory import AlunosConfirmadosFactory, SolicitacaoViagemFactory
+from tests.factories.viagem_factory import AlunosConfirmadosFactory
 from tests.helpers import imagens
 
 SENHA = "StrongPass123!"
@@ -113,33 +113,6 @@ def test_motorista_nao_ve_foto_de_quem_nao_confirmou(
 ):
     assert _enviar(aluno, PNG).status_code == 200
     _confirmar(_db, viagem_futura_agendada_com_motorista, aluno, confirmacao=False)
-
-    assert motorista.client.get(f"/v1/alunos/{aluno.user.id}/foto").status_code == 403
-
-
-def test_motorista_ve_foto_de_trajeto_aceito_no_buffer(aluno, motorista, viagem_buffer_aberto, _db):
-    assert _enviar(aluno, PNG).status_code == 200
-    _db.session.add(
-        SolicitacaoViagemFactory(
-            viagem_id=viagem_buffer_aberto.id,
-            aluno_id=aluno.user.id,
-            ponto_embarque_id=viagem_buffer_aberto.rota.pontos_padrao[0].ponto_id,
-            ponto_destino_id=viagem_buffer_aberto.rota.pontos_padrao[1].ponto_id,
-        )
-    )
-    _db.session.commit()
-
-    assert motorista.client.get(f"/v1/alunos/{aluno.user.id}/foto").status_code == 200
-
-
-def test_motorista_nao_ve_foto_de_interessado_sem_trajeto(
-    aluno, motorista, viagem_buffer_aberto, _db
-):
-    assert _enviar(aluno, PNG).status_code == 200
-    _db.session.add(
-        SolicitacaoViagemFactory(viagem_id=viagem_buffer_aberto.id, aluno_id=aluno.user.id)
-    )
-    _db.session.commit()
 
     assert motorista.client.get(f"/v1/alunos/{aluno.user.id}/foto").status_code == 403
 

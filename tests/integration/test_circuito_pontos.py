@@ -51,9 +51,7 @@ def test_gestor_de_outra_organizacao_nao_remove_ponto(other_gestor, circuito, po
     assert r.status_code == 403
 
 
-def test_viagem_ativa_bloqueia_remocao_do_ponto(
-    gestor, circuito, pontos_circuito, viagem_buffer_aberto
-):
+def test_viagem_ativa_bloqueia_remocao_do_ponto(gestor, circuito, pontos_circuito, viagem_em_rota):
     """Secondary flow 1: the change waits for the trip in progress to end."""
     r = gestor.client.delete(f"/v1/rotas/{circuito.id}/pontos/{pontos_circuito[0].id}")
     assert r.status_code == 409
@@ -62,7 +60,7 @@ def test_viagem_ativa_bloqueia_remocao_do_ponto(
 
 
 def test_viagem_ativa_bloqueia_resequenciar_o_circuito(
-    gestor, circuito, pontos_circuito, viagem_buffer_aberto
+    gestor, circuito, pontos_circuito, viagem_em_rota
 ):
     payload = {"pontos": [{"ponto_id": str(pontos_circuito[0].id), "ordem": 1}]}
     r = gestor.client.post(f"/v1/rotas/{circuito.id}/pontos", json=payload)
@@ -71,12 +69,12 @@ def test_viagem_ativa_bloqueia_resequenciar_o_circuito(
     assert _ordens(gestor.client, circuito.id) == [1, 2, 3, 4]
 
 
-def test_viagem_ativa_bloqueia_edicao_do_ponto(gestor, pontos_circuito, viagem_buffer_aberto):
+def test_viagem_ativa_bloqueia_edicao_do_ponto(gestor, pontos_circuito, viagem_em_rota):
     r = gestor.client.put(f"/v1/pontos/{pontos_circuito[0].id}", json={"apelido": "Novo apelido"})
     assert r.status_code == 409
 
 
-def test_viagem_ativa_bloqueia_exclusao_do_ponto(gestor, pontos_circuito, viagem_buffer_aberto):
+def test_viagem_ativa_bloqueia_exclusao_do_ponto(gestor, pontos_circuito, viagem_em_rota):
     r = gestor.client.delete(f"/v1/pontos/{pontos_circuito[0].id}")
     assert r.status_code == 409
 

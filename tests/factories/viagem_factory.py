@@ -2,8 +2,8 @@ import uuid
 
 import factory
 
-from app.models.enum import StatusSolicitacao, StatusViagem
-from app.models.viagem import AlunosConfirmados, SolicitacaoViagem, Viagem, ViagemPonto
+from app.models.enum import StatusViagem
+from app.models.viagem import AlunosConfirmados, Viagem, ViagemPonto
 
 
 class ViagemFactory(factory.Factory):
@@ -40,13 +40,3 @@ class AlunosConfirmadosFactory(factory.Factory):
     confirmacao = factory.Faker("boolean")
     ponto_embarque_id = None
     ponto_destino_id = None
-
-
-class SolicitacaoViagemFactory(factory.Factory):
-    class Meta:
-        model = SolicitacaoViagem
-
-    id = factory.LazyFunction(uuid.uuid4)
-    viagem_id = None
-    aluno_id = None
-    status = StatusSolicitacao.ATIVA

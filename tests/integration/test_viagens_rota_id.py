@@ -1,17 +1,16 @@
-"""Existing code with on-demand trips (rota_id, no horario_rota)."""
+"""Existing code with trips of routes without a timetable (rota_id, no horario_rota)."""
 
 from datetime import UTC, date, datetime, timedelta
 
-from app.models.enum import StatusSolicitacao, StatusViagem
+from app.models.enum import StatusViagem
 from app.models.notificacao import Notificacao
 from app.models.rota import RotaAluno
-from app.models.viagem import SolicitacaoViagem
 from app.services import viagens_service
 from app.tasks.notificacao_tasks import verificar_viagens_10min, verificar_viagens_24h
 from tests.factories.viagem_factory import ViagemFactory
 
 
-def _viagem_sob_demanda(_db, rota, motorista, status, data=None):
+def _viagem_sem_horario(_db, rota, motorista, status, data=None):
     v = ViagemFactory(
         rota_id=rota.id,
         horario_rota_id=None,
@@ -33,8 +32,8 @@ def test_gerar_viagem_fixa_grava_rota_id(gestor, rota, dia_operacao, relogio):
     assert viagem.horario_rota_id == dia_operacao.horario_rota_id
 
 
-def test_listagem_do_gestor_inclui_viagem_sob_demanda(gestor, viagem_solicitada, _db):
-    viagem_solicitada.buffer_fim = datetime(2026, 11, 2, 13, 5)
+def test_listagem_do_gestor_inclui_viagem_sem_horario(gestor, viagem_sem_horario, _db):
+    viagem_sem_horario.buffer_fim = datetime(2026, 11, 2, 13, 5)
     _db.session.commit()
 
     r = gestor.client.get("/v1/viagens/")
@@ -42,31 +41,31 @@ def test_listagem_do_gestor_inclui_viagem_sob_demanda(gestor, viagem_solicitada,
     items = r.get_json()["items"]
     assert len(items) == 1
     item = items[0]
-    assert item["rota_id"] == str(viagem_solicitada.rota_id)
-    assert item["rota_nome"] == viagem_solicitada.rota.nome
-    assert item["status"] == "SOLICITADA"
+    assert item["rota_id"] == str(viagem_sem_horario.rota_id)
+    assert item["rota_nome"] == viagem_sem_horario.rota.nome
+    assert item["status"] == "AGENDADA"
     assert item["horario_inicio"] is None
     assert item["tipo"] is None
     assert item["buffer_fim"] is not None
 
-    r = gestor.client.get(f"/v1/viagens/?rota_id={viagem_solicitada.rota_id}&status=SOLICITADA")
+    r = gestor.client.get(f"/v1/viagens/?rota_id={viagem_sem_horario.rota_id}&status=AGENDADA")
     assert len(r.get_json()["items"]) == 1
 
     # Non-canonical spellings are normalized before reaching SQL.
-    r = gestor.client.get(f"/v1/viagens/?rota_id=urn:uuid:{viagem_solicitada.rota_id}")
+    r = gestor.client.get(f"/v1/viagens/?rota_id=urn:uuid:{viagem_sem_horario.rota_id}")
     assert r.status_code == 200, r.get_data(as_text=True)
     assert len(r.get_json()["items"]) == 1
 
     assert gestor.client.get("/v1/viagens/?rota_id=nao-e-uuid").status_code == 400
 
 
-def test_agenda_do_aluno_com_viagem_sob_demanda(
-    aluno, rota_sob_demanda, motorista, _db, horario_rota, relogio
+def test_agenda_do_aluno_com_viagem_sem_horario(
+    aluno, circuito, motorista, _db, horario_rota, relogio
 ):
     # 23:30 in Sao Paulo is already the next day in UTC: the agenda must keep the local day.
     relogio.ajustar(datetime(2026, 11, 3, 2, 30, tzinfo=UTC))
     hoje_local = date(2026, 11, 2)
-    _db.session.add(RotaAluno(rota_id=rota_sob_demanda.id, aluno_id=aluno.user.id))
+    _db.session.add(RotaAluno(rota_id=circuito.id, aluno_id=aluno.user.id))
     _db.session.add(RotaAluno(rota_id=horario_rota.rota_id, aluno_id=aluno.user.id))
     fixa = ViagemFactory(
         rota_id=horario_rota.rota_id,
@@ -76,20 +75,20 @@ def test_agenda_do_aluno_com_viagem_sob_demanda(
     )
     _db.session.add(fixa)
     _db.session.commit()
-    sob_demanda = _viagem_sob_demanda(
-        _db, rota_sob_demanda, motorista, StatusViagem.EM_ANDAMENTO, hoje_local
+    sem_horario = _viagem_sem_horario(
+        _db, circuito, motorista, StatusViagem.EM_ANDAMENTO, hoje_local
     )
 
     r = aluno.client.get("/v1/viagens/aluno/agenda")
     assert r.status_code == 200, r.get_data(as_text=True)
     items = r.get_json()["items"]
-    assert [i["viagem_id"] for i in items] == [str(fixa.id), str(sob_demanda.id)]
+    assert [i["viagem_id"] for i in items] == [str(fixa.id), str(sem_horario.id)]
     assert items[1]["horario_saida"] is None
-    assert items[1]["rota_id"] == str(rota_sob_demanda.id)
+    assert items[1]["rota_id"] == str(circuito.id)
 
 
-def test_dashboard_funciona_com_viagem_sob_demanda(gestor, rota_sob_demanda, motorista, _db):
-    v = _viagem_sob_demanda(_db, rota_sob_demanda, motorista, StatusViagem.FINALIZADA)
+def test_dashboard_funciona_com_viagem_sem_horario(gestor, circuito, motorista, _db):
+    v = _viagem_sem_horario(_db, circuito, motorista, StatusViagem.FINALIZADA)
     v.km_real = 12.5
     _db.session.commit()
     hoje = date.today().isoformat()
@@ -104,22 +103,22 @@ def test_dashboard_funciona_com_viagem_sob_demanda(gestor, rota_sob_demanda, mot
 
 
 def test_progresso_de_viagem_de_outra_organizacao_e_negado(
-    gestor, other_gestor, rota_sob_demanda, motorista, _db
+    gestor, other_gestor, circuito, motorista, _db
 ):
-    v = _viagem_sob_demanda(_db, rota_sob_demanda, motorista, StatusViagem.FINALIZADA)
+    v = _viagem_sem_horario(_db, circuito, motorista, StatusViagem.FINALIZADA)
     assert gestor.client.get(f"/v1/dashboard/viagens/{v.id}/progresso").status_code == 200
     # 404, not 403: the dashboard hides other organizations' trips entirely.
     assert other_gestor.client.get(f"/v1/dashboard/viagens/{v.id}/progresso").status_code == 404
 
 
-def test_lembretes_ignoram_viagem_sob_demanda(app, _db, aluno, rota_sob_demanda, motorista):
-    _db.session.add(RotaAluno(rota_id=rota_sob_demanda.id, aluno_id=aluno.user.id))
+def test_lembretes_ignoram_viagem_sem_horario(app, _db, aluno, circuito, motorista):
+    _db.session.add(RotaAluno(rota_id=circuito.id, aluno_id=aluno.user.id))
     _db.session.commit()
-    # Never AGENDADA in practice; forced here to prove the jobs skip them anyway.
-    amanha = _viagem_sob_demanda(
-        _db, rota_sob_demanda, motorista, StatusViagem.AGENDADA, date.today() + timedelta(days=1)
+    # No departure time: the jobs skip them even when AGENDADA.
+    amanha = _viagem_sem_horario(
+        _db, circuito, motorista, StatusViagem.AGENDADA, date.today() + timedelta(days=1)
     )
-    hoje = _viagem_sob_demanda(_db, rota_sob_demanda, motorista, StatusViagem.AGENDADA)
+    hoje = _viagem_sem_horario(_db, circuito, motorista, StatusViagem.AGENDADA)
 
     verificar_viagens_24h(app)
     verificar_viagens_10min(app)
@@ -131,29 +130,8 @@ def test_lembretes_ignoram_viagem_sob_demanda(app, _db, aluno, rota_sob_demanda,
     assert Notificacao.query.count() == 0
 
 
-def test_confirmar_presenca_em_viagem_sob_demanda_e_rejeitada(aluno, viagem_solicitada):
-    r = aluno.client.put(
-        f"/v1/viagens/{viagem_solicitada.id}/confirmacao", json={"confirmacao": False}
-    )
-    assert r.status_code == 400, r.get_data(as_text=True)
-    assert "solicitacoes" in r.get_json()["error"]["message"]
-
-
-def test_cancelar_viagem_sob_demanda_notifica_e_cancela_solicitacao(
-    gestor, aluno, viagem_solicitada, _db
-):
-    r = gestor.client.put(f"/v1/viagens/{viagem_solicitada.id}/cancelar")
-    assert r.status_code == 200, r.get_data(as_text=True)
-    assert r.get_json()["alunos_notificados"] == 1
-
-    solicitacao = SolicitacaoViagem.query.filter_by(viagem_id=viagem_solicitada.id).one()
-    assert solicitacao.status == StatusSolicitacao.CANCELADA
-    assert solicitacao.cancelada_em is not None
-    assert Notificacao.query.filter_by(usuario_id=aluno.user.id).count() == 1
-
-
-def test_finalizar_viagem_sob_demanda_grava_fim_real(motorista, rota_sob_demanda, _db):
-    v = _viagem_sob_demanda(_db, rota_sob_demanda, motorista, StatusViagem.EM_ANDAMENTO)
+def test_finalizar_viagem_sem_horario_grava_fim_real(motorista, circuito, _db):
+    v = _viagem_sem_horario(_db, circuito, motorista, StatusViagem.EM_ANDAMENTO)
 
     r = motorista.client.put(f"/v1/viagens/{v.id}/acao", json={"acao": "FINALIZAR"})
     assert r.status_code == 200, r.get_data(as_text=True)
@@ -170,27 +148,27 @@ def test_post_viagem_fixa_responde_201_com_a_viagem(gestor, rota, dia_operacao, 
     assert body["status"] == "AGENDADA"
 
 
-def test_gestor_de_outra_organizacao_nao_cancela_viagem(other_gestor, viagem_solicitada, _db):
-    r = other_gestor.client.put(f"/v1/viagens/{viagem_solicitada.id}/cancelar")
+def test_gestor_de_outra_organizacao_nao_cancela_viagem(other_gestor, viagem_sem_horario, _db):
+    r = other_gestor.client.put(f"/v1/viagens/{viagem_sem_horario.id}/cancelar")
     assert r.status_code == 404, r.get_data(as_text=True)
-    _db.session.refresh(viagem_solicitada)
-    assert viagem_solicitada.status == StatusViagem.SOLICITADA
+    _db.session.refresh(viagem_sem_horario)
+    assert viagem_sem_horario.status == StatusViagem.AGENDADA
 
 
-def test_cancelar_viagem_iniciada_grava_fim_real(gestor, viagem_solicitada, _db):
-    viagem_solicitada.status = StatusViagem.EM_ANDAMENTO
-    viagem_solicitada.inicio_real = datetime(2026, 11, 2, 13, 5, tzinfo=UTC)
+def test_cancelar_viagem_iniciada_grava_fim_real(gestor, viagem_sem_horario, _db):
+    viagem_sem_horario.status = StatusViagem.EM_ANDAMENTO
+    viagem_sem_horario.inicio_real = datetime(2026, 11, 2, 13, 5, tzinfo=UTC)
     _db.session.commit()
 
-    r = gestor.client.put(f"/v1/viagens/{viagem_solicitada.id}/cancelar")
+    r = gestor.client.put(f"/v1/viagens/{viagem_sem_horario.id}/cancelar")
     assert r.status_code == 200, r.get_data(as_text=True)
-    _db.session.refresh(viagem_solicitada)
-    assert viagem_solicitada.status == StatusViagem.CANCELADA
-    assert viagem_solicitada.fim_real is not None
+    _db.session.refresh(viagem_sem_horario)
+    assert viagem_sem_horario.status == StatusViagem.CANCELADA
+    assert viagem_sem_horario.fim_real is not None
 
 
-def test_cancelar_viagem_nao_iniciada_nao_grava_fim_real(gestor, viagem_solicitada, _db):
-    r = gestor.client.put(f"/v1/viagens/{viagem_solicitada.id}/cancelar")
+def test_cancelar_viagem_nao_iniciada_nao_grava_fim_real(gestor, viagem_sem_horario, _db):
+    r = gestor.client.put(f"/v1/viagens/{viagem_sem_horario.id}/cancelar")
     assert r.status_code == 200, r.get_data(as_text=True)
-    _db.session.refresh(viagem_solicitada)
-    assert viagem_solicitada.fim_real is None
+    _db.session.refresh(viagem_sem_horario)
+    assert viagem_sem_horario.fim_real is None

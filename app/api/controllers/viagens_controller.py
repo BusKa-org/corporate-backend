@@ -8,7 +8,6 @@ from flask_restx import Namespace, Resource
 from app.api.contracts import (
     credencial_embarque_contract,
     ponto_contract,
-    solicitacao_contract,
     ticket_contract,
     viagem_contract,
 )
@@ -18,10 +17,8 @@ from app.schemas.credencial_embarque_schema import CredencialEmbarqueResponseSch
 from app.schemas.ponto_schema import (
     PontoFlatListResponseSchema,
 )
-from app.schemas.solicitacao_schema import SolicitacaoResponseSchema
 from app.schemas.ticket_schema import CustoViagemRequestSchema
 from app.schemas.viagem_schema import (
-    DeclaracaoTrajetoRequestSchema,
     LocalizacaoRequestSchema,
     MessageResponseSchema,
     ViagemAcaoRequestSchema,
@@ -35,9 +32,7 @@ from app.schemas.viagem_schema import (
     ViagemResponseSchema,
 )
 from app.services import (
-    buffer_service,
     credencial_embarque_service,
-    solicitacoes_service,
     viagens_service,
 )
 from app.services.consentimento_service import exige_consentimento
@@ -47,7 +42,6 @@ api = Namespace("viagens", description="Execução de Viagens")
 # API contracts (Swagger documentation)
 ponto_models = ponto_contract.register_models(api)
 credencial_embarque_models = credencial_embarque_contract.register_models(api)
-solicitacao_models = solicitacao_contract.register_models(api)
 models = viagem_contract.register_models(api)
 ticket_models = ticket_contract.register_models(api)
 
@@ -69,31 +63,8 @@ viagem_agenda_aluno_list_response_schema = ViagemAgendaAlunoListResponseSchema()
 
 ponto_flat_list_response_schema = PontoFlatListResponseSchema()
 credencial_embarque_response_schema = CredencialEmbarqueResponseSchema()
-solicitacao_response_schema = SolicitacaoResponseSchema()
 
-declaracao_trajeto_request_schema = DeclaracaoTrajetoRequestSchema()
 localizacao_request_schema = LocalizacaoRequestSchema()
-
-
-@api.route("/<uuid:id>/declaracao")
-class ViagemDeclaracaoResource(Resource):
-    @api.doc(
-        "declarar_trajeto",
-        responses={
-            200: "Trajeto aceito",
-            400: "Viagem fora do buffer ou pontos inválidos",
-            409: "Sem lugar no trecho",
-        },
-    )
-    @api.expect(models["declaracao_trajeto_request"])
-    @api.response(200, "Trajeto aceito", solicitacao_models["solicitacao_response"])
-    @jwt_required()
-    @exige_consentimento
-    def post(self, id: UUID) -> tuple[dict[str, Any], int]:
-        """(Student) Declares origin and destination during the buffer (RF-13/RF-14)"""
-        payload = declaracao_trajeto_request_schema.load(request.get_json(silent=True) or {})
-        solicitacao = solicitacoes_service.declarar_trajeto(get_jwt_identity(), str(id), payload)
-        return solicitacao_response_schema.dump(solicitacao), 200
 
 
 @api.route("/aluno/agenda")
@@ -327,27 +298,3 @@ class ViagemLocalizacaoAluno(Resource):
         )
 
         return resultado, 200
-
-
-@api.route("/<uuid:id>/solicitacao")
-class ViagemSolicitacaoResource(Resource):
-    @api.doc("cancelar_solicitacao")
-    @api.response(200, "Success", solicitacao_models["solicitacao_response"])
-    @jwt_required()
-    def delete(self, id: UUID) -> tuple[dict[str, Any], int]:
-        """(Student) Cancels their own request. After the route starts it becomes a dropout."""
-        user_id = get_jwt_identity()
-        solicitacao = solicitacoes_service.cancelar_solicitacao(user_id, str(id))
-        return solicitacao_response_schema.dump(solicitacao), 200
-
-
-@api.route("/<uuid:id>/iniciar-percurso")
-class ViagemIniciarPercursoResource(Resource):
-    @api.doc("iniciar_percurso")
-    @api.response(200, "Success", models["viagem_response"])
-    @jwt_required()
-    def post(self, id: UUID) -> tuple[dict[str, Any], int]:
-        """(Driver) Starts the on-demand route and opens the buffer window (RF-11)"""
-        user_id = get_jwt_identity()
-        viagem = buffer_service.iniciar_percurso(user_id, str(id))
-        return viagem_response_schema.dump(viagem), 200

@@ -139,8 +139,8 @@ def consolidar_embarque(viagem: Viagem, confirmados: list[AlunosConfirmados]) ->
 def _materializar_pontos(viagem: Viagem) -> None:
     """Copy the circuit into `viagem_ponto`, where progress is recorded.
 
-    The on-demand round is born without stops (it does not come from the
-    timetable), so the RF-16 itinerary only exists after consolidation.
+    A trip without a timetable is born without stops, so the RF-16 itinerary
+    only exists after consolidation.
     """
     if viagem.pontos_visitados:
         return

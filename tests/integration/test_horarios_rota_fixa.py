@@ -297,12 +297,6 @@ def test_pontos_com_rota_id_invalido(gestor):
     assert r.status_code == 400
 
 
-def test_rota_sob_demanda_nao_tem_horario(gestor, horario_rota, rota_sob_demanda):
-    url = f"/v1/rotas/{rota_sob_demanda.id}/horarios/{horario_rota.id}"
-    assert gestor.client.put(url, json=NOVO).status_code == 400
-    assert gestor.client.delete(url).status_code == 400
-
-
 def test_horario_inativo_nao_encontrado(_db, gestor, rota, relogio):
     horario = _horario(_db, rota, [DiaDaSemana.SEG])
     _viagem(_db, horario, StatusViagem.FINALIZADA)
