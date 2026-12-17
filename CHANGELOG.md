@@ -175,6 +175,9 @@ All notable changes to this project will be documented in this file.
   Migration `e4f5a6b7c8d9` drops `aluno.guardian_token`, `aluno.email_responsavel` and
   `aluno.guardian_consented_at`. **Deploying it deletes those columns and their data for good**;
   the downgrade only recreates them empty.
+- Student projects (`/v1/projetos`, `PUT /v1/alunos/<id>/projeto`, `GET /v1/alunos/?projeto_id=`
+  and `projeto_id`/`projeto` in the aluno responses) moved to the PaqTcPB plugin, under
+  `/v1/paqtcpb/`. The `projeto` table and `aluno.projeto_id` stay in the database untouched.
 
 ### Fixed
 - A driver or vehicle is no longer booked on two trips that overlap in time (RF-05): a trip

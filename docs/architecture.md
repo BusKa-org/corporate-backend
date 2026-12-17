@@ -46,7 +46,6 @@ app/
 │   ├── convite.py              # Convite (passenger invitations)
 │   ├── grupo.py                # Grupo, GrupoMembro, RegraEmailGrupo (passenger groups)
 │   ├── ticket.py               # PoliticaTicket, SaldoTicket, MovimentoTicket
-│   ├── projeto.py              # Projeto (student projects)
 │   ├── parametros_operacao.py  # ParametrosOperacao (on-demand settings per organization)
 │   ├── ocorrencia.py           # Ocorrencia
 │   ├── notificacao.py          # Notificacao

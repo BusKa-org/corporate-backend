@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import update
 
 from app.core.exceptions import NotFoundError
-from app.models.enum import StatusViagem, UserStatus
+from app.models.enum import StatusViagem
 from app.models.notificacao import Notificacao
 from app.models.viagem import AlunosConfirmados, Viagem
 from app.services import viagens_service
@@ -63,19 +63,6 @@ def test_localizacao_de_viagem_de_outra_organizacao_da_404(
     url = f"/v1/viagens/{viagem_futura_iniciada_com_motorista.id}/localizacao"
     assert other_aluno.client.get(url).status_code == 404
     assert other_motorista.client.get(url).status_code == 404
-
-
-@pytest.mark.integration
-def test_aluno_excluido_sai_da_lista_do_projeto(gestor, aluno, _db):
-    projeto = gestor.client.post("/v1/projetos", json={"nome": "Projeto Alfa"}).get_json()
-    r = gestor.client.put(f"/v1/alunos/{aluno.user.id}/projeto", json={"projeto_id": projeto["id"]})
-    assert r.status_code == 200, r.get_data(as_text=True)
-    aluno.user.status = UserStatus.DELETED
-    _db.session.commit()
-
-    listagem = gestor.client.get(f"/v1/alunos/?projeto_id={projeto['id']}")
-    assert listagem.status_code == 200
-    assert listagem.get_json()["items"] == []
 
 
 @pytest.mark.integration
