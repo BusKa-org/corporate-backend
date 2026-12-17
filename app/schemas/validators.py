@@ -2,7 +2,8 @@
 
 import re
 
-from marshmallow import ValidationError as MarshmallowValidationError
+from flask import current_app
+from marshmallow import ValidationError as MarshmallowValidationError, validate
 
 
 def validate_optional_string(value: str | None, field_name: str = "Texto") -> str | None:
@@ -135,3 +136,12 @@ def validate_sanitize_string(
         raise MarshmallowValidationError(f"{field_name} não pode exceder {max_length} caracteres")
 
     return sanitized
+
+
+def limite_da_config(chave: str, minimo: int = 0):
+    """Range validator that reads the bound from the app config on each request."""
+
+    def validar(valor: int) -> None:
+        validate.Range(min=minimo, max=current_app.config[chave])(valor)
+
+    return validar

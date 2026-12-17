@@ -4,7 +4,7 @@ from marshmallow import fields, post_load, validate
 
 from app.models.enum import SentidoViagem
 from app.schemas.common import BaseSchema
-from app.schemas.ticket_schema import limite_da_config
+from app.schemas.validators import limite_da_config
 
 
 class HorarioCreateRequestSchema(BaseSchema):

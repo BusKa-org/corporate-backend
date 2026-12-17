@@ -103,8 +103,7 @@ def _popular_dados_da_viagem(viagem_obj: Viagem, rota_obj: Rota) -> None:
     """Copy the route's stops to the trip.
 
     Passengers are no longer copied from a permanent subscription: each trip has
-    its own list, created when the student confirms presence (fixed trip) or when
-    the on-demand buffer closes (RF-15).
+    its own list, built as passengers confirm presence.
     """
     pontos_rota = (
         db.session.query(RotaPonto).filter_by(rota_id=rota_obj.id).order_by(RotaPonto.ordem).all()
@@ -614,8 +613,8 @@ def gerar_viagem(user_id: str, data_input: dict) -> Viagem:
             motorista_id=motorista_id,
             veiculo_id=rota.veiculo_padrao_id,
             status=StatusViagem.AGENDADA,
-            custo_tickets=horario_selecionado.custo_tickets,
         )
+        hooks.viagem_gerada.send(nova_viagem, horario=horario_selecionado)
         db.session.add(nova_viagem)
         db.session.flush()
 
@@ -691,18 +690,24 @@ def _fim_descanso_motorista(motorista: Motorista, agora: datetime) -> datetime |
     )
 
 
-ESTADOS_EM_ROTA = (StatusViagem.BUFFER_ABERTO, StatusViagem.EM_ANDAMENTO)
+def estados_em_rota() -> tuple[StatusViagem, ...]:
+    """Trip states in which the driver counts as on the road."""
+    estados = [StatusViagem.EM_ANDAMENTO]
+    for estado in hooks.estados_em_rota:
+        if estado not in estados:
+            estados.append(estado)
+    return tuple(estados)
 
 
 def motoristas_em_viagem(motorista_ids: list[Any]) -> set[Any]:
-    """Ids, among `motorista_ids`, of drivers with a trip in ESTADOS_EM_ROTA (one query)."""
+    """Ids, among `motorista_ids`, of drivers with a trip in `estados_em_rota()` (one query)."""
     if not motorista_ids:
         return set()
     linhas = (
         db.session.query(Viagem.motorista_id)
         .filter(
             Viagem.motorista_id.in_(motorista_ids),
-            Viagem.status.in_(ESTADOS_EM_ROTA),
+            Viagem.status.in_(estados_em_rota()),
         )
         .distinct()
         .all()
@@ -724,7 +729,7 @@ def status_motorista(
         em_viagem = db.session.query(
             exists().where(
                 Viagem.motorista_id == motorista.id,
-                Viagem.status.in_(ESTADOS_EM_ROTA),
+                Viagem.status.in_(estados_em_rota()),
             )
         ).scalar()
     if em_viagem:

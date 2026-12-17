@@ -186,6 +186,11 @@ def _tirar(saldo: SaldoTicket, politica: PoliticaTicket, quantidade: int, agora:
     return tirado
 
 
+def copiar_custo_do_horario(viagem, horario) -> None:
+    """A trip generated from a timetable costs what the timetable costs."""
+    viagem.custo_tickets = horario.custo_tickets
+
+
 def cobrar_confirmacao(aluno, viagem, horario, registro: AlunosConfirmados, agora: datetime):
     """Spends the trip's tickets. With no applicable policy, charges nothing."""
     db.session.flush()
