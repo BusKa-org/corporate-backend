@@ -20,16 +20,12 @@ logger = logging.getLogger(__name__)
 
 def _organizacao_da_viagem(viagem: Viagem) -> Any:
     """The route's organization; the driver's or vehicle's if the route was deleted (SET NULL)."""
-    rota = viagem.rota or (viagem.horario_rota.rota if viagem.horario_rota else None)
-    dono = rota or viagem.motorista or viagem.veiculo
+    dono = viagem.rota_efetiva or viagem.motorista or viagem.veiculo
     return dono.organizacao_id if dono else None
 
 
 def _ocorrencia_da_organizacao_para_update(gestor: User, ocorrencia_id: str) -> Ocorrencia:
     """Locks the incident if it belongs to the manager's organization."""
-    # Org filter inside the locked query: another org's manager never locks the row.
-    # 404, not 403: listar() hides other organizations' incidents, so don't reveal they exist.
-    # of=Ocorrencia: the joined-eager autor is an outer join, which FOR UPDATE can't lock.
     ocorrencia = (
         db.session.query(Ocorrencia)
         .join(User, Ocorrencia.autor_id == User.id)
@@ -65,7 +61,6 @@ class OcorrenciaService:
         viagem_id = dados.get("viagem_id")
         if viagem_id:
             viagem = db.session.get(Viagem, validate_uuid(viagem_id, "ID da viagem"))
-            # Another organization's trip gets the same answer as a missing one.
             if not viagem or _organizacao_da_viagem(viagem) != user.organizacao_id:
                 raise NotFoundError("Viagem não encontrada.")
             viagem_id = viagem.id

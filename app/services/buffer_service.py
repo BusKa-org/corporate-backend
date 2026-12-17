@@ -23,8 +23,6 @@ logger = logging.getLogger(__name__)
 
 def iniciar_percurso(user_id: str, viagem_id: str) -> Viagem:
     """RF-11: the trip's driver opens the buffer window."""
-    # Lock the row: two taps on the button must not open the buffer twice.
-    # NO KEY: a request joining the round only needs the trip's key (FK).
     viagem = (
         db.session.query(Viagem)
         .filter(Viagem.id == viagem_id)
@@ -52,7 +50,6 @@ def iniciar_percurso(user_id: str, viagem_id: str) -> Viagem:
         )
         _exigir_minimo_alunos(viagem, parametros.minimo_alunos)
 
-    # Same lock order as controlar_viagem (trip, then driver).
     motorista = (
         db.session.query(Motorista)
         .filter(Motorista.id == viagem.motorista_id)
@@ -64,7 +61,6 @@ def iniciar_percurso(user_id: str, viagem_id: str) -> Viagem:
         db.session.rollback()
         raise ConflictError("Viagem sem motorista atribuído")
     try:
-        # 409 while on another trip (open buffer included), 403 during rest/pause or off hours.
         viagens_service.validar_jornada_motorista(
             motorista, tempo.agora_utc(), considerar_pausa=True
         )
@@ -82,8 +78,6 @@ def iniciar_percurso(user_id: str, viagem_id: str) -> Viagem:
 
 
 def _exigir_minimo_alunos(viagem: Viagem, minimo: int) -> None:
-    # Lock the counted rows: they must not change status while being counted.
-    # key_share=True emits FOR NO KEY UPDATE, which still blocks that concurrent status UPDATE.
     solicitantes = len(
         db.session.query(SolicitacaoViagem.id)
         .filter_by(viagem_id=viagem.id, status=StatusSolicitacao.ATIVA)
@@ -111,7 +105,7 @@ def notificar_abertura_buffer(viagem: Viagem) -> None:
     ).all()
 
     for aluno in alunos:
-        # shortcut: uma consulta de consentimento por aluno, trocar por uma única consulta quando as organizações crescerem.
+        # shortcut: one consent query per student, batch it into one query when organizations grow.
         if consentimento_service.consentimento_pendente(aluno.id):
             continue
         NotificacaoService._criar_notificacao_interna(
@@ -155,8 +149,6 @@ def colocar_em_rota(viagem: Viagem, momento: datetime, declaradas: list[Solicita
 def fechar_buffers_expirados() -> int:
     """Job: an expired buffer goes EM_ANDAMENTO, or is cancelled below minimo_alunos."""
     agora = tempo.agora_utc()
-    # Lock the trips: an in-flight declaration or cancellation finishes before the
-    # close reads the requests. Ordering by id avoids deadlock between two jobs.
     viagens = (
         Viagem.query.filter(
             Viagem.status == StatusViagem.BUFFER_ABERTO,
@@ -169,7 +161,6 @@ def fechar_buffers_expirados() -> int:
     )
 
     for viagem in viagens:
-        # The moment the buffer actually closed, not the job's delay.
         fim = viagem.buffer_fim
 
         declaradas = []
@@ -177,7 +168,6 @@ def fechar_buffers_expirados() -> int:
             if solicitacao.status != StatusSolicitacao.ATIVA:
                 continue
             if solicitacao.ponto_embarque_id is None:
-                # Only showed interest and did not declare a route: leaves the round.
                 solicitacao.status = StatusSolicitacao.CANCELADA
                 solicitacao.cancelada_em = fim
             else:

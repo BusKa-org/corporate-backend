@@ -1,11 +1,15 @@
 import uuid
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
 from .base import db
 from .enum import StatusSolicitacao, StatusViagem
+
+if TYPE_CHECKING:
+    from .rota import Rota
 
 
 class Viagem(db.Model):
@@ -48,11 +52,10 @@ class Viagem(db.Model):
     motorista_lat = db.Column(db.Numeric(10, 8), nullable=True)
     motorista_lon = db.Column(db.Numeric(11, 8), nullable=True)
     motorista_gps_hora = db.Column(db.DateTime(timezone=True), nullable=True)
-    # it must change to a version 2
     aviso_24h_enviado = db.Column(db.Boolean, default=False, nullable=False)
     aviso_10min_enviado = db.Column(db.Boolean, default=False, nullable=False)
 
-    # Quantos tickets esta viagem custa. Copiado do horário ao gerar a viagem.
+    # How many tickets this trip costs. Copied from the timetable when the trip is generated.
     custo_tickets = db.Column(db.Integer, default=1, server_default="1", nullable=False)
     buffer_fim = db.Column(db.DateTime(timezone=True), nullable=True)
     # Created by the gestor: runs without student requests and ignores minimo_alunos.
@@ -71,6 +74,14 @@ class Viagem(db.Model):
     rota = relationship("Rota")
     motorista = relationship("Motorista")
     veiculo = relationship("Onibus")
+
+    @property
+    def rota_efetiva(self) -> "Rota | None":
+        if self.rota is not None:
+            return self.rota
+        if self.horario_rota is not None:
+            return self.horario_rota.rota
+        return None
 
     pontos_visitados = relationship(
         "ViagemPonto",
@@ -190,7 +201,7 @@ class AlunosConfirmados(db.Model):
 
     embarcou = db.Column(db.Boolean, default=False, nullable=False)
 
-    # Política que cobrou esta confirmação e quanto cobrou. Servem para devolver uma vez só.
+    # Policy that charged this confirmation and how much, so the refund happens only once.
     politica_ticket_id = db.Column(
         UUID(as_uuid=True), db.ForeignKey("politica_ticket.id", ondelete="SET NULL")
     )

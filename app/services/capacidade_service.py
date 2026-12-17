@@ -38,14 +38,13 @@ def _get_viagem(viagem_id: IdLike) -> Viagem:
 
 
 def _rota_da_viagem(viagem: Viagem) -> Rota:
-    rota = viagem.rota or (viagem.horario_rota.rota if viagem.horario_rota else None)
+    rota = viagem.rota_efetiva
     if not rota:
         raise ValidationError("Viagem sem circuito de pontos definido")
     return rota
 
 
 def _pontos_ordenados(rota: Rota) -> list[uuid.UUID]:
-    # `pontos_padrao` is already ordered by RotaPonto.ordem.
     return [rp.ponto_id for rp in rota.pontos_padrao]
 
 
@@ -128,13 +127,12 @@ def validar_e_reservar(
     negada = False
 
     with transactional():
-        # shortcut: o RF-14 cita Redis; aqui as declarações concorrentes serializam
-        # neste lock da viagem. Trocar por contador por segmento se virar gargalo.
+        # shortcut: RF-14 mentions Redis; concurrent declarations serialize on this trip
+        # lock instead. Switch to a per-segment counter if it becomes a bottleneck.
         viagem = db.session.execute(
             select(Viagem)
             .where(Viagem.id == validate_uuid(str(viagem_id), "ID da viagem"))
             .with_for_update(key_share=True)
-            # Whoever waited for the lock must see the status saved by the lock holder.
             .execution_options(populate_existing=True)
         ).scalar_one_or_none()
         if not viagem:
@@ -168,13 +166,10 @@ def validar_e_reservar(
         if i >= j:
             raise ValidationError("A origem precisa vir antes do destino na ordem do circuito")
 
-        # Redeclaring must not make the student compete with their own reservation.
         vetor = _carga(viagem.id, pontos, excluir_solicitacao_id=solicitacao.id)
         negada = max(vetor[i:j]) >= _capacidade(viagem, rota)
 
         if negada and solicitacao.ponto_embarque_id is not None:
-            # Changing route must not cost the seat already guaranteed, so this attempt
-            # does not become NEGADA.
             raise ConflictError(
                 "Sem lugar disponível no trecho solicitado; sua reserva anterior foi mantida"
             )
