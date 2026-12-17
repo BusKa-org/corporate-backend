@@ -88,6 +88,24 @@ PLUGIN_TABLES = {
 for package in plugin_migrations:
     PLUGIN_TABLES.update(getattr(package, "OWNED_TABLES", ()))
 
+# Columns of product tables owned by client plugins, as (table, column). These were
+# created by product revisions and now belong to the ParqueTec plugin, which maps them
+# on the product models; they stay in the database, with their server defaults.
+# A plugin migrations package lists its own columns in OWNED_COLUMNS.
+PLUGIN_COLUMNS = {
+    ("viagem", "custo_tickets"),
+    ("viagem", "buffer_fim"),
+    ("viagem", "garantida"),
+    ("viagem", "aviso_prazo_enviado"),
+    ("rota", "buffer_minutos"),
+    ("rota", "prazo_inicio_minutos"),
+    ("horario_rota", "custo_tickets"),
+    ("alunos_confirmados", "politica_ticket_id"),
+    ("alunos_confirmados", "tickets_gastos"),
+}
+for package in plugin_migrations:
+    PLUGIN_COLUMNS.update(getattr(package, "OWNED_COLUMNS", ()))
+
 # ponto.geom is a GENERATED column added with raw SQL in the initial migration.
 # The model leaves it out on purpose (the app writes latitude/longitude only),
 # and SQLAlchemy cannot reflect the geometry type anyway.
@@ -116,6 +134,8 @@ def include_object(object, name, type_, reflected, compare_to):
         if table_name in EXCLUDED_COLUMNS:
             if name in EXCLUDED_COLUMNS[table_name]:
                 return False
+        if (table_name, name) in PLUGIN_COLUMNS:
+            return False
 
     if type_ == "index":
         if name in EXCLUDED_INDEXES:

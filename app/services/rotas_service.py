@@ -5,7 +5,7 @@ from typing import Any
 
 from sqlalchemy import and_, or_, select
 
-from app.core import hooks
+from app.core import hooks, providers
 from app.core.exceptions import (
     AppError,
     ConflictError,
@@ -28,10 +28,6 @@ logger = logging.getLogger(__name__)
 SEM_GRADE = "Este tipo de rota não possui grade de horários"
 
 
-# Route columns only a route-type plugin fills; refused when no handler validates them.
-PARAMETROS_DE_PLUGIN = ("buffer_minutos", "prazo_inicio_minutos")
-
-
 def _tem_grade(tipo: Any) -> bool:
     handler = hooks.tipos_de_viagem.get(tipo)
     if handler is None:
@@ -41,18 +37,21 @@ def _tem_grade(tipo: Any) -> bool:
 
 
 def _validar_parametros_do_tipo(tipo: Any, data: dict[str, Any], rota: Rota | None) -> dict:
-    """Route columns owned by the route's type (see `hooks.TipoViagemHandler`); none by default."""
+    """Route columns owned by the route's type (see `hooks.TipoViagemHandler`); none by default.
+
+    Plugin route fields (`providers.entity_fields["rota"]`) are refused without a handler.
+    """
     handler = hooks.tipos_de_viagem.get(tipo)
     if handler is not None and handler.validar_parametros_rota is not None:
         return handler.validar_parametros_rota(data, rota)
-    for campo in PARAMETROS_DE_PLUGIN:
+    for campo in providers.entity_fields["rota"]:
         # Create ignores explicit nulls (the schema's load_default); update sees only sent keys.
         if rota is None:
             informado = data.get(campo) is not None
         else:
             informado = campo in data
         if informado:
-            raise ValidationError("Parâmetros de buffer não se aplicam a este tipo de rota")
+            raise ValidationError(f"O campo {campo} não se aplica a este tipo de rota")
     return {}
 
 
@@ -463,13 +462,19 @@ def _preencher_dias(horario: HorarioRota, dias: list[str]) -> None:
         horario.dias.append(DiasOperacao(dia=DiaDaSemana(dia_str)))
 
 
+def _copiar_campos_de_plugin(horario: HorarioRota, data: dict[str, Any]) -> None:
+    for campo in providers.entity_fields["horario"]:
+        if campo in data:
+            setattr(horario, campo, data[campo])
+
+
 def _criar_horario(rota_id: Any, data: dict[str, Any]) -> HorarioRota:
     novo_horario = HorarioRota(
         rota_id=rota_id,
         horario_saida=data.get("horario_saida"),
         sentido=SentidoViagem(data.get("sentido")),
-        custo_tickets=data.get("custo_tickets", 1),
     )
+    _copiar_campos_de_plugin(novo_horario, data)
     _preencher_dias(novo_horario, data["dias"])
     db.session.add(novo_horario)
     return novo_horario
@@ -578,14 +583,15 @@ def update_horario(
         if _horario_tem_viagens(horario):
             horario.ativo = False
             novos_dados = dict(data)
-            if "custo_tickets" not in novos_dados:
-                novos_dados["custo_tickets"] = horario.custo_tickets
+            # The replacement keeps the plugin columns the request did not send.
+            for campo in providers.entity_fields["horario"]:
+                if campo not in novos_dados:
+                    novos_dados[campo] = getattr(horario, campo)
             horario = _criar_horario(horario.rota_id, novos_dados)
         else:
             horario.horario_saida = data.get("horario_saida")
             horario.sentido = SentidoViagem(data.get("sentido"))
-            if "custo_tickets" in data:
-                horario.custo_tickets = data["custo_tickets"]
+            _copiar_campos_de_plugin(horario, data)
             horario.dias.clear()
             db.session.flush()
             _preencher_dias(horario, dias_list)

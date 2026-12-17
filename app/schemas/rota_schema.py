@@ -1,8 +1,7 @@
-from flask import current_app
 from marshmallow import fields, validate
 
 from app.models.enum import TipoViagem
-from app.schemas.common import BaseSchema
+from app.schemas.common import BaseSchema, EntitySchema
 
 from .horario_schema import HorarioCreateRequestSchema, HorarioResponseSchema
 from .ponto_schema import PontoFlatResponseSchema
@@ -29,25 +28,17 @@ class RotaHorarioCreateRequestSchema(HorarioCreateRequestSchema):
     """Schema for route schedule input: same rules as POST /rotas/<id>/horarios."""
 
 
-def validar_buffer_minutos(valor: int) -> None:
-    """Limit read at call time: each deployment sets it in .env (ROTA_BUFFER_MINUTOS_MAX)."""
-    validate.Range(min=1, max=current_app.config["ROTA_BUFFER_MINUTOS_MAX"])(valor)
-
-
-def validar_prazo_inicio_minutos(valor: int) -> None:
-    validate.Range(min=1, max=current_app.config["ROTA_PRAZO_INICIO_MINUTOS_MAX"])(valor)
-
-
 DURACAO_ESTIMADA = validate.Range(min=1, max=1440)
 
 
-class RotaCreateRequestSchema(BaseSchema):
+class RotaCreateRequestSchema(EntitySchema):
     """Schema for creating a new route."""
+
+    entity = "rota"
+    role = "create"
 
     nome = fields.String(required=True)
     tipo = fields.Enum(TipoViagem, load_default=TipoViagem.FIXA)
-    buffer_minutos = fields.Integer(load_default=None, validate=validar_buffer_minutos)
-    prazo_inicio_minutos = fields.Integer(load_default=None, validate=validar_prazo_inicio_minutos)
     duracao_estimada_minutos = fields.Integer(load_default=None, validate=DURACAO_ESTIMADA)
     motorista_padrao_id = fields.String(load_default=None)
     veiculo_padrao_id = fields.String(load_default=None)
@@ -55,20 +46,21 @@ class RotaCreateRequestSchema(BaseSchema):
     horarios = fields.List(fields.Nested(RotaHorarioCreateRequestSchema), load_default=[])
 
 
-class RotaUpdateRequestSchema(BaseSchema):
+class RotaUpdateRequestSchema(EntitySchema):
     """Schema for updating a route.
 
     All fields are optional. Only fields present in the request body are updated.
     Pass null explicitly to clear an assignment (e.g. motorista_padrao_id=null).
     """
 
+    entity = "rota"
+    role = "update"
+
     nome = fields.String()
     # Only so the change is rejected with 400 instead of silently ignoring the field.
     tipo = fields.Enum(TipoViagem)
     motorista_padrao_id = fields.String(allow_none=True)
     veiculo_padrao_id = fields.String(allow_none=True)
-    buffer_minutos = fields.Integer(validate=validar_buffer_minutos)
-    prazo_inicio_minutos = fields.Integer(validate=validar_prazo_inicio_minutos)
     duracao_estimada_minutos = fields.Integer(allow_none=True, validate=DURACAO_ESTIMADA)
     ligada = fields.Boolean()
 
@@ -78,12 +70,12 @@ class RotaUpdateRequestSchema(BaseSchema):
 # ==========================================
 
 
-class RotaResponseSchema(BaseSchema):
+class RotaResponseSchema(EntitySchema):
+    entity = "rota"
+
     id = fields.String()
     nome = fields.String()
     tipo = fields.Enum(TipoViagem)
-    buffer_minutos = fields.Integer()
-    prazo_inicio_minutos = fields.Integer()
     duracao_estimada_minutos = fields.Integer()
     ligada = fields.Boolean()
     motorista_id = fields.Method("get_motorista_id")

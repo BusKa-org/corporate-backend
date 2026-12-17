@@ -150,4 +150,16 @@ the ParqueTec plugin. Product revisions are frozen, so the tables (and
 place that tells `alembic check` to leave them alone; any foreign key pointing
 into a plugin table is ignored too.
 
+The same goes for nine columns of product tables (`viagem.custo_tickets`,
+`buffer_fim`, `garantida`, `aviso_prazo_enviado`, `rota.buffer_minutos`,
+`prazo_inicio_minutos`, `horario_rota.custo_tickets`,
+`alunos_confirmados.politica_ticket_id` and `tickets_gastos`): the plugin maps
+them on the product models, and `PLUGIN_COLUMNS` in `migrations/env.py` keeps
+`alembic check` quiet with or without it. A plugin lists the product-table
+columns it owns as `(table, column)` pairs:
+
+```python
+OWNED_COLUMNS = {("rota", "cor")}
+```
+
 See `docs/plugins.md` for the rest of the client extension contract.

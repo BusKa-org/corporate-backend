@@ -208,6 +208,16 @@ All notable changes to this project will be documented in this file.
   the plugin together with this change: without it, existing `SOB_DEMANDA` routes refuse trip
   generation and timetables (400), and open `SOLICITADA`/`BUFFER_ABERTO` trips are left as they
   are, since only the plugin's jobs close them.
+- The nine on-demand and ticket columns left the product models: `viagem.custo_tickets`,
+  `buffer_fim`, `garantida`, `aviso_prazo_enviado`, `rota.buffer_minutos`,
+  `prazo_inicio_minutos`, `horario_rota.custo_tickets`, `alunos_confirmados.politica_ticket_id`
+  and `tickets_gastos`. The PaqTcPB plugin maps them back. They stay in the database (no
+  migration; `PLUGIN_COLUMNS` in `migrations/env.py` keeps `alembic check` quiet). Without the
+  plugin, `/v1/rotas`, its timetables and `/v1/viagens` neither accept nor return them, and
+  the settings `ROTA_BUFFER_MINUTOS_MAX`, `ROTA_PRAZO_INICIO_MINUTOS_MAX` and `TICKET_CUSTO_MAX`
+  are gone (the plugin reads them). A plugin adds such fields to the route, timetable and trip
+  API through `providers.entity_fields` (see `docs/plugins.md`). Deploy with the plugin
+  version that maps the columns.
 
 ### Fixed
 - A driver or vehicle is no longer booked on two trips that overlap in time (RF-05): a trip

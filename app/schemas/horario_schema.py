@@ -3,11 +3,13 @@ from typing import Any
 from marshmallow import fields, post_load, validate
 
 from app.models.enum import SentidoViagem
-from app.schemas.common import BaseSchema
-from app.schemas.validators import limite_da_config
+from app.schemas.common import BaseSchema, EntitySchema
 
 
-class HorarioCreateRequestSchema(BaseSchema):
+class HorarioCreateRequestSchema(EntitySchema):
+    entity = "horario"
+    role = "create"
+
     horario_saida = fields.Time(required=True, metadata={"description": "Horário de saída (HH:MM)"})
     sentido = fields.String(
         required=True,
@@ -20,10 +22,6 @@ class HorarioCreateRequestSchema(BaseSchema):
         validate=validate.Length(min=1, error="Selecione pelo menos um dia da semana"),
         metadata={"description": "Lista de dias da semana"},
     )
-    custo_tickets = fields.Integer(
-        validate=limite_da_config("TICKET_CUSTO_MAX", 1),
-        metadata={"description": "Tickets que cada viagem deste horário custa"},
-    )
 
     @post_load
     def remover_dias_repetidos(self, data: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
@@ -35,11 +33,12 @@ class HorarioCreateRequestSchema(BaseSchema):
         return data
 
 
-class HorarioResponseSchema(BaseSchema):
+class HorarioResponseSchema(EntitySchema):
+    entity = "horario"
+
     id = fields.String()
     horario_saida = fields.Time()
     sentido = fields.Enum(SentidoViagem)
-    custo_tickets = fields.Integer()
     dias = fields.Method("get_dias")
 
     def get_dias(self, obj):

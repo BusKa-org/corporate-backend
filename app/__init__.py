@@ -76,8 +76,6 @@ def create_app(
     app.config["VIAGEM_DURACAO_PADRAO_MINUTOS"] = settings.VIAGEM_DURACAO_PADRAO_MINUTOS
     app.config["TIMEZONE"] = settings.TIMEZONE
     app.config["PUSH_DATA_TTL_SECONDS"] = settings.PUSH_DATA_TTL_SECONDS
-    app.config["ROTA_BUFFER_MINUTOS_MAX"] = settings.ROTA_BUFFER_MINUTOS_MAX
-    app.config["ROTA_PRAZO_INICIO_MINUTOS_MAX"] = settings.ROTA_PRAZO_INICIO_MINUTOS_MAX
     app.config["OPERACAO_MINIMO_ALUNOS_PADRAO"] = settings.OPERACAO_MINIMO_ALUNOS_PADRAO
     app.config["OPERACAO_PAUSA_ENTRE_VIAGENS_MINUTOS_PADRAO"] = (
         settings.OPERACAO_PAUSA_ENTRE_VIAGENS_MINUTOS_PADRAO
@@ -89,7 +87,6 @@ def create_app(
         app.instance_path, "fotos_aluno"
     )
     app.config["FOTO_ALUNO_MAX_BYTES"] = settings.FOTO_ALUNO_MAX_BYTES
-    app.config["TICKET_CUSTO_MAX"] = settings.TICKET_CUSTO_MAX
     app.config["FOTO_ALUNO_MAX_PIXELS"] = settings.FOTO_ALUNO_MAX_PIXELS
     app.config["QR_PASSO_SEGUNDOS"] = settings.QR_PASSO_SEGUNDOS
     app.config["QR_DIGITOS"] = settings.QR_DIGITOS

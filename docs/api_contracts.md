@@ -53,8 +53,8 @@ PaqTcPB plugin.
 - A trip linked only by `rota_id` (no `horario_rota`) has `horario_saida` /
   `horario_inicio` / `sentido` set to `null`; its "time" is `created_at` until it starts,
   then `inicio_real`.
-- Trip responses carry `rota_id`, `status`, `buffer_fim` and `garantida` (the last two are
-  only filled by plugins).
+- Trip responses carry `rota_id` and `status`. A plugin may add fields to route, timetable and
+  trip responses (`providers.entity_fields`, see `docs/plugins.md`).
 
 ### Fixed route schedules (RF-05)
 

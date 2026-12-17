@@ -2,6 +2,8 @@
 
 from flask_restx import fields
 
+from app.api.contracts import entity_model
+
 
 def register_models(api):
     """Register viagem models with the API namespace."""
@@ -69,7 +71,8 @@ def register_models(api):
         },
     )
 
-    viagem_response = api.model(
+    viagem_response = entity_model(
+        api,
         "ViagemResponse",
         {
             "id": fields.String(description="UUID"),
@@ -87,12 +90,6 @@ def register_models(api):
             "rota_nome": fields.String(description="Nome da rota"),
             "inicio_real": fields.DateTime(description="Início real da viagem"),
             "horario_fim": fields.DateTime(description="Fim real da viagem"),
-            "buffer_fim": fields.DateTime(
-                description="Fim do buffer de embarque (status BUFFER_ABERTO)"
-            ),
-            "garantida": fields.Boolean(
-                description="Viagem criada pelo gestor, sem mínimo de alunos"
-            ),
             "motorista_nome": fields.String(description="Nome do motorista"),
             "veiculo_placa": fields.String(description="Placa do veículo"),
             "origem": fields.String(description="Apelido do primeiro ponto da rota"),
@@ -103,6 +100,8 @@ def register_models(api):
             "alunos_confirmados_count": fields.Integer(description="Alunos confirmados"),
             "alunos_embarcados_count": fields.Integer(description="Alunos embarcados"),
         },
+        "viagem",
+        "output",
     )
 
     viagem_agenda_aluno_response = api.model(

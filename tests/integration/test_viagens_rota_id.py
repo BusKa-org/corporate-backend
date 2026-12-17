@@ -33,9 +33,6 @@ def test_gerar_viagem_fixa_grava_rota_id(gestor, rota, dia_operacao, relogio):
 
 
 def test_listagem_do_gestor_inclui_viagem_sem_horario(gestor, viagem_sem_horario, _db):
-    viagem_sem_horario.buffer_fim = datetime(2026, 11, 2, 13, 5)
-    _db.session.commit()
-
     r = gestor.client.get("/v1/viagens/")
     assert r.status_code == 200, r.get_data(as_text=True)
     items = r.get_json()["items"]
@@ -46,7 +43,6 @@ def test_listagem_do_gestor_inclui_viagem_sem_horario(gestor, viagem_sem_horario
     assert item["status"] == "AGENDADA"
     assert item["horario_inicio"] is None
     assert item["tipo"] is None
-    assert item["buffer_fim"] is not None
 
     r = gestor.client.get(f"/v1/viagens/?rota_id={viagem_sem_horario.rota_id}&status=AGENDADA")
     assert len(r.get_json()["items"]) == 1

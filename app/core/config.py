@@ -38,14 +38,6 @@ class Settings(CoreSettings):
             self._errors.append(f"TIMEZONE is not a valid IANA timezone: '{self.TIMEZONE}'")
             self.TIMEZONE = "UTC"
 
-        # Upper bounds of the route columns buffer_minutos and prazo_inicio_minutos, in minutes.
-        self.ROTA_BUFFER_MINUTOS_MAX = self._get_int(
-            "ROTA_BUFFER_MINUTOS_MAX", default=30, min_val=1, max_val=1440
-        )
-        self.ROTA_PRAZO_INICIO_MINUTOS_MAX = self._get_int(
-            "ROTA_PRAZO_INICIO_MINUTOS_MAX", default=120, min_val=1, max_val=1440
-        )
-
         # On-demand operation parameters, per organization: used until the manager saves them.
         self.OPERACAO_MINIMO_ALUNOS_PADRAO = self._get_int(
             "OPERACAO_MINIMO_ALUNOS_PADRAO",
@@ -125,8 +117,3 @@ class Settings(CoreSettings):
                 "RATELIMIT_STORAGE_URI cannot be memory:// in production "
                 "(each gunicorn worker would count separately); use redis://"
             )
-
-        # Upper bound of horario_rota.custo_tickets, still validated by the timetable schema.
-        self.TICKET_CUSTO_MAX = self._get_int(
-            "TICKET_CUSTO_MAX", default=100, min_val=1, max_val=1_000_000
-        )
