@@ -1089,35 +1089,6 @@ def cancelar_viagem(user_id: str, viagem_id: str, motivo: str | None = None) -> 
         raise AppError("Erro ao cancelar viagem", 500)
 
 
-def definir_custo_da_viagem(user_id: str, viagem_id: str, custo_tickets: int) -> Viagem:
-    """Gestor changes how many tickets a scheduled trip costs (event, long route)."""
-    user = db.session.get(User, user_id)
-    if not user or user.role != UserRole.GESTOR:
-        raise ForbiddenError("Apenas gestores podem alterar o custo da viagem")
-
-    viagem = db.session.get(Viagem, viagem_id)
-    if viagem is None:
-        raise NotFoundError("Viagem não encontrada")
-    horario = db.session.get(HorarioRota, viagem.horario_rota_id)
-    rota = db.session.get(Rota, horario.rota_id) if horario else None
-    if rota is None or rota.organizacao_id != user.organizacao_id:
-        raise NotFoundError("Viagem não encontrada")
-
-    if viagem.status != StatusViagem.AGENDADA:
-        raise ValidationError("Só uma viagem agendada pode mudar de custo")
-
-    with transactional():
-        viagem.custo_tickets = custo_tickets
-
-    audit_logger.log_user_action(
-        action="definir_custo_viagem",
-        user_id=user_id,
-        resource_type="viagem",
-        resource_id=viagem_id,
-    )
-    return viagem
-
-
 def atualizar_localizacao(user_id: str, viagem_id: str, data: dict) -> dict:
     """Update the driver's GPS, save telemetry and trigger the auto check-in."""
     user = db.session.get(User, user_id)

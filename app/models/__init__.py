@@ -3,4 +3,3 @@
 from .consentimento import Consentimento  # noqa: F401
 from .ocorrencia import Ocorrencia  # noqa: F401
 from .telemetria import TelemetriaVeiculo  # noqa: F401
-from .ticket import MovimentoTicket, PoliticaTicket, SaldoTicket  # noqa: F401

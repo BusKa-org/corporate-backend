@@ -76,8 +76,8 @@ collision structurally impossible, both against the product and against any
 future co-installed plugin.
 
 Product-owned prefixes you must never register under: `/v1/auth`, `/v1/users`,
-`/v1/consentimento`, `/v1/convites`, `/v1/grupos`, `/v1/politicas-ticket`,
-`/v1/tickets`, `/v1/notificacoes`, `/v1/onibus`, `/v1/rotas`, `/v1/pontos`,
+`/v1/consentimento`, `/v1/convites`, `/v1/grupos`, `/v1/notificacoes`,
+`/v1/onibus`, `/v1/rotas`, `/v1/pontos`,
 `/v1/routing`, `/v1/viagens`, `/v1/instituicoes`, `/v1/alunos`,
 `/v1/ocorrencias`, `/v1/dashboard`, `/v1/embarque`, `/v1/telemetria`.
 

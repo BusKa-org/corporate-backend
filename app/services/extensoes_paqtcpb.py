@@ -1,4 +1,4 @@
-"""Plugs the PaqTcPB modules (on-demand trips, availability windows, tickets) into the
+"""Plugs the PaqTcPB modules (on-demand trips, availability windows) into the
 generic trip services through `app.core.hooks`.
 
 The only place that wires them: next round this moves, unchanged, into the client plugin.
@@ -7,7 +7,7 @@ Safe to call more than once (one app per test session, several in some tests).
 
 from app.core import hooks
 from app.models.enum import StatusViagem, TipoViagem
-from app.services import janelas_service, rotas_sob_demanda, solicitacoes_service, ticket_service
+from app.services import janelas_service, rotas_sob_demanda, solicitacoes_service
 
 
 def _adicionar(lista: list, item) -> None:
@@ -37,8 +37,3 @@ def registrar() -> None:
     # Blinker ignores a receiver connected twice.
     hooks.aluno_desativado.connect(solicitacoes_service.cancelar_solicitacoes_do_aluno)
     hooks.viagem_cancelada.connect(solicitacoes_service.cancelar_solicitacoes_da_viagem)
-    hooks.presenca_confirmada.connect(ticket_service.cobrar_confirmacao)
-    hooks.presenca_desmarcada.connect(ticket_service.devolver_ao_desmarcar)
-    hooks.confirmados_dispensados.connect(ticket_service.devolver_a_todos_os_confirmados)
-    hooks.viagem_finalizada.connect(ticket_service.tratar_tickets_ao_finalizar)
-    hooks.viagem_gerada.connect(ticket_service.copiar_custo_do_horario)

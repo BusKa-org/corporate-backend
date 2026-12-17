@@ -183,6 +183,14 @@ All notable changes to this project will be documented in this file.
 - Student projects (`/v1/projetos`, `PUT /v1/alunos/<id>/projeto`, `GET /v1/alunos/?projeto_id=`
   and `projeto_id`/`projeto` in the aluno responses) moved to the PaqTcPB plugin, under
   `/v1/paqtcpb/`. The `projeto` table and `aluno.projeto_id` stay in the database untouched.
+- Trip tickets left the product (the PaqTcPB plugin brings them back on the same paths):
+  `/v1/politicas-ticket`, `/v1/tickets/{concessoes,movimentos,consumo}`,
+  `/v1/alunos/me/tickets[/movimentos]`, `/v1/alunos/<id>/tickets[/movimentos]`,
+  `PUT /v1/viagens/<id>/custo`, the `job_tickets` job and the `TICKET_*_MAX` settings except
+  `TICKET_CUSTO_MAX` (still bounds a timetable's `custo_tickets`). Confirming a trip no longer
+  spends tickets without the plugin. The `politica_ticket`, `saldo_ticket` and
+  `movimento_ticket` tables and the `custo_tickets`, `politica_ticket_id` and `tickets_gastos`
+  columns stay in the database untouched.
 
 ### Fixed
 - A driver or vehicle is no longer booked on two trips that overlap in time (RF-05): a trip
