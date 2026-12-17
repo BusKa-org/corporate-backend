@@ -44,7 +44,19 @@ def senha_como_cadastrada(senha_hash: str, senha: str) -> str:
 
 
 def login_user(data: dict[str, Any]) -> dict[str, Any]:
-    """Authenticate the user and return the JWT token with the user's info."""
+    """
+    Authenticate user and return JWT token.
+
+    Args:
+        data: Login credentials (email and password)
+
+    Returns:
+        dict with token and user info
+
+    Raises:
+        UnauthorizedError: If credentials are invalid
+        ValidationError: If input data is invalid
+    """
     email = data.get("email", "").strip()
     password = data.get("password")
 
@@ -139,7 +151,21 @@ def login_user(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def register_user(data: dict[str, Any]) -> User:
-    """Register a new user (admin/dev endpoint)."""
+    """
+    Register a new user (admin/dev endpoint).
+
+    Args:
+        data: User registration data
+
+    Returns:
+        User object
+
+    Raises:
+        ValidationError: If input data is invalid
+        NotFoundError: If referenced resources don't exist
+        ConflictError: If email/CPF/CNH already registered
+        AppError: If database operation fails
+    """
     organizacao_id = data.get("organizacao_id")
     if not organizacao_id:
         raise ValidationError("Organizacao ID is required")

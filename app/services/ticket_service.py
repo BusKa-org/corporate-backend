@@ -284,7 +284,7 @@ def devolver_tickets(
 
 
 def devolver_ao_desmarcar(registro: AlunosConfirmados, viagem, agora: datetime) -> None:
-    """Passenger cancels. Within the policy's deadline, the ticket is lost."""
+    """Passenger cancels. If less time is left than the policy's deadline, the ticket is lost."""
     _travar(registro)
     if registro.politica_ticket_id is None:
         return
@@ -320,7 +320,7 @@ def devolver_a_todos_os_confirmados(viagem, agora: datetime) -> None:
 
 
 def _registrar_no_show(registro: AlunosConfirmados, politica: PoliticaTicket, viagem, agora):
-    """A no-show loses the spent ticket and pays the policy's penalty."""
+    """Whoever confirmed and did not board loses the spent ticket and pays the policy's penalty."""
     if politica.tipo == TipoPoliticaTicket.ILIMITADO:
         return
 

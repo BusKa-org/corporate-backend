@@ -606,12 +606,24 @@ def _embarque_manual(
 def sincronizar(
     user_id: IdLike, viagem_id: IdLike, eventos: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    """RF-18: applies the driver app's offline queue, one transaction and result per event (§2.3.2).
+    """RF-18: applies the queue the driver app accumulated offline.
 
-    Events apply in `ocorrido_em` order (ties: queue order), so an earlier RECUSA blocks a
-    later EMBARQUE_CONFIRMADO of the same QR. A resent batch is a no-op: boarding and stop
-    arrival are visible state, and append-only rows (position, rejection) get a UUIDv5 id
-    from the trip and event id. A timestamp past the clock tolerance is rejected.
+    Each event is applied in its own transaction and the result comes back per
+    event: an invalid event does not break the batch, and the app knows exactly
+    what it can remove from the queue (§2.3.2).
+
+    Events are applied in `ocorrido_em` order (ties: queue order), and results come
+    out in that same order. So an earlier RECUSA blocks a later EMBARQUE_CONFIRMADO
+    of the same QR, in the same batch or a later one.
+
+    Idempotency without an events table: each event's effect is a state change that
+    is already observable (the passenger boarded, the stop was passed), so resending
+    the batch finds the state done and does nothing. The exceptions are position and
+    rejection, which are append-only: the row `id` (telemetry or incident) is derived
+    from the trip and the event identifier (UUIDv5), and the primary key handles duplicates.
+
+    Events arrive out of order and late, so they count by the timestamp they carry,
+    never by arrival time; a timestamp in the future beyond the tolerance is rejected.
     """
     viagem = _viagem_do_motorista(user_id, viagem_id, SINCRONIZAVEL)
     limite = tempo.agora_utc() + _tolerancia()
