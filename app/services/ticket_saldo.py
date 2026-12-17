@@ -5,13 +5,21 @@ ILIMITADO policies never reach this module; the caller handles them first.
 """
 
 import math
-from datetime import date, datetime, time, timedelta, timezone
+import os
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from dotenv import load_dotenv
 
 from app.models.enum import JanelaCota, TipoPoliticaTicket
 
-# shortcut: Fortaleza fixed at UTC-3 (no DST since 2019), switch to zoneinfo
-# if the platform starts serving another time zone.
-FUSO = timezone(timedelta(hours=-3))
+# Read at import so the math stays pure. This module is imported before create_app()
+# loads .env, so load it here too; same env var and fallback as Settings.TIMEZONE.
+load_dotenv()
+try:
+    FUSO = ZoneInfo(os.getenv("TIMEZONE", "America/Sao_Paulo"))
+except (ZoneInfoNotFoundError, ValueError):
+    FUSO = ZoneInfo("UTC")
 
 
 def _dia_permitido(politica, instante: datetime) -> bool:
@@ -37,7 +45,8 @@ def _inicio_da_janela(politica, agora: datetime) -> datetime:
         dia_ancora: date = politica.vigencia_inicio
     else:
         dia_ancora = politica.created_at.astimezone(FUSO).date()
-    ancora = datetime.combine(dia_ancora, time.min, FUSO)
+    # Step in UTC: wall-clock steps would drift an hour across a DST change.
+    ancora = datetime.combine(dia_ancora, time.min, FUSO).astimezone(UTC)
     if agora <= ancora:
         return ancora
     janelas_passadas = (agora - ancora) // janela
