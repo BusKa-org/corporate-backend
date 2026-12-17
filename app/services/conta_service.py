@@ -28,7 +28,7 @@ from app.models.retencao_legal import RetencaoLegal
 from app.models.rota import RotaAluno
 from app.models.user import Aluno, User
 from app.models.viagem import AlunosConfirmados, Viagem
-from app.services import solicitacoes_service
+from app.services import viagens_service
 from app.services.aluno_service import apagar_foto
 from app.services.auth_service import senha_como_cadastrada
 from app.services.consentimento_service import VERSAO_TERMO_VIGENTE
@@ -110,7 +110,7 @@ def excluir_conta(user_id: str, email: str, senha: str) -> None:
     if user.role != UserRole.ALUNO:
         raise ForbiddenError("Somente passageiros podem excluir a própria conta")
 
-    viagens_travadas = solicitacoes_service.travar_viagens_do_aluno(user_id)
+    viagens_travadas = viagens_service.travar_viagens_do_aluno(user_id)
 
     lock_rows(db.session, (User.id, user_id))
     user = db.session.get(User, user_id, populate_existing=True)
@@ -145,7 +145,7 @@ def excluir_passageiro(gestor_id: str, aluno_id: str) -> None:
     )
     _get_conta_gerenciavel(gestor, aluno_uuid, (UserRole.ALUNO,))
 
-    viagens_travadas = solicitacoes_service.travar_viagens_do_aluno(aluno_uuid)
+    viagens_travadas = viagens_service.travar_viagens_do_aluno(aluno_uuid)
     lock_rows(db.session, (User.id, aluno_uuid))
     user = db.session.get(User, aluno_uuid, populate_existing=True)
     if user is None or user.status == UserStatus.DELETED:
@@ -169,7 +169,7 @@ def _apagar_conta(
     aluno_id = user.id
 
     with transactional():
-        solicitacoes_service.liberar_aluno(
+        viagens_service.liberar_aluno(
             user, viagens_travadas, msg_em_viagem=msg_em_viagem, retirar_confirmacoes=False
         )
         _apagar_ponto_casa(user)

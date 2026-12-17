@@ -49,7 +49,7 @@ from .api.controllers.viagens_controller import api as viagem_ns
 from .core.config import Settings
 from .models import Ocorrencia  # noqa: F401 — registers table with SQLAlchemy
 from .models.base import db
-from .services import consentimento_service
+from .services import consentimento_service, extensoes_paqtcpb
 
 jwt = JWTManager()
 logger = logging.getLogger(__name__)
@@ -142,6 +142,8 @@ def create_app(
     db.init_app(app)
     jwt.init_app(app)
     limiter.init_app(app)
+    # shortcut: PaqTcPB modules wired from inside the product, moves to its plugin next round.
+    extensoes_paqtcpb.registrar()
 
     if not os.getenv("SCHEDULER_JOBSTORE_URL"):
         settings.SCHEDULER_JOBSTORE_URL = app.config["SQLALCHEMY_DATABASE_URI"]

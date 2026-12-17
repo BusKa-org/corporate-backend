@@ -6,7 +6,7 @@ from app.core.exceptions import ForbiddenError, ValidationError
 from app.models.enum import StatusSolicitacao, StatusViagem, UserStatus
 from app.models.user import User
 from app.models.viagem import AlunosConfirmados, SolicitacaoViagem, Viagem
-from app.services import solicitacoes_service, viagens_service
+from app.services import viagens_service
 from tests.factories.user_factory import SENHA_PADRAO, AlunoFactory, GestorFactory
 from tests.factories.viagem_factory import AlunosConfirmadosFactory, ViagemFactory
 
@@ -188,7 +188,7 @@ def test_viagem_iniciada_ao_travar_a_confirmacao_fixa_retorna_409(
         )
     )
     _db.session.commit()
-    travar_original = solicitacoes_service.travar_viagens_do_aluno
+    travar_original = viagens_service.travar_viagens_do_aluno
 
     def travar_e_iniciar(aluno_id):
         # The trip started (and committed) just before this lock was granted.
@@ -197,7 +197,7 @@ def test_viagem_iniciada_ao_travar_a_confirmacao_fixa_retorna_409(
             travada.status = StatusViagem.EM_ANDAMENTO
         return travadas
 
-    monkeypatch.setattr(solicitacoes_service, "travar_viagens_do_aluno", travar_e_iniciar)
+    monkeypatch.setattr(viagens_service, "travar_viagens_do_aluno", travar_e_iniciar)
 
     r = gestor.client.post(f"/v1/users/{aluno.user.id}/desativar")
     assert r.status_code == 409, r.get_data(as_text=True)
@@ -266,7 +266,7 @@ def test_desativar_conta_ja_desativada_nao_trava_viagens(_db, gestor, aluno, mon
     def nao_deveria_travar(aluno_id):
         raise AssertionError("trips locked for an account that is already disabled")
 
-    monkeypatch.setattr(solicitacoes_service, "travar_viagens_do_aluno", nao_deveria_travar)
+    monkeypatch.setattr(viagens_service, "travar_viagens_do_aluno", nao_deveria_travar)
 
     r = gestor.client.post(f"/v1/users/{aluno.user.id}/desativar")
     assert r.status_code == 409, r.get_data(as_text=True)

@@ -1,6 +1,6 @@
 """Vehicle availability windows (RF-05)."""
 
-from datetime import datetime, time
+from datetime import date, datetime, time
 from typing import Any
 
 from sqlalchemy import select
@@ -39,6 +39,35 @@ def listar_janelas_do_dia(onibus_id, dia: DiaDaSemana) -> list[JanelaDisponibili
         .order_by(JanelaDisponibilidade.hora_inicio)
         .all()
     )
+
+
+def exigir_veiculo_na_janela(veiculo_id, dia: date, hora: time) -> None:
+    """RF-05: inside one of the vehicle's windows. A vehicle with no window has no limit."""
+    dia_semana = _get_dia_semana_enum(dia)
+    janelas = db.session.query(JanelaDisponibilidade.id).filter(
+        JanelaDisponibilidade.onibus_id == veiculo_id
+    )
+    if janelas.first() is None:
+        return
+    dentro = janelas.filter(
+        JanelaDisponibilidade.dia == dia_semana,
+        JanelaDisponibilidade.hora_inicio <= hora,
+        JanelaDisponibilidade.hora_fim > hora,
+    ).first()
+    if dentro is None:
+        quando = f"{dia.strftime('%d/%m/%Y')} às {hora.strftime('%H:%M')}"
+        raise ValidationError(
+            f"Veículo fora da janela de disponibilidade em {dia_semana.value} {quando}"
+        )
+
+
+def motorista_tem_janela(motorista_id) -> bool:
+    janela = (
+        db.session.query(JanelaDisponibilidade.id)
+        .filter(JanelaDisponibilidade.motorista_id == motorista_id)
+        .first()
+    )
+    return janela is not None
 
 
 # Window CRUD (manager)
