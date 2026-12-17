@@ -28,6 +28,7 @@ from app.models.enum import (
     SentidoViagem,
     StatusMotorista,
     StatusViagem,
+    TipoViagem,
     UserRole,
     UserStatus,
 )
@@ -567,6 +568,8 @@ def gerar_viagem(user_id: str, data_input: dict) -> Viagem:
     handler = hooks.tipos_de_viagem.get(rota.tipo)
     if handler is not None and handler.gerar_viagem is not None:
         return handler.gerar_viagem(user, rota, data_viagem, motorista_id)
+    if handler is None and rota.tipo != TipoViagem.FIXA:
+        raise ValidationError("Tipo de rota não suportado")
 
     dia_semana = _get_dia_semana_enum(data_viagem)
 

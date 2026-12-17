@@ -197,7 +197,9 @@ All notable changes to this project will be documented in this file.
   `/v1/dashboard/indicadores`. The `solicitacao_viagem` and `janela_disponibilidade` tables
   and the columns `rota.buffer_minutos`, `rota.prazo_inicio_minutos`, `viagem.buffer_fim`,
   `viagem.garantida` and `viagem.aviso_prazo_enviado` stay in the database untouched; deploy
-  the plugin together with this change.
+  the plugin together with this change: without it, existing `SOB_DEMANDA` routes refuse trip
+  generation and timetables (400), and open `SOLICITADA`/`BUFFER_ABERTO` trips are left as they
+  are, since only the plugin's jobs close them.
 
 ### Fixed
 - A driver or vehicle is no longer booked on two trips that overlap in time (RF-05): a trip
