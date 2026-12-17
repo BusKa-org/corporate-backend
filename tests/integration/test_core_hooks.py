@@ -142,3 +142,9 @@ def test_rota_fixa_sem_extensoes(_db, sem_extensoes, gestor):
 
     r = gestor.client.put(f"/v1/rotas/{r.get_json()['id']}", json={"nome": "Linha 2"})
     assert r.status_code == 200, r.get_json()
+
+
+@pytest.mark.integration
+def test_rota_de_tipo_sem_extensao_e_recusada(_db, sem_extensoes, gestor):
+    r = gestor.client.post("/v1/rotas/", json={"nome": "Circuito", "tipo": "SOB_DEMANDA"})
+    assert r.status_code == 400, r.get_json()

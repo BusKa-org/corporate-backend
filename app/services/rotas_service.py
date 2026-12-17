@@ -186,6 +186,8 @@ def create_rota(gestor_id: str, data: dict[str, Any]) -> Rota:
         raise ValidationError("Nome da rota é obrigatório")
 
     tipo = data.get("tipo", TipoViagem.FIXA)
+    if tipo != TipoViagem.FIXA and tipo not in hooks.tipos_de_viagem:
+        raise ValidationError("Tipo de rota não suportado")
     parametros = _validar_parametros_do_tipo(tipo, data, None)
     if data.get("horarios") and not _tem_grade(tipo):
         raise ValidationError(SEM_GRADE)
