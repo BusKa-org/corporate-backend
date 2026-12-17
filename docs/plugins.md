@@ -139,6 +139,44 @@ product tables (`organizacao.id`, `usuario.id`, ...) just work. Import your
 models from your plugin module so they are registered before `register()`
 returns. Never redefine or alter a product table from a plugin.
 
+---
+
+## Operation parameters
+
+The on-demand engine reads, per organization, the minimum riders, the pause between
+trips and the driver lead time through `app.services.parametros_operacao_service`.
+Without a plugin every organization gets the `OPERACAO_*_PADRAO` settings. A plugin
+that stores them registers its own provider in `register()`:
+
+```python
+from app.services.parametros_operacao_service import (
+    ParametrosOperacao,
+    parametros_padrao,
+    registrar_provedor,
+)
+
+
+def provedor(organizacao_id: UUID) -> ParametrosOperacao:
+    linha = ...  # the organization's saved row
+    if linha is None:
+        return parametros_padrao(organizacao_id)
+    return ParametrosOperacao(
+        minimo_alunos=linha.minimo_alunos,
+        pausa_entre_viagens_minutos=linha.pausa_entre_viagens_minutos,
+        antecedencia_motorista_minutos=linha.antecedencia_motorista_minutos,
+    )
+
+
+def register(app, api):
+    registrar_provedor(app, provedor)
+```
+
+The provider runs inside a request or job app context. Validation ranges live in
+`app.core.config` (`OPERACAO_MINIMO_ALUNOS_MIN/MAX`, `OPERACAO_MINUTOS_MAX`). The legacy
+`parametros_operacao` table stays in the product's schema for the PaqTcPB plugin to map.
+
+---
+
 ## Migrations
 
 Plugins that add tables own their own Alembic lineage. See `docs/migrations.md`.

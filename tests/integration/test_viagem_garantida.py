@@ -2,7 +2,6 @@
 
 from app.models.enum import StatusViagem, TipoPoliticaTicket
 from app.models.notificacao import Notificacao
-from app.models.parametros_operacao import ParametrosOperacao
 from app.models.ticket import PoliticaTicket
 from app.models.viagem import AlunosConfirmados, Viagem
 from app.services import buffer_service
@@ -15,18 +14,6 @@ def _criar(gestor, rota, motorista, data=HOJE):
         "/v1/viagens/",
         json={"rota_id": str(rota.id), "data": data, "motorista_id": str(motorista.user.id)},
     )
-
-
-def _minimo(_db, organizacao, minimo):
-    _db.session.add(
-        ParametrosOperacao(
-            organizacao_id=organizacao.id,
-            minimo_alunos=minimo,
-            pausa_entre_viagens_minutos=0,
-            antecedencia_motorista_minutos=0,
-        )
-    )
-    _db.session.commit()
 
 
 def test_gestor_cria_viagem_garantida_solicitada(_db, gestor, rota_sob_demanda, motorista, relogio):
@@ -128,9 +115,9 @@ def test_ultimo_passageiro_desiste_em_andamento_cancela_garantida(
 
 
 def test_garantida_inicia_percurso_sem_o_minimo_de_alunos(
-    _db, gestor, motorista, rota_sob_demanda, organizacao, relogio
+    _db, gestor, motorista, rota_sob_demanda, relogio, parametros_operacao
 ):
-    _minimo(_db, organizacao, 3)
+    parametros_operacao(minimo_alunos=3)
     viagem_id = _criar(gestor, rota_sob_demanda, motorista).get_json()["id"]
 
     r = motorista.client.post(f"/v1/viagens/{viagem_id}/iniciar-percurso")
@@ -140,9 +127,16 @@ def test_garantida_inicia_percurso_sem_o_minimo_de_alunos(
 
 
 def test_buffer_da_garantida_vazio_cancela(
-    _db, gestor, motorista, rota_sob_demanda, organizacao, circuito, pontos_circuito, relogio
+    _db,
+    gestor,
+    motorista,
+    rota_sob_demanda,
+    circuito,
+    pontos_circuito,
+    relogio,
+    parametros_operacao,
 ):
-    _minimo(_db, organizacao, 3)
+    parametros_operacao(minimo_alunos=3)
     viagem_id = _criar(gestor, rota_sob_demanda, motorista).get_json()["id"]
     assert motorista.client.post(f"/v1/viagens/{viagem_id}/iniciar-percurso").status_code == 200
     relogio.avancar(minutes=rota_sob_demanda.buffer_minutos + 1)

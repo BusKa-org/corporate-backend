@@ -14,6 +14,7 @@ from app.core.config import Settings
 from app.models.base import db
 from app.models.consentimento import ACEITE, Consentimento
 from app.models.enum import DiaDaSemana, StatusViagem, TipoViagem, UserStatus
+from app.services import parametros_operacao_service
 from app.services.consentimento_service import VERSAO_TERMO_VIGENTE
 from tests.factories.geo_factory import PontoFactory
 from tests.factories.onibus_factory import JanelaDisponibilidadeFactory, OnibusFactory
@@ -144,6 +145,29 @@ def db_engine(_db):
 def _sem_consulta_de_senha_vazada(monkeypatch):
     # The new-password rules ask haveibeenpwned.com; tests never reach the network.
     monkeypatch.setattr("buska_core.auth.passwords.is_password_breached", lambda *a: False)
+
+
+@pytest.fixture()
+def parametros_operacao(app):
+    """Fix the on-demand operation parameters for every organization, like a plugin would."""
+
+    def fixar(minimo_alunos=1, pausa=0, antecedencia=0):
+        fixos = parametros_operacao_service.ParametrosOperacao(
+            minimo_alunos=minimo_alunos,
+            pausa_entre_viagens_minutos=pausa,
+            antecedencia_motorista_minutos=antecedencia,
+        )
+
+        def provedor(organizacao_id):
+            return fixos
+
+        parametros_operacao_service.registrar_provedor(app, provedor)
+
+    yield fixar
+    # The app is session-wide: put the default back for the next tests.
+    parametros_operacao_service.registrar_provedor(
+        app, parametros_operacao_service.parametros_padrao
+    )
 
 
 @pytest.fixture()

@@ -161,6 +161,11 @@ All notable changes to this project will be documented in this file.
   locks use its `lock_rows`.
 
 ### Removed
+- `GET`/`PUT /v1/parametros-operacao` and the `ParametrosOperacao` model moved to the PaqTcPB
+  plugin (`/v1/paqtcpb/parametros-operacao`). The product reads the parameters from a provider
+  a plugin can replace (`parametros_operacao_service.registrar_provedor`); without one it uses
+  the `OPERACAO_*_PADRAO` settings. The `parametros_operacao` table stays; deploy the plugin
+  together with this change, or saved rows stop applying.
 - dev's first on-demand implementation, replaced by the one above before any release:
   `POST /v1/viagens/solicitar`, `GET /v1/viagens/rodada-ativa`, `DELETE /v1/viagens/<id>/declaracao`
   and `/v1/janelas` (see `docs/api_contracts.md` for the replacements), the `OCIOSA` and
