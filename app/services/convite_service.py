@@ -49,9 +49,6 @@ PIN_MAX_TENTATIVAS = 5
 PIN_INTERVALO_SEGUNDOS = 60
 ESTADOS_DO_CONVITE = (PENDENTE, CONCLUIDO, CANCELADO)
 
-# The PIN e-mail is sent outside the request: sending it inside made an enabled
-# e-mail slower than an unknown one. A thread rather than a DB queue so the PIN is
-# never stored in plain text, and because the invite job runs every minute (the person is waiting).
 _envios_de_pin = ThreadPoolExecutor(max_workers=4, thread_name_prefix="pin-email")
 
 
@@ -194,8 +191,8 @@ def criar_convites(gestor_id: str, itens: list[dict[str, Any]]) -> list[dict[str
         raise ValidationError(f"O lote aceita no máximo {LIMITE_LOTE} convites")
 
     resultados: list[dict[str, str]] = []
-    # ponytail: uma transação para o lote. Se dois gestores convidarem o mesmo e-mail no mesmo
-    # instante, o índice único derruba o lote inteiro com conflito. Savepoint por linha se doer.
+    # shortcut: one transaction per batch, so two gestores inviting the same e-mail at once
+    # fail the whole batch on the unique index; use a savepoint per row if that hurts.
     with transactional():
         for item in itens:
             resultados.append(_processar_item(gestor, item))
@@ -304,7 +301,6 @@ def consultar_por_token(token: str) -> dict[str, Any]:
 def concluir_convite(token: str, dados: dict[str, Any]) -> Aluno:
     convite = _convite_valido_por_token(token)
 
-    # What the person provides wins over what the manager filled in.
     nome = _validar_nome(_texto(dados, "nome") or convite.nome)
     cpf = _texto(dados, "cpf") or convite.cpf
     telefone = _texto(dados, "telefone") or convite.telefone
@@ -333,7 +329,6 @@ def concluir_convite(token: str, dados: dict[str, Any]) -> Aluno:
     if User.query.filter_by(cpf=cpf).first():
         raise ConflictError("Este CPF já está cadastrado.", field="cpf")
 
-    # Only counts as a change when the manager had filled it in and the person changed it.
     alterados: list[str] = []
     if convite.nome and nome != convite.nome:
         alterados.append("nome")
@@ -368,7 +363,6 @@ def concluir_convite(token: str, dados: dict[str, Any]) -> Aluno:
         convite.estado = CONCLUIDO
         convite.concluido_em = _agora()
         convite.usuario_id = aluno.id
-        # The personal data now lives on the user.
         convite.nome = None
         convite.cpf = None
         convite.telefone = None
@@ -387,7 +381,6 @@ def concluir_convite(token: str, dados: dict[str, Any]) -> Aluno:
 
 
 def _hash_do_pin(convite: Convite, pin: str) -> str:
-    # The invite token goes into the hash so the PIN stops working if the invite is resent.
     return hashlib.sha256(f"{convite.token}:{pin}".encode()).hexdigest()
 
 
@@ -491,12 +484,10 @@ def validar_pin(email_bruto: str, pin: str) -> str:
 
     if not hmac.compare_digest(convite.pin_hash, _hash_do_pin(convite, pin.strip())):
         convite.pin_tentativas += 1
-        # Not reset by a new PIN: otherwise one PIN per minute gives 5 guesses/minute for 7 days.
         convite.pin_erros_total += 1
         config = current_app.config
         bloqueou = convite.pin_erros_total >= config["CONVITE_PIN_MAX_ERROS_TOTAL"]
         if bloqueou:
-            # A timed lock, not a permanent block: otherwise an attacker locks the invitee out.
             minutos = config["CONVITE_PIN_BLOQUEIO_MINUTOS"]
             convite.pin_bloqueado_ate = agora + timedelta(minutes=minutos)
         if convite.pin_tentativas >= PIN_MAX_TENTATIVAS or bloqueou:
@@ -514,7 +505,7 @@ def validar_pin(email_bruto: str, pin: str) -> str:
             )
         raise erro
 
-    _limpar_pin(convite)  # single use
+    _limpar_pin(convite)
     db.session.commit()
     return convite.token
 
@@ -562,7 +553,6 @@ def _enviar_email_do_convite(convite: Convite) -> None:
 def processar_envios() -> int:
     """Send the pending invite e-mails. Returns how many went out."""
     if not _mail_configurado():
-        # Without this the send would "work" without sending anything and leave the invite ENVIADO.
         logger.warning("E-mail não configurado: convites continuam na fila de envio.")
         return 0
 
@@ -589,7 +579,6 @@ def processar_envios() -> int:
             if convite.envio_tentativas >= MAX_TENTATIVAS_ENVIO:
                 convite.envio_estado = FALHOU
             logger.exception("Falha ao enviar o convite %s", convite.id)
-        # One commit per invite: if the process dies, those already sent are not resent.
         db.session.commit()
 
     return enviados

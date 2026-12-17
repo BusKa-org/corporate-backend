@@ -22,15 +22,76 @@ logger = logging.getLogger(__name__)
 
 def _notificacoes() -> NotificationService:
     sender = FcmPushSender(current_app.config["PUSH_DATA_TTL_SECONDS"])
-    # db.session() is the real Session: the scoped proxy lacks get_nested_transaction().
     return NotificationService(db.session(), Notificacao, sender)
+
+
+def _exigir_remetente(user: User, viagem_id: str | None) -> None:
+    """Gestores send anywhere; a motorista only to its own trip while it is running."""
+    if user.role == UserRole.GESTOR:
+        return
+    if user.role != UserRole.MOTORISTA:
+        raise ForbiddenError("Apenas gestores ou motoristas podem enviar comunicados.")
+    if not viagem_id:
+        raise ForbiddenError("Motoristas devem informar viagem_id para enviar avisos.")
+    viagem = db.session.get(Viagem, validate_uuid(viagem_id, "viagem_id"))
+    if not viagem or str(viagem.motorista_id) != str(user.id):
+        raise ForbiddenError("Você só pode enviar avisos para viagens que você está conduzindo.")
+    if viagem.status != StatusViagem.EM_ANDAMENTO:
+        raise ForbiddenError("Você só pode enviar avisos durante uma viagem em andamento.")
+
+
+def _destinatario_individual(user: User, destinatario_id: str) -> set:
+    destinatario = db.session.get(User, validate_uuid(destinatario_id, "destinatario_id"))
+    if (
+        not destinatario
+        or destinatario.organizacao_id != user.organizacao_id
+        or destinatario.status == UserStatus.DELETED
+    ):
+        raise NotFoundError("Usuário destinatário não encontrado.")
+    return {destinatario.id}
+
+
+def _inscritos_da_rota(user: User, rota_id: str) -> set:
+    rota = db.session.get(Rota, validate_uuid(rota_id, "rota_id"))
+    if not rota or rota.organizacao_id != user.organizacao_id:
+        raise NotFoundError("Rota não encontrada.")
+    usuarios = set()
+    for inscricao in RotaAluno.query.filter_by(rota_id=rota_id).all():
+        usuarios.add(inscricao.aluno_id)
+    return usuarios
+
+
+def _publico_da_viagem(user: User, viagem_id: str) -> set:
+    viagem = db.session.get(Viagem, validate_uuid(viagem_id, "viagem_id"))
+    rota = viagem.rota_efetiva if viagem else None
+    if not viagem or not rota or rota.organizacao_id != user.organizacao_id:
+        raise NotFoundError("Viagem não encontrada.")
+    if viagem.status in (StatusViagem.FINALIZADA, StatusViagem.CANCELADA):
+        raise ValidationError("Não é possível enviar aviso para uma viagem encerrada.")
+
+    usuarios = set()
+    motorista = viagem.motorista
+    if (
+        motorista is not None
+        and str(motorista.id) != str(user.id)
+        and motorista.status == UserStatus.ACTIVE
+    ):
+        usuarios.add(motorista.id)
+    confirmados = AlunosConfirmados.query.filter_by(viagem_id=viagem_id, confirmacao=True).all()
+    for confirmado in confirmados:
+        usuarios.add(confirmado.aluno_id)
+    solicitacoes = SolicitacaoViagem.query.filter_by(
+        viagem_id=viagem_id, status=StatusSolicitacao.ATIVA
+    ).all()
+    for solicitacao in solicitacoes:
+        usuarios.add(solicitacao.aluno_id)
+    return usuarios
 
 
 class NotificacaoService:
 
     @staticmethod
     def _criar_notificacao_interna(usuario_id: str, titulo: str, mensagem: str) -> Notificacao:
-        # The push goes out only after the caller commits; a rollback drops it.
         usuario = db.session.get(User, usuario_id)
         fcm_token = usuario.fcm_token if usuario else None
         nova: Notificacao = _notificacoes().create(usuario_id, titulo, mensagem, fcm_token)
@@ -42,96 +103,30 @@ class NotificacaoService:
         if not user:
             raise ForbiddenError("Usuário não encontrado.")
 
-        viagem_id = dados.get("viagem_id")
-
-        # Motoristas can broadcast to their own active trip only
-        if user.role == UserRole.MOTORISTA:
-            if not viagem_id:
-                raise ForbiddenError("Motoristas devem informar viagem_id para enviar avisos.")
-            viagem = db.session.get(Viagem, validate_uuid(viagem_id, "viagem_id"))
-            if not viagem or str(viagem.motorista_id) != str(user_id):
-                raise ForbiddenError(
-                    "Você só pode enviar avisos para viagens que você está conduzindo."
-                )
-            if viagem.status != StatusViagem.EM_ANDAMENTO:
-                raise ForbiddenError("Você só pode enviar avisos durante uma viagem em andamento.")
-        elif user.role != UserRole.GESTOR:
-            raise ForbiddenError("Apenas gestores ou motoristas podem enviar comunicados.")
-
         destinatario_id = dados.get("destinatario_id")
-        if destinatario_id and user.role != UserRole.GESTOR:
-            raise ForbiddenError("Apenas gestores podem enviar avisos individuais.")
-
-        titulo = dados.get("titulo")
-        mensagem = dados.get("mensagem")
         rota_id = dados.get("rota_id")
         viagem_id = dados.get("viagem_id")
+        titulo = dados.get("titulo")
+        mensagem = dados.get("mensagem")
+
+        _exigir_remetente(user, viagem_id)
+        if destinatario_id and user.role != UserRole.GESTOR:
+            raise ForbiddenError("Apenas gestores podem enviar avisos individuais.")
 
         if not titulo or not mensagem:
             raise ValidationError("Título e mensagem são obrigatórios.")
 
-        # rota_id + viagem_id would let a motorista reach a whole route through its own trip.
         if (destinatario_id and (rota_id or viagem_id)) or (rota_id and viagem_id):
             raise ValidationError(
                 "Informe apenas um destino: rota_id, viagem_id ou destinatario_id."
             )
 
-        usuarios_notificados = set()
-
         if destinatario_id:
-            destinatario = db.session.get(User, validate_uuid(destinatario_id, "destinatario_id"))
-            # One 404 for missing, deleted or other-org users, so ids do not leak across tenants.
-            if (
-                not destinatario
-                or destinatario.organizacao_id != user.organizacao_id
-                or destinatario.status == UserStatus.DELETED
-            ):
-                raise NotFoundError("Usuário destinatário não encontrado.")
-            usuarios_notificados.add(destinatario.id)
+            usuarios_notificados = _destinatario_individual(user, destinatario_id)
         elif rota_id:
-            rota = db.session.get(Rota, validate_uuid(rota_id, "rota_id"))
-            if not rota or rota.organizacao_id != user.organizacao_id:
-                raise NotFoundError("Rota não encontrada.")
-            # Inherited scheduled flow: a *route*'s audience is its subscriber list. The
-            # on-demand round has no permanent subscription; its audience is the round's,
-            # addressed by viagem_id below.
-            inscricoes = RotaAluno.query.filter_by(rota_id=rota_id).all()
-            for insc in inscricoes:
-                usuarios_notificados.add(insc.aluno_id)
+            usuarios_notificados = _inscritos_da_rota(user, rota_id)
         elif viagem_id:
-            viagem = db.session.get(Viagem, validate_uuid(viagem_id, "viagem_id"))
-            rota_da_viagem = None
-            if viagem and viagem.rota is not None:
-                rota_da_viagem = viagem.rota
-            elif viagem and viagem.horario_rota is not None:
-                rota_da_viagem = viagem.horario_rota.rota
-            if (
-                not viagem
-                or not rota_da_viagem
-                or rota_da_viagem.organizacao_id != user.organizacao_id
-            ):
-                raise NotFoundError("Viagem não encontrada.")
-            if viagem.status in (StatusViagem.FINALIZADA, StatusViagem.CANCELADA):
-                raise ValidationError("Não é possível enviar aviso para uma viagem encerrada.")
-            # The motorista sending the notice does not need a copy of it.
-            motorista = viagem.motorista
-            if (
-                motorista is not None
-                and str(motorista.id) != str(user_id)
-                and motorista.status == UserStatus.ACTIVE
-            ):
-                usuarios_notificados.add(motorista.id)
-            confirmados = AlunosConfirmados.query.filter_by(
-                viagem_id=viagem_id, confirmacao=True
-            ).all()
-            for conf in confirmados:
-                usuarios_notificados.add(conf.aluno_id)
-            # On demand, before the buffer ends, the audience is the active requests.
-            solicitacoes = SolicitacaoViagem.query.filter_by(
-                viagem_id=viagem_id, status=StatusSolicitacao.ATIVA
-            ).all()
-            for solicitacao in solicitacoes:
-                usuarios_notificados.add(solicitacao.aluno_id)
+            usuarios_notificados = _publico_da_viagem(user, viagem_id)
         else:
             raise ValidationError(
                 "Informe o ID de uma rota (rota_id), viagem (viagem_id) ou usuário (destinatario_id)."

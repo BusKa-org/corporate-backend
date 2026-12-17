@@ -15,17 +15,15 @@ LIMITE_POR_EXECUCAO = 500
 
 
 def avisar_tickets_recarregados(app):
-    """Job: avisa quem ficou sem tickets e já recebeu de volta pela recarga ou pela nova janela.
+    """Job: notify people who ran out of tickets and got some back from a refill or new window.
 
-    A conta do saldo continua sendo feita na leitura. Este job só decide quando notificar.
+    The balance is still computed on read; this job only decides when to notify.
     """
     with app.app_context():
         agora = datetime.now(UTC)
 
-        # Páginas por chave: quem continua com saldo 0 não pode travar as linhas seguintes.
         ultima_chave = None
         while True:
-            # skip_locked: quem está confirmando uma viagem agora fica para a próxima execução.
             consulta = SaldoTicket.query.filter(SaldoTicket.aguardando_aviso.is_(True))
             if ultima_chave is not None:
                 consulta = consulta.filter(
