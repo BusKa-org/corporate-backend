@@ -141,8 +141,12 @@ def _vincular_ponto_novo_ou_existente(rota: Rota, p_data: dict[str, Any]) -> Non
     ordem = p_data.get("ordem", 0)
 
     if ponto_id:
-        if not db.session.get(Ponto, ponto_id):
+        existing_ponto = db.session.get(Ponto, ponto_id)
+        if not existing_ponto:
             logger.warning(f"Ponto {ponto_id} not found, skipping")
+            return
+        if existing_ponto.organizacao_id != rota.organizacao_id:
+            logger.warning(f"Point {ponto_id} belongs to different organizacao, skipping")
             return
     elif "latitude" in p_data and "longitude" in p_data:
         novo_ponto = Ponto(
@@ -216,6 +220,8 @@ def create_rota(gestor_id: str, data: dict[str, Any]) -> Rota:
 
         for p_data in data.get("pontos", []):
             _vincular_ponto_novo_ou_existente(rota, p_data)
+
+        _renumerar_pontos(rota.id)
 
         for h_data in data.get("horarios", []):
             _garantir_horario_nao_duplicado(
