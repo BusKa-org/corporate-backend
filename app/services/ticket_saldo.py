@@ -9,6 +9,8 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from app.models.enum import JanelaCota, TipoPoliticaTicket
 
+# shortcut: Fortaleza fixed at UTC-3 (no DST since 2019), switch to zoneinfo
+# if the platform starts serving another time zone.
 FUSO = timezone(timedelta(hours=-3))
 
 

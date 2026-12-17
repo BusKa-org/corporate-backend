@@ -127,6 +127,8 @@ def validar_e_reservar(
     negada = False
 
     with transactional():
+        # shortcut: RF-14 mentions Redis; concurrent declarations serialize on this trip
+        # lock instead. Switch to a per-segment counter if it becomes a bottleneck.
         viagem = db.session.execute(
             select(Viagem)
             .where(Viagem.id == validate_uuid(str(viagem_id), "ID da viagem"))

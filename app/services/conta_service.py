@@ -55,6 +55,7 @@ def _anonimizar(user: User) -> None:
     """The only place that knows which fields hold personal data."""
     user.nome = "Usuário removido"
     user.email = f"removido-{user.id}@removido.invalid"
+    # shortcut: 40 bits of the uuid (cpf is unique and required), a collision is a ConflictError.
     user.cpf = f"del-{user.id.hex[:10]}"
     user.telefone = None
     user.fcm_token = None

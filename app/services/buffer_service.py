@@ -105,6 +105,7 @@ def notificar_abertura_buffer(viagem: Viagem) -> None:
     ).all()
 
     for aluno in alunos:
+        # shortcut: one consent query per student, batch it into one query when organizations grow.
         if consentimento_service.consentimento_pendente(aluno.id):
             continue
         NotificacaoService._criar_notificacao_interna(
@@ -119,6 +120,8 @@ def notificar_abertura_buffer(viagem: Viagem) -> None:
     db.session.commit()
 
 
+# shortcut: PR #16 needs nothing new here: the driver was validated in iniciar_percurso, and
+# EM_ANDAMENTO plus inicio_real below are what its computed state and rest calculation read.
 def colocar_em_rota(viagem: Viagem, momento: datetime, declaradas: list[SolicitacaoViagem]) -> None:
     """The only on-demand transition to EM_ANDAMENTO; inicio_real counts driving time.
 

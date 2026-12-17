@@ -191,6 +191,8 @@ def criar_convites(gestor_id: str, itens: list[dict[str, Any]]) -> list[dict[str
         raise ValidationError(f"O lote aceita no máximo {LIMITE_LOTE} convites")
 
     resultados: list[dict[str, str]] = []
+    # shortcut: one transaction per batch, so two gestores inviting the same e-mail at once
+    # fail the whole batch on the unique index; use a savepoint per row if that hurts.
     with transactional():
         for item in itens:
             resultados.append(_processar_item(gestor, item))

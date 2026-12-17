@@ -587,6 +587,8 @@ def _embarque_manual(
     resultado = _registrar_embarque(registro, momento)
     resultado.update(_foto(registro))
 
+    # shortcut: "boarded manually" lives in an incident instead of a new column,
+    # move it to a column if the dashboard needs to count it.
     conferencia = "sem foto cadastrada" if resultado["sem_foto"] else "foto da lista do ponto"
     _ocorrencia(
         viagem,
