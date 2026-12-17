@@ -46,7 +46,6 @@ app/
 │   ├── convite.py              # Convite (passenger invitations)
 │   ├── grupo.py                # Grupo, GrupoMembro, RegraEmailGrupo (passenger groups)
 │   ├── ticket.py               # PoliticaTicket, SaldoTicket, MovimentoTicket
-│   ├── projeto.py              # Projeto (student projects)
 │   ├── ocorrencia.py           # Ocorrencia
 │   ├── notificacao.py          # Notificacao
 │   └── password_reset.py        # PasswordResetToken

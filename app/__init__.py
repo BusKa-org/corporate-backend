@@ -38,7 +38,6 @@ from .api.controllers.notificacao_controller import api as notificacoes_ns
 from .api.controllers.ocorrencia_controller import api as ocorrencias_ns
 from .api.controllers.onibus_controller import api as onibus_ns
 from .api.controllers.pontos_controller import api as pontos_ns
-from .api.controllers.projeto_controller import api as projetos_ns
 from .api.controllers.rotas_controller import api as rotas_ns
 from .api.controllers.routing_controller import api as routing_ns
 from .api.controllers.telemetria_controller import api as telemetria_ns
@@ -224,7 +223,6 @@ Inclua o header: `Authorization: Bearer <seu_token>`
     api.add_namespace(dashboard_ns, path="/v1/dashboard")
     api.add_namespace(embarque_ns, path="/v1/embarque")
     api.add_namespace(telemetria_ns, path="/v1/telemetria")
-    api.add_namespace(projetos_ns, path="/v1/projetos")
 
     # Before the plugins, so a plugin can replace or drop these entries.
     providers.clear()

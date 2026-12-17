@@ -70,18 +70,6 @@
       },
       "type": "object"
     },
-    "AlunoProjetoRequest": {
-      "properties": {
-        "projeto_id": {
-          "description": "UUID do projeto; null tira o aluno do projeto",
-          "type": "string"
-        }
-      },
-      "required": [
-        "projeto_id"
-      ],
-      "type": "object"
-    },
     "AlunoResponse": {
       "properties": {
         "cpf": {
@@ -139,14 +127,6 @@
           "type": "string"
         },
         "observacao_acessibilidade": {
-          "type": "string"
-        },
-        "projeto": {
-          "description": "Nome do projeto do aluno (ou null)",
-          "type": "string"
-        },
-        "projeto_id": {
-          "description": "UUID do projeto do aluno (ou null)",
           "type": "string"
         },
         "signup_completed_at": {
@@ -2688,72 +2668,6 @@
       },
       "type": "object"
     },
-    "ProjetoCreateRequest": {
-      "properties": {
-        "nome": {
-          "description": "Nome do projeto, único na organização (sem diferenciar maiúsculas)",
-          "maxLength": 100,
-          "minLength": 1,
-          "type": "string"
-        }
-      },
-      "required": [
-        "nome"
-      ],
-      "type": "object"
-    },
-    "ProjetoListResponse": {
-      "properties": {
-        "items": {
-          "items": {
-            "$ref": "#/definitions/ProjetoResponse"
-          },
-          "type": "array"
-        },
-        "total": {
-          "description": "Total de projetos",
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "ProjetoResponse": {
-      "properties": {
-        "ativo": {
-          "description": "Projeto ativo",
-          "type": "boolean"
-        },
-        "created_at": {
-          "description": "Data de criação",
-          "format": "date-time",
-          "type": "string"
-        },
-        "id": {
-          "description": "UUID",
-          "type": "string"
-        },
-        "nome": {
-          "description": "Nome",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "ProjetoUpdateRequest": {
-      "properties": {
-        "ativo": {
-          "description": "false desativa, true reativa",
-          "type": "boolean"
-        },
-        "nome": {
-          "description": "Novo nome",
-          "maxLength": 100,
-          "minLength": 1,
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
     "QrEmbarqueRequest": {
       "properties": {
         "qr_token": {
@@ -4338,7 +4252,7 @@
     }
   },
   "info": {
-    "description": "\n## Sistema de Mobilidade Corporativa sob Demanda\n\nAPI para solicitação de viagens, janela de buffer, validação de capacidade por\nsegmento, embarque por QR Code e rastreamento de veículos institucionais.\n\n### Autenticação\nTodos os endpoints (exceto `/auth/login`) requerem autenticação JWT.\nInclua o header: `Authorization: Bearer <seu_token>`\n\n### Roles\n- **ALUNO**: Solicita viagens, declara origem/destino, acompanha o veículo\n- **MOTORISTA**: Inicia percurso, valida embarques, executa o roteiro\n- **GESTOR**: Acesso completo à organização (pontos, janelas, frota, relatórios)\n        ",
+    "description": "\n## Transporte Corporativo\n\nAPI de transporte corporativo: rotas, viagens, embarque por QR Code com\nsincronização offline, capacidade de assentos, grupos, notificações e\nrastreamento e telemetria de veículos.\n\n### Autenticação\nTodos os endpoints (exceto `/auth/login`) requerem autenticação JWT.\nInclua o header: `Authorization: Bearer <seu_token>`\n\n### Roles\n- **ALUNO**: Passageiro; consulta viagens, embarca e acompanha o veículo\n- **MOTORISTA**: Inicia percurso, valida embarques, executa o roteiro\n- **GESTOR**: Acesso completo à organização (pontos, rotas, frota, relatórios)\n        ",
     "title": "MeBusKá API",
     "version": "1.0.0"
   },
@@ -4347,12 +4261,6 @@
       "get": {
         "operationId": "list_alunos_gestor",
         "parameters": [
-          {
-            "description": "Filtra pelo projeto (UUID de um projeto da organização)",
-            "in": "query",
-            "name": "projeto_id",
-            "type": "string"
-          },
           {
             "description": "Filter by status (PENDING_APPROVAL, ACTIVE, ...)",
             "in": "query",
@@ -4578,50 +4486,6 @@
           "type": "string"
         }
       ]
-    },
-    "/v1/alunos/{aluno_id}/projeto": {
-      "parameters": [
-        {
-          "in": "path",
-          "name": "aluno_id",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "put": {
-        "operationId": "set_aluno_projeto",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/AlunoProjetoRequest"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/AlunoResponse"
-            }
-          },
-          "400": {
-            "description": "Dados inválidos ou projeto desativado"
-          },
-          "403": {
-            "description": "Não é gestor ativo"
-          },
-          "404": {
-            "description": "Aluno ou projeto não encontrado na organização"
-          }
-        },
-        "summary": "(Manager) Assigns the student to a project, or removes them with null",
-        "tags": [
-          "alunos"
-        ]
-      }
     },
     "/v1/alunos/{aluno_id}/tickets": {
       "get": {
@@ -6646,107 +6510,6 @@
         ]
       }
     },
-    "/v1/projetos": {
-      "get": {
-        "operationId": "list_projetos",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/ProjetoListResponse"
-            }
-          },
-          "403": {
-            "description": "Não é gestor"
-          }
-        },
-        "summary": "Lists the organization's projects, active and inactive (gestor)",
-        "tags": [
-          "projetos"
-        ]
-      },
-      "post": {
-        "operationId": "create_projeto",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/ProjetoCreateRequest"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Created",
-            "schema": {
-              "$ref": "#/definitions/ProjetoResponse"
-            }
-          },
-          "400": {
-            "description": "Nome inválido"
-          },
-          "403": {
-            "description": "Não é gestor ativo"
-          },
-          "409": {
-            "description": "Nome já usado"
-          }
-        },
-        "summary": "Creates a project in the organization (gestor)",
-        "tags": [
-          "projetos"
-        ]
-      }
-    },
-    "/v1/projetos/{projeto_id}": {
-      "parameters": [
-        {
-          "in": "path",
-          "name": "projeto_id",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "patch": {
-        "operationId": "update_projeto",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/ProjetoUpdateRequest"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/ProjetoResponse"
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "403": {
-            "description": "Não é gestor ativo"
-          },
-          "404": {
-            "description": "Projeto não encontrado na organização"
-          },
-          "409": {
-            "description": "Nome já usado"
-          }
-        },
-        "summary": "Renames, deactivates or reactivates a project (gestor)",
-        "tags": [
-          "projetos"
-        ]
-      }
-    },
     "/v1/rotas/": {
       "get": {
         "operationId": "list_rotas",
@@ -8463,12 +8226,8 @@
       "name": "embarque"
     },
     {
-      "description": "Telemetria do Veículo Elétrico",
+      "description": "Telemetria de bateria dos veículos",
       "name": "telemetria"
-    },
-    {
-      "description": "Projetos dos alunos da organização",
-      "name": "projetos"
     }
   ]
 }
