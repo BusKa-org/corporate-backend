@@ -67,10 +67,10 @@ of how §2 resolves.
 ### 3.1 Current module manifest (`app/models`)
 
 The split of the mixed model files has not landed: segment-specific classes
-still share files with the Background IP ones. Ownership follows §5: on-demand
-trip work (availability windows, ride requests, buffer, capacity, QR boarding)
-is PaqTcPB's, scheduled school routes are BusKá's municipal module. Files built
-after the fork whose owner §2/§5 does not settle are marked "a classificar".
+still share files with the Background IP ones. Ownership follows §5.2:
+"generic" is product code any corporate client gets, "PaqTcPB" moves to the
+client plugin in `mebuska-deploy`, scheduled school routes are BusKá's municipal
+module. Files whose owner §2/§5 does not settle are marked "a classificar".
 
 | File | Owner | Notes |
 |---|---|---|
@@ -80,16 +80,16 @@ after the fork whose owner §2/§5 does not settle are marked "a classificar".
 | `rota.py` | mixed | `Rota`, `RotaPonto` (Background IP) and `HorarioRota`, `DiasOperacao`, `RotaAluno` (BusKá only, scheduled routes and subscription) |
 | `viagem.py` | mixed | `Viagem`, `ViagemPonto`, `AlunosConfirmados`, `TelemetriaViagem` (Background IP) and `SolicitacaoViagem` (PaqTcPB, ride requests) |
 | `onibus.py` | mixed | `Onibus` (Background IP) and `JanelaDisponibilidade` (PaqTcPB, availability windows) |
-| `credencial_embarque.py` | PaqTcPB | `CredencialEmbarque`, QR boarding |
+| `credencial_embarque.py` | generic | `CredencialEmbarque`, QR boarding with offline sync |
 | `parametros_operacao.py` | PaqTcPB | `ParametrosOperacao`, on-demand operation parameters per organization |
 | `projeto.py` | PaqTcPB | `Projeto`, projects the gestor splits the organization's alunos into |
-| `grupo.py` | a classificar | `Grupo`, `GrupoMembro`, `RegraEmailGrupo`, passenger groups |
-| `ticket.py` | a classificar | `PoliticaTicket`, `SaldoTicket`, `MovimentoTicket`, trip tickets |
+| `grupo.py` | generic | `Grupo`, `GrupoMembro`, `RegraEmailGrupo`, passenger groups |
+| `ticket.py` | PaqTcPB | `PoliticaTicket`, `SaldoTicket`, `MovimentoTicket`, trip tickets (moves to the plugin, §5.2) |
 | `organizacao.py`, `notificacao.py`, `password_reset.py`, `base.py` | Background IP | unmixed |
 | `consentimento.py`, `retencao_legal.py` | a classificar | LGPD consent and data kept after account deletion |
 | `convite.py` | a classificar | passenger invitations |
 | `ocorrencia.py` | a classificar | incident reports (inherited flow, now also opened by QR boarding refusals) |
-| `telemetria.py` | a classificar | `TelemetriaVeiculo`, battery telemetry |
+| `telemetria.py` | generic | `TelemetriaVeiculo`, battery telemetry |
 
 `app/__init__.py` is also mixed, though it is not a model file.
 It still hardcodes the product's own namespaces (`aluno`, `instituicao`
@@ -195,8 +195,8 @@ something into `buska-core`; "every current and plausible future client needs
 this regardless of their trip model" is the only test that counts.
 
 If a capability is specific to one contract (PaqTcPB's on-demand trip model,
-such as availability windows, trip requests, the buffer window, per-segment
-capacity and QR boarding, or scheduled school routes, such as route
+such as availability windows, trip requests, the buffer window and per-segment
+capacity, or scheduled school routes, such as route
 subscription and batch trip generation), it does not go in the core, even if
 it looks reusable. `docs/plugins.md` already
 states the inverse rule for routes ("if it's not client-specific, it's not a
@@ -222,6 +222,25 @@ would change the public API and stored data:
 Revisit only if buska-core gains a "link-only + in-app OTP" mode, or the
 product accepts the API/data change. The other v0.4.0 modules (rate limiter,
 routing, notifications/push) are adopted normally.
+
+### 5.2 Generic vs PaqTcPB in `corporate-backend` (decided 2026-12-17)
+
+`corporate-backend` becomes a generic corporate transport product; PaqTcPB's
+specifics live in its plugin in `mebuska-deploy` (`docs/plugins.md`, routes under
+`/v1/<sigla>/`). Existing tables, columns and enum values are never dropped or
+renamed while moving code: production data depends on them.
+
+| Generic (stays here) | PaqTcPB-specific (moves to the plugin) |
+|---|---|
+| QR boarding and offline sync | on-demand model: ride requests (`SolicitacaoViagem`), buffer window, start deadline, guaranteed trip |
+| seat capacity | availability windows (`JanelaDisponibilidade`) |
+| battery telemetry | operation parameters (`ParametrosOperacao`) |
+| groups | per-segment capacity |
+| auth, routes, trips, notifications | tickets, projects (`Projeto`) |
+
+First round: extension points (hooks) in the services, and `Projeto` and
+`ParametrosOperacao` move to the plugin. Follow-up, once the hooks land: the
+on-demand engine and tickets move to the plugin too.
 
 ## 6. Migration plan
 

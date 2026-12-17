@@ -6,7 +6,7 @@ from app.services.ticket_saldo import FUSO, calcular_saldo, proxima_recarga_em
 
 
 def _local(dia: int, hora: int, minuto: int = 0) -> datetime:
-    """Instante em novembro de 2026, no fuso de Fortaleza. 20 é sexta, 23 é segunda."""
+    """Instante em novembro de 2026, no fuso configurado. 20 é sexta, 23 é segunda."""
     return datetime(2026, 11, dia, hora, minuto, tzinfo=FUSO)
 
 

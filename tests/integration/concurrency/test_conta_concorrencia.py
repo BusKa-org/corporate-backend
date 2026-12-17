@@ -32,9 +32,9 @@ SENHA = "StrongPass123!"
 def convite(_db, organizacao, gestor):
     instituicao = Instituicao(
         fonte="MANUAL",
-        codigo_externo="UFCG-1",
-        nome="Universidade Federal de Campina Grande",
-        sigla="UFCG",
+        codigo_externo="UNIV-1",
+        nome="Universidade Exemplo",
+        sigla="UNIV",
         tipo=TipoInstituicao.UNIVERSIDADE_PUBLICA,
         uf="PB",
         organizacao_id=organizacao.id,
@@ -42,7 +42,7 @@ def convite(_db, organizacao, gestor):
     _db.session.add(instituicao)
     _db.session.flush()
     c = Convite(
-        email="corrida@parque.test",
+        email="corrida@exemplo.test",
         estado=PENDENTE,
         organizacao_id=organizacao.id,
         criado_por_id=gestor.user.id,
