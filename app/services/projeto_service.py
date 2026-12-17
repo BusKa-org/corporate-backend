@@ -2,7 +2,8 @@
 
 from typing import Any
 
-from sqlalchemy import func, select
+from buska_core.transaction import lock_rows
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from app.core.exceptions import ConflictError, NotFoundError, ValidationError
@@ -78,7 +79,7 @@ def definir_projeto_do_aluno(gestor_id: str, aluno_id: str, projeto_id: str | No
     )
     aluno_uuid = validate_uuid(aluno_id, "aluno_id")
     # Same lock as excluir_conta, so an account being deleted cannot get a project.
-    db.session.execute(select(User.id).where(User.id == aluno_uuid).with_for_update(key_share=True))
+    lock_rows(db.session, (User.id, aluno_uuid))
     aluno = db.session.get(Aluno, aluno_uuid, populate_existing=True)
     if (
         aluno is None

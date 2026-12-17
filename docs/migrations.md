@@ -93,7 +93,7 @@ branch label means someone branched by mistake. A healthy tree looks like:
 
 ```
 $ uv run alembic heads
-a1b2c3d4e5f7 (product) (head)
+<revision> (product) (head)
 ```
 
 See `docs/plugins.md` for the rest of the client extension contract.

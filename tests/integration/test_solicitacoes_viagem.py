@@ -334,7 +334,7 @@ def test_cancela_com_buffer_aberto_mantem_viagem(_db, aluno, motorista, viagem_s
     assert _notificacoes(motorista.user.id) == 0
 
 
-def test_cancela_depois_do_inicio_vira_desistencia(
+def test_ultimo_passageiro_desiste_depois_do_inicio_e_cancela_viagem(
     _db, aluno, motorista, viagem_solicitada, relogio
 ):
     viagem_solicitada.status = StatusViagem.EM_ANDAMENTO
@@ -344,8 +344,8 @@ def test_cancela_depois_do_inicio_vira_desistencia(
 
     assert r.status_code == 200, r.get_data(as_text=True)
     assert r.get_json()["status"] == "DESISTENCIA"
-    assert r.get_json()["viagem"]["status"] == "EM_ANDAMENTO"
-    assert _notificacoes(motorista.user.id) == 1
+    assert r.get_json()["viagem"]["status"] == "CANCELADA"
+    assert _notificacoes(motorista.user.id) == 2
 
 
 def test_nao_desiste_depois_de_embarcar(_db, aluno, viagem_solicitada, relogio):

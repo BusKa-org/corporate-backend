@@ -108,7 +108,7 @@ jobs:
           enable-cache: true
 
       - name: "Fetch buska-core"
-        uses: BusKa-org/buska-core/.github/actions/fetch-buska-core@v0.4.1
+        uses: BusKa-org/buska-core/.github/actions/fetch-buska-core@v0.5.0
         with:
           app-client-id: ${{ secrets.BUSKA_CORE_APP_CLIENT_ID }}
           app-private-key: ${{ secrets.BUSKA_CORE_APP_PRIVATE_KEY }}
@@ -251,13 +251,42 @@ jobs:
           enable-cache: true
 
       - name: "Fetch buska-core"
-        uses: BusKa-org/buska-core/.github/actions/fetch-buska-core@v0.4.1
+        uses: BusKa-org/buska-core/.github/actions/fetch-buska-core@v0.5.0
         with:
           app-client-id: ${{ secrets.BUSKA_CORE_APP_CLIENT_ID }}
           app-private-key: ${{ secrets.BUSKA_CORE_APP_PRIVATE_KEY }}
 
       - name: "Install dependencies (dev)"
         run: uv sync --frozen --dev
+
+      # Pushes run the full suite and save which test ran which code (the test map).
+      # PRs read the newest map and run only the tests the change can reach.
+      - name: "Restore test map"
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: .testmap
+          key: testmap-${{ github.sha }}
+          restore-keys: testmap-
+
+      - name: "Select tests"
+        id: select
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            uv run python scripts/select_tests.py .testmap > selected.txt
+          else
+            echo ALL > selected.txt
+          fi
+          echo "Selected tests:"
+          cat selected.txt
+          if [ "$(head -n1 selected.txt)" = "ALL" ]; then
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+          elif grep -q . selected.txt; then
+            echo "mode=partial" >> "$GITHUB_OUTPUT"
+            echo "count=$(grep -c . selected.txt)" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: "Wait for PostgreSQL"
         run: |
@@ -287,13 +316,23 @@ jobs:
 
       - name: "Run Integration (DB) with Coverage"
         id: coverage
+        if: steps.select.outputs.mode != 'none'
         env:
           POSTGRES_USER: buska_user
           POSTGRES_PASSWORD: buska_pass
           REDIS_URL: redis://localhost:6379/0
         run: |
-          uv run pytest -m "not e2e" \
-            --cov=app --cov-branch --cov-report=term-missing --cov-report=xml --cov-report=html
+          TESTS=()
+          if [ "${{ steps.select.outputs.mode }}" = "partial" ]; then
+            mapfile -t TESTS < selected.txt
+          fi
+          CONTEXT=()
+          if [ "${{ github.event_name }}" = "push" ]; then
+            CONTEXT=(--cov-context=test)
+          fi
+          uv run pytest -m "not e2e" -n "$(nproc)" "${CONTEXT[@]}" \
+            --cov=app --cov-branch --cov-report=term-missing --cov-report=xml --cov-report=html \
+            "${TESTS[@]}"
 
           LINE_COV=$(grep -oP 'line-rate="\K[0-9.]+' coverage.xml | head -1 | awk '{printf "%.0f", $1*100}')
           BRANCH_COV=$(grep -oP 'branch-rate="\K[0-9.]+' coverage.xml | head -1 | awk '{printf "%.0f", $1*100}')
@@ -303,6 +342,20 @@ jobs:
 
           echo "Line coverage: ${LINE_COV}%"
           echo "Branch coverage: ${BRANCH_COV}%"
+
+      - name: "Prepare test map"
+        if: github.event_name == 'push'
+        run: |
+          mkdir -p .testmap
+          cp .coverage .testmap/
+          echo "${{ github.sha }}" > .testmap/sha
+
+      - name: "Save test map"
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: .testmap
+          key: testmap-${{ github.sha }}
 
       - name: "Upload Coverage Reports (DB)"
         if: always()
@@ -321,6 +374,12 @@ jobs:
           script: |
             const lineCov = "${{ steps.coverage.outputs.COVERAGE_PERCENT }}";
             const branchCov = "${{ steps.coverage.outputs.BRANCH_COVERAGE_PERCENT }}";
+            const testMode = "${{ steps.select.outputs.mode }}";
+            const testsSummary = {
+              full: "Full suite",
+              partial: "${{ steps.select.outputs.count }} test file(s) affected by the change",
+              none: "No test affected by the change",
+            }[testMode];
             const banditOutcome = "${{ needs.lint.outputs.bandit_outcome }}";
             const depsOutcome = "${{ needs.lint.outputs.deps_outcome }}";
             const banditCount = "${{ needs.lint.outputs.bandit_count }}";
@@ -363,7 +422,10 @@ jobs:
               "",
               "| Check | Status | Details |",
               "|---|---|---|",
-              `| Coverage | ${status} | Line: **${lineCov}**, Branch: **${branchCov}** |`,
+              `| Tests | ${testsSummary} | |`,
+              testMode === "full"
+                ? `| Coverage | ${status} | Line: **${lineCov}**, Branch: **${branchCov}** |`
+                : "| Coverage | ⏭️ Partial run | Not comparable with the full suite |",
               `| Bandit | ${formatOutcome(banditOutcome)} | ${banditDetails} |`,
               `| Dependencies | ${formatOutcome(depsOutcome)} | ${depsDetails} |`,
               "",
@@ -482,7 +544,7 @@ jobs:
           echo "EOF" >> "$GITHUB_OUTPUT"
 
       - name: "Fetch buska-core"
-        uses: BusKa-org/buska-core/.github/actions/fetch-buska-core@v0.4.1
+        uses: BusKa-org/buska-core/.github/actions/fetch-buska-core@v0.5.0
         with:
           app-client-id: ${{ secrets.BUSKA_CORE_APP_CLIENT_ID }}
           app-private-key: ${{ secrets.BUSKA_CORE_APP_PRIVATE_KEY }}
@@ -602,6 +664,7 @@ jobs:
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
           MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
           MAIL_USE_TLS: ${{ secrets.MAIL_USE_TLS }}
+          MAIL_SENDER_NAME: ${{ vars.MAIL_SENDER_NAME || 'BusKá' }}
           FRONTEND_URL: ${{ secrets.FRONTEND_URL }}
           CORS_ORIGINS: ${{ secrets.CORS_ORIGINS }}
           FIREBASE_CREDENTIALS: ${{ secrets.FIREBASE_CREDENTIALS }}
@@ -624,6 +687,7 @@ jobs:
           MAIL_USERNAME=${MAIL_USERNAME}
           MAIL_PASSWORD=${MAIL_PASSWORD}
           MAIL_USE_TLS=${MAIL_USE_TLS:-true}
+          MAIL_SENDER_NAME=${MAIL_SENDER_NAME}
           FRONTEND_URL=${FRONTEND_URL}
           CORS_ORIGINS=${CORS_ORIGINS}
           FIREBASE_CREDENTIALS=${FIREBASE_CREDENTIALS}
@@ -674,7 +738,7 @@ jobs:
 
       # Action ref is pinned; bump it together with .buska-core-version.
       - name: "Fetch buska-core"
-        uses: BusKa-org/buska-core/.github/actions/fetch-buska-core@v0.4.1
+        uses: BusKa-org/buska-core/.github/actions/fetch-buska-core@v0.5.0
         with:
           app-client-id: ${{ secrets.BUSKA_CORE_APP_CLIENT_ID }}
           app-private-key: ${{ secrets.BUSKA_CORE_APP_PRIVATE_KEY }}

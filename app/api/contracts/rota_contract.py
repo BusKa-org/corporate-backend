@@ -11,6 +11,10 @@ PRAZO_DESC = (
     "SOB_DEMANDA: prazo do motorista para iniciar, em minutos "
     "(1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)"
 )
+DURACAO_DESC = (
+    "Quanto tempo uma viagem ocupa motorista e veículo, em minutos (1 a 1440); "
+    "null usa VIAGEM_DURACAO_PADRAO_MINUTOS"
+)
 
 
 def register_models(api):
@@ -58,6 +62,7 @@ def register_models(api):
             "prazo_inicio_minutos": fields.Integer(
                 description=f"{PRAZO_DESC}, padrão ROTA_PRAZO_INICIO_MINUTOS_PADRAO"
             ),
+            "duracao_estimada_minutos": fields.Integer(description=DURACAO_DESC),
             "motorista_padrao_id": fields.String(description="UUID do motorista padrão"),
             "veiculo_padrao_id": fields.String(description="UUID do veículo padrão"),
             "pontos": fields.List(
@@ -79,6 +84,7 @@ def register_models(api):
             ),
             "buffer_minutos": fields.Integer(description=BUFFER_DESC),
             "prazo_inicio_minutos": fields.Integer(description=PRAZO_DESC),
+            "duracao_estimada_minutos": fields.Integer(description=DURACAO_DESC),
             "motorista_padrao_id": fields.String(
                 description="UUID do motorista padrão (null remove)"
             ),
@@ -97,6 +103,7 @@ def register_models(api):
             "tipo": fields.String(enum=TIPOS_VIAGEM),
             "buffer_minutos": fields.Integer(description=BUFFER_DESC),
             "prazo_inicio_minutos": fields.Integer(description=PRAZO_DESC),
+            "duracao_estimada_minutos": fields.Integer(description=DURACAO_DESC),
             "ligada": fields.Boolean(description="Rota ligada (aceita novas viagens)"),
             "motorista_id": fields.String(description="UUID do motorista padrão"),
             "veiculo_id": fields.String(description="UUID do veículo padrão"),

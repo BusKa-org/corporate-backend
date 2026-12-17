@@ -104,7 +104,6 @@ def login_user(data: dict[str, Any]) -> dict[str, Any]:
         logger.warning(f"Failed login attempt for user {user.id}: invalid password")
         raise UnauthorizedError("Credenciais inválidas")
 
-    # Block disabled accounts
     if hasattr(user, "status") and user.status == UserStatus.DISABLED:
         audit_logger.log_auth(
             action="login_attempt",
@@ -129,7 +128,6 @@ def login_user(data: dict[str, Any]) -> dict[str, Any]:
         identity=str(user.id), additional_claims={"role": str(user.role)}
     )
 
-    # Log successful login
     audit_logger.log_auth(
         action="login",
         user_id=str(user.id),
@@ -202,63 +200,38 @@ def register_user(data: dict[str, Any]) -> User:
         if Motorista.query.filter_by(cnh=cnh).first():
             raise ConflictError("CNH already registered")
 
-    # Validate password
     password = validate_password(data.get("password", ""))
 
     try:
-        hashed_pw = core_auth.hash_password(password)
-
+        campos = {
+            "organizacao_id": organizacao_id,
+            "nome": data["nome"],
+            "email": email,
+            "senha_hash": core_auth.hash_password(password),
+            "telefone": data.get("telefone"),
+            "cpf": cpf_clean,
+            "role": role_enum,
+        }
+        new_user: User
         if role_enum == UserRole.ALUNO:
             new_user = Aluno(
-                organizacao_id=organizacao_id,
-                nome=data["nome"],
-                email=email,
-                senha_hash=hashed_pw,
-                telefone=data.get("telefone"),
-                cpf=cpf_clean,
-                role=role_enum,
+                **campos,
                 matricula=data.get("matricula"),
                 nome_pai=data.get("nome_pai"),
                 nome_mae=data.get("nome_mae"),
             )
         elif role_enum == UserRole.MOTORISTA:
-            new_user = Motorista(
-                organizacao_id=organizacao_id,
-                nome=data["nome"],
-                email=email,
-                senha_hash=hashed_pw,
-                telefone=data.get("telefone"),
-                cpf=cpf_clean,
-                role=role_enum,
-                cnh=data.get("cnh"),
-            )
+            new_user = Motorista(**campos, cnh=data.get("cnh"))
         elif role_enum == UserRole.GESTOR:
             new_user = Gestor(
-                organizacao_id=organizacao_id,
-                nome=data["nome"],
-                email=email,
-                senha_hash=hashed_pw,
-                telefone=data.get("telefone"),
-                cpf=cpf_clean,
-                role=role_enum,
-                matricula=data.get("matricula"),
-                salario=data.get("salario"),
+                **campos, matricula=data.get("matricula"), salario=data.get("salario")
             )
         else:
-            new_user = User(
-                organizacao_id=organizacao_id,
-                nome=data["nome"],
-                email=email,
-                senha_hash=hashed_pw,
-                telefone=data.get("telefone"),
-                cpf=cpf_clean,
-                role=role_enum,
-            )
+            new_user = User(**campos)
 
         db.session.add(new_user)
         db.session.commit()
 
-        # Audit log successful registration
         audit_logger.log_auth(
             action="register",
             user_id=str(new_user.id),
@@ -285,7 +258,6 @@ def register_user(data: dict[str, Any]) -> User:
 
 
 def _enviar_email_de_recuperacao(user: User, link: str, expires_at: datetime) -> None:
-    # Core builds <base>/redefinir-senha/<token>; the corporate frontend reads ?token=.
     base, token = link.rsplit("/", 1)
     link = f"{base}?token={token}"
     subject = "Recuperação de senha - BusKá"

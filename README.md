@@ -8,6 +8,8 @@ Flask API for on-demand corporate transport (DRT).
 - Python 3.12+
 - Docker + Docker Compose
 - Ansible (for automation)
+- GitHub CLI (`gh`), logged in once with `gh auth login`: `make install` downloads
+  the private `buska-core` wheel with it
 
 ### Option 1: Automated Setup (Recommended)
 
@@ -86,7 +88,7 @@ Run `make help` for the full list.
 ### Docker (Production)
 
 ```bash
-make docker-build   # Build the image
+make docker-build   # Build the image mebuska-corporate:latest
 make docker-up      # Bring up containers (port 5000)
 make docker-down    # Stop containers
 make docker-logs    # Tail logs
@@ -97,7 +99,7 @@ make docker-clean   # Clean up everything (volumes + images)
 ## 📁 Project Structure
 
 ```
-mebuska-corporate/
+corporate-backend/
 ├── app/                    # Application code
 │   ├── api/
 │   │   ├── controllers/    # Flask-RESTX endpoints
@@ -111,10 +113,9 @@ mebuska-corporate/
 │   ├── services/           # Business logic services
 │   └── tasks/              # Scheduler jobs
 ├── database/               # SQL scripts
-│   ├── init.sql            # Schema and extensions
+│   ├── init.sql            # Role, database and extensions (the schema comes from Alembic)
 ├── docs/                   # API documentation
-│   ├── openapi.json        # Exported spec (`make docs-openapi`)
-│   └── endpoints/          # Legacy YAML specs, not loaded by the app
+│   └── openapi.json        # Exported spec (`make docs-openapi`)
 ├── infra/
 │   ├── database.yml        # Docker Compose (dev)
 │   └── terraform/          # Infrastructure (OpenStack)
@@ -145,19 +146,26 @@ API_PORT=5000
 FLASK_ENV=production
 JWT_SECRET_KEY=a_long_random_jwt_secret
 JWT_EXPIRES_HOURS=2
+
+# Image used by docker-compose.prod.yml (pull_policy: never, so it must exist locally).
+# `make docker-build` builds this tag; CI sets its own.
+API_IMAGE=mebuska-corporate:latest
 ```
 
-Every setting, with its default, is in `.env.example` (read by `app/core/config.py`).
+Every setting, with its default, is in `.env.example` (read by `app/core/config.py`,
+which extends `buska_core.config`).
 
 ### Deploy (GitHub Actions)
 
 The deploy job writes `.env.prod` from repository **secrets** (`DB_USER`, `DB_PASSWORD`,
-`DB_NAME`, `JWT_SECRET`, `MAIL_*`, `FRONTEND_URL`, `CORS_ORIGINS`, `FIREBASE_CREDENTIALS`)
+`DB_NAME`, `JWT_SECRET`, `MAIL_*`, `FRONTEND_URL`, `CORS_ORIGINS`, `FIREBASE_CREDENTIALS`;
+`BUSKA_CORE_APP_CLIENT_ID` and `BUSKA_CORE_APP_PRIVATE_KEY` let CI download `buska-core`)
 and these optional repository **variables** (Settings > Secrets and variables > Actions >
 Variables). An unset variable is left out, so the default applies:
 
 | Variable | Default |
 |----------|---------|
+| `MAIL_SENDER_NAME` | `BusKá` (e-mail `From` display name) |
 | `TIMEZONE` | `America/Sao_Paulo` |
 | `ROTA_BUFFER_MINUTOS_PADRAO` / `ROTA_BUFFER_MINUTOS_MAX` | `5` / `30` |
 | `ROTA_PRAZO_INICIO_MINUTOS_PADRAO` / `ROTA_PRAZO_INICIO_MINUTOS_MAX` | `10` / `120` |

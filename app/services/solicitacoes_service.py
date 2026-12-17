@@ -3,6 +3,7 @@
 import uuid
 from datetime import UTC, datetime
 
+from buska_core.transaction import lock_rows
 from sqlalchemy import select
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
@@ -35,9 +36,7 @@ def _escolher_motorista(janela):
     An active driver on another trip, resting, paused or off hours is refused.
     """
     # Locked so a concurrent deactivation either sees this trip or runs before the re-read.
-    db.session.execute(
-        select(User.id).where(User.id == janela.motorista_id).with_for_update(key_share=True)
-    )
+    lock_rows(db.session, (User.id, janela.motorista_id))
     motorista = db.session.get(Motorista, janela.motorista_id, populate_existing=True)
     if motorista is None or motorista.status != UserStatus.ACTIVE:
         return None
@@ -91,14 +90,9 @@ def solicitar_viagem(user_id: str, rota_id: str) -> SolicitacaoViagem:
             )
         veiculo_id = rota.veiculo_padrao_id
 
-        # Serializes the first concurrent requests: only one creates the trip.
-        db.session.execute(
-            select(Onibus.id).where(Onibus.id == veiculo_id).with_for_update(key_share=True)
-        )
-        # And those of the same student on routes of different vehicles: only one stays active.
-        db.session.execute(
-            select(User.id).where(User.id == aluno.usuario_id).with_for_update(key_share=True)
-        )
+        # Vehicle serializes the first concurrent requests: only one creates the trip.
+        # Student serializes their requests on routes of different vehicles: only one stays active.
+        lock_rows(db.session, (Onibus.id, veiculo_id), (User.id, aluno.usuario_id))
         capacidade_service.exigir_conta_ativa(aluno.usuario_id)
 
         agora_local = tempo.agora_local()
@@ -192,10 +186,7 @@ def travar_viagem(viagem: Viagem) -> Viagem:
     Same lock order as the request (vehicle, then trip): joining the round, starting
     the route and closing the buffer all wait for the cancellation.
     """
-    if viagem.veiculo_id:
-        db.session.execute(
-            select(Onibus.id).where(Onibus.id == viagem.veiculo_id).with_for_update(key_share=True)
-        )
+    lock_rows(db.session, (Onibus.id, viagem.veiculo_id))
     return (
         db.session.query(Viagem)
         .filter(Viagem.id == viagem.id)
@@ -370,6 +361,7 @@ def cancelar_na_viagem_travada(aluno: Aluno, viagem: Viagem) -> SolicitacaoViage
         if passageiro:
             passageiro.confirmacao = False
         viagens_service.notificar_desistencia_ao_motorista(viagem, aluno)
+        cancelar_se_sem_passageiros(viagem)
         return solicitacao
 
     if viagem.status not in (StatusViagem.SOLICITADA, StatusViagem.BUFFER_ABERTO):
@@ -382,22 +374,33 @@ def cancelar_na_viagem_travada(aluno: Aluno, viagem: Viagem) -> SolicitacaoViage
     solicitacao.status = StatusSolicitacao.CANCELADA
     db.session.flush()
 
-    if viagem.status == StatusViagem.SOLICITADA and not viagem.garantida:
-        restantes = (
-            db.session.query(SolicitacaoViagem.id)
-            .filter_by(viagem_id=viagem.id, status=StatusSolicitacao.ATIVA)
-            .count()
-        )
-        if restantes == 0:
-            viagem.status = StatusViagem.CANCELADA
-            if viagem.motorista_id:
-                NotificacaoService._criar_notificacao_interna(
-                    usuario_id=viagem.motorista_id,
-                    titulo="Solicitação de viagem cancelada",
-                    mensagem="Todos os passageiros cancelaram a solicitação. A viagem foi cancelada.",
-                )
+    if viagem.status == StatusViagem.SOLICITADA:
+        cancelar_se_sem_passageiros(viagem)
 
     return solicitacao
+
+
+def cancelar_se_sem_passageiros(viagem: Viagem) -> bool:
+    """Cancel the trip, without commit, when no active request is left, and tell the driver.
+
+    Applies to gestor trips too: `garantida` only skips the minimum while someone is left.
+    """
+    restantes = (
+        db.session.query(SolicitacaoViagem.id)
+        .filter_by(viagem_id=viagem.id, status=StatusSolicitacao.ATIVA)
+        .count()
+    )
+    if restantes > 0:
+        return False
+
+    viagens_service.marcar_cancelada(viagem)
+    if viagem.motorista_id:
+        NotificacaoService._criar_notificacao_interna(
+            usuario_id=viagem.motorista_id,
+            titulo="Viagem cancelada",
+            mensagem="Nenhum passageiro restou na viagem, que foi cancelada. O veículo volta a ficar ocioso.",
+        )
+    return True
 
 
 def declarar_trajeto(user_id: str, viagem_id: str, data: dict) -> SolicitacaoViagem:

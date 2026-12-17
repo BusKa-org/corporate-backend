@@ -19,7 +19,6 @@ constraints = [
     { name = "hpack", specifier = ">=4.2.0" },
     { name = "idna", specifier = ">=3.15" },
     { name = "mako", specifier = ">=1.3.12" },
-    { name = "mistune", specifier = ">=3.3.0" },
     { name = "msgpack", specifier = ">=1.2.1" },
     { name = "pip", specifier = ">=26.2.0" },
     { name = "pyasn1", specifier = ">=0.6.5" },
@@ -218,8 +217,8 @@ wheels = [
 
 [[package]]
 name = "buska-core"
-version = "0.4.1"
-source = { path = "vendor/buska_core-0.4.1-py3-none-any.whl" }
+version = "0.5.0"
+source = { path = "vendor/buska_core-0.5.0-py3-none-any.whl" }
 dependencies = [
     { name = "flask" },
     { name = "flask-cors" },
@@ -230,7 +229,7 @@ dependencies = [
     { name = "sqlalchemy" },
 ]
 wheels = [
-    { filename = "buska_core-0.4.1-py3-none-any.whl", hash = "sha256:3574c3450045a291d69d67a5578f6ed933e388877e51358c51e094b37f95c79d" },
+    { filename = "buska_core-0.5.0-py3-none-any.whl", hash = "sha256:4c6a9471ef4115f2627580175819c7f0900a8ebacad5feac5ecfc06e025b09db" },
 ]
 
 [package.optional-dependencies]
@@ -687,20 +686,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/ee/7a/9f36b504fc6d941d0
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e3/d3/fe159efc61e57acccabc582d6072be77db1534303d823642cccfd0cf51f6/firebase_admin-7.7.0-py3-none-any.whl", hash = "sha256:0a341ebbd1f80301fa11034f5e86ab0d0f00dde19253d2ee50cf98be2a7a2f33", size = 144495, upload-time = "2026-09-23T20:35:05.283Z" },
 ]
-
-[[package]]
-name = "flasgger"
-version = "0.9.7.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "flask" },
-    { name = "jsonschema" },
-    { name = "mistune" },
-    { name = "packaging" },
-    { name = "pyyaml" },
-    { name = "six" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/8a/e4/05e80adeadc39f171b51bd29b24a6d9838127f3aaa1b07c1501e662a8cee/flasgger-0.9.7.1.tar.gz", hash = "sha256:ca098e10bfbb12f047acc6299cc70a33851943a746e550d86e65e60d4df245fb", size = 3979409, upload-time = "2023-05-18T17:15:21.328Z" }
 
 [[package]]
 name = "flask"
@@ -1416,7 +1401,6 @@ dependencies = [
     { name = "alembic" },
     { name = "buska-core", extra = ["firebase", "scheduler"] },
     { name = "firebase-admin" },
-    { name = "flasgger" },
     { name = "flask" },
     { name = "flask-apscheduler" },
     { name = "flask-cors" },
@@ -1446,6 +1430,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-mock" },
+    { name = "pytest-testmon" },
     { name = "pytest-xdist" },
     { name = "ruff" },
 ]
@@ -1453,9 +1438,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.13.0" },
-    { name = "buska-core", extras = ["firebase", "scheduler"], path = "vendor/buska_core-0.4.1-py3-none-any.whl" },
+    { name = "buska-core", extras = ["firebase", "scheduler"], path = "vendor/buska_core-0.5.0-py3-none-any.whl" },
     { name = "firebase-admin", specifier = ">=7.2.0" },
-    { name = "flasgger", specifier = ">=0.9.7.1" },
     { name = "flask", specifier = ">=3.1.2" },
     { name = "flask-apscheduler", specifier = ">=1.13.1" },
     { name = "flask-cors", specifier = ">=6.0.1" },
@@ -1476,7 +1460,7 @@ requires-dist = [
 dev = [
     { name = "bandit", specifier = ">=1.9.4" },
     { name = "black", specifier = ">=26.10.1" },
-    { name = "buska-core", extras = ["testing"], path = "vendor/buska_core-0.4.1-py3-none-any.whl" },
+    { name = "buska-core", extras = ["testing"], path = "vendor/buska_core-0.5.0-py3-none-any.whl" },
     { name = "factory-boy", specifier = ">=3.3.0" },
     { name = "faker", specifier = ">=26.0.0" },
     { name = "mypy", specifier = ">=1.8.0" },
@@ -1485,17 +1469,9 @@ dev = [
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "pytest-cov", specifier = ">=7.0.0" },
     { name = "pytest-mock", specifier = ">=3.14.0" },
+    { name = "pytest-testmon", specifier = ">=2.1" },
     { name = "pytest-xdist", specifier = ">=3.6.0" },
     { name = "ruff", specifier = ">=0.2.0" },
-]
-
-[[package]]
-name = "mistune"
-version = "3.3.4"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/7b/92/328a294a6de83bacb95bed01f04e0eaff4e3616ee359fc821a5dfc539b02/mistune-3.3.4.tar.gz", hash = "sha256:58b5c96d6fcb61190dfe5fae498d2b2065f99cf61e9649418fd54cf1ada86dfe", size = 121426, upload-time = "2026-07-22T05:22:30.89Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/77/e4/288365afae98953bc01de09f686f40d8ee84578135aa7767d5d4e60b5278/mistune-3.3.4-py3-none-any.whl", hash = "sha256:ee015381e955e370962968befe1d729ab60fafb6a715ac6751763fbce38c8d4a", size = 66862, upload-time = "2026-07-22T05:22:29.419Z" },
 ]
 
 [[package]]
@@ -1965,6 +1941,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/97/c2/28b9f5b955ff2bcd4727a6f768e2ca9b586cd7c37b95ea5f7b9b873ac7b3/pytest_mock-3.17.0.tar.gz", hash = "sha256:e36576e0985e01027e999891e7a966c67822d40c89ef1b4c8b6e22737e3590b4", size = 43064, upload-time = "2026-10-17T16:21:42.435Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e8/ea/47fbdc8f37410956fd445720e927589b1e2a47772c5f28109f0ce2fa26d9/pytest_mock-3.17.0-py3-none-any.whl", hash = "sha256:1b82aa4b37137248bd687055e109723debeb07b489de1565297dc9589c5f2d6b", size = 11248, upload-time = "2026-10-17T16:21:41.265Z" },
+]
+
+[[package]]
+name = "pytest-testmon"
+version = "2.4.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "coverage" },
+    { name = "pytest" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/49/4b/90cd67b95eb31591d687d7c4479aba5d217eadc42c0099d579b3224f92cc/pytest_testmon-2.4.2.tar.gz", hash = "sha256:f0e6f14ca5703c9f4fcacb1a03539c8ba0b468fcf2487e4ebce85314287961b7", size = 50842, upload-time = "2026-12-08T12:32:26.171Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/79/a1/f85447aca8a983160142f7fb3506e05df19fe1815c4db9747b4d2aa998d1/pytest_testmon-2.4.2-py3-none-any.whl", hash = "sha256:db98c302341f6b52c87a6c23c1c0611ec2f635f93d7cf681929cde6df86f49e3", size = 54344, upload-time = "2026-12-08T12:32:24.871Z" },
 ]
 
 [[package]]

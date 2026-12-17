@@ -115,6 +115,50 @@ All notable changes to this project will be documented in this file.
   subgroups cannot be deleted. Email-domain rules per group (`/v1/grupos/<id>/regras-email`)
   feed `GET /v1/convites/sugestao-grupos?email=`, which suggests the groups for an address
   (`ana@aluno.nubank.com` matches `aluno.nubank.com` and `nubank.com`) without applying them.
+- Trip tickets: the gestor sets ticket policies (`/v1/politicas-ticket`: `RECARGA`, `COTA`,
+  `ILIMITADO`, per organization, group or person, optionally per route, direction and time
+  range), grants extra tickets (`POST /v1/tickets/concessoes`), and reads the history
+  (`GET /v1/tickets/movimentos`) and a consumption report (`GET /v1/tickets/consumo`).
+  Confirming a fixed trip spends its `custo_tickets` (default 1, set with
+  `PUT /v1/viagens/<id>/custo`) and returns 409 without enough tickets or outside the
+  policy's notice; cancelling gives them back, a no-show loses them plus a penalty. Passengers
+  see their balance and history at `/v1/alunos/me/tickets`, the gestor at
+  `/v1/alunos/<id>/tickets`. New `job_tickets` and `TICKET_*_MAX` settings.
+- Student projects: the gestor groups students into projects (`/v1/projetos`,
+  `PUT /v1/alunos/<id>/projeto`, `GET /v1/alunos/?projeto_id=`).
+- Operation parameters per organization (`GET`/`PUT /v1/parametros-operacao`: minimum
+  students, pause between trips, driver notice), with `OPERACAO_*_PADRAO` defaults.
+- Route on/off (`PUT /v1/rotas/<id>` with `ligada`); `DELETE /v1/rotas/<id>` deactivates a
+  route that has trips instead of deleting it.
+- Guaranteed on-demand trip: `POST /v1/viagens/` on an on-demand route with `motorista_id`
+  opens the round without a student request (`garantida: true`).
+- Fixed route schedules can be edited and removed (`PUT`/`DELETE /v1/rotas/<id>/horarios/<id>`);
+  an edit creates a new schedule version so past trips keep theirs.
+- Trip generation checks the driver's working days and hours, the vehicle's availability
+  windows and clashes with other trips of the driver or vehicle (400/409), and driver
+  schedule edits that would leave out scheduled trips or default routes return 409.
+- `GET /v1/viagens/<id>` for the gestor; the gestor can read the bus location of the
+  organization's trips; `GET /v1/viagens/<id>/localizacao?sem_erro=1` answers 200 with a null
+  position when the trip is not running.
+- `PUT /v1/viagens/<id>/cancelar` takes an optional `motivo` and also notifies the driver.
+- Incidents: `PUT /v1/ocorrencias/<id>/resposta` (gestor answers, the author is notified) and
+  `GET /v1/ocorrencias/minhas`.
+- `GET /v1/dashboard/ausencias`: students who missed or dropped out of a trip in a period.
+- Notices: `POST /v1/notificacoes/` takes `viagem_id` (only that trip's people) or
+  `destinatario_id` (one user).
+- Account management by the gestor: `POST /v1/users/<id>/ativar` for a new driver,
+  `POST /v1/users/<id>/desativar` and `/reativar`, `GET /v1/users/motoristas?status=`, and
+  `PUT`/`DELETE /v1/alunos/<id>` to edit or remove a passenger.
+- `INVITE_SEND_BATCH_SIZE` (default 50) sets how many invite e-mails each job run sends.
+
+### Changed
+- Auth, config, logging, rate limit, routing, notifications and push now come from the shared
+  `buska-core` package (pinned in `.buska-core-version`). `POST /v1/users/change-password`
+  returns a new `token` and revokes every token issued before the change (401
+  `TOKEN_REVOKED`); a wrong current password is 400 (was 401).
+- buska-core bumped to v0.5.0: e-mails carry `Date` and `Message-ID` headers and a
+  `From` display name (`MAIL_SENDER_NAME`, default `BusKá`, passed by the deploy files); single-row id
+  locks use its `lock_rows`.
 
 ### Removed
 - dev's first on-demand implementation, replaced by the one above before any release:
@@ -133,6 +177,10 @@ All notable changes to this project will be documented in this file.
   the downgrade only recreates them empty.
 
 ### Fixed
+- A driver or vehicle is no longer booked on two trips that overlap in time (RF-05): a trip
+  lasts its route's new `duracao_estimada_minutos` (migration `ba0125ad81a2`) or the new
+  `VIAGEM_DURACAO_PADRAO_MINUTOS` setting (default 60), guaranteed trips are checked too, and
+  `INICIAR` returns 409 while the vehicle is on another trip.
 - Sending an e-mail no longer writes the SMTP password (`MAIL_PASSWORD`), the mail settings or the
   recipient's address to the logs; only the subject is logged. Rotate the mail password if the logs
   of an earlier build were kept.
@@ -205,7 +253,7 @@ All notable changes to this project will be documented in this file.
 - `PUT /v1/rotas/<id>` with a different `tipo` returns 400 instead of 200 doing nothing; the
   route type can't be changed (send the current one or leave it out).
 - `PUT /v1/viagens/<id>/cancelar` checks that the trip belongs to the gestor's
-  organization (403 otherwise). Before, any gestor could cancel any trip.
+  organization (404 otherwise, same as a missing trip). Before, any gestor could cancel any trip.
 - `POST /v1/viagens/` returns the created trip serialized; it returned the raw ORM object.
 - Malformed ids on the `/v1/onibus` routes return 400 instead of 500.
 - `PUT /v1/alunos/me` is a partial update again: omitted fields are left alone. Before,
@@ -214,6 +262,5 @@ All notable changes to this project will be documented in this file.
   when sent as null.
 
 ### To do
-- Remove municipal-specific modules (route subscription, batch trip generation)
-- Rename `Prefeitura` → `Organizacao`
-- Refactor `create_app()` for entry-point plugin discovery
+- Remove the municipal route subscription (`RotaAluno`) together with the scheduled flow
+  (see `TODO.md`, debt #8)

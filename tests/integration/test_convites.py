@@ -512,7 +512,11 @@ def test_tarefa_marca_falhou_na_terceira_tentativa(gestor, email_configurado, mo
     assert estados == [(1, ENVIO_PENDENTE), (2, ENVIO_PENDENTE), (3, FALHOU), (3, FALHOU)]
 
 
-def test_tarefa_respeita_o_limite_por_execucao(gestor, email_configurado, emails_enviados):
+def test_tarefa_respeita_o_limite_por_execucao(
+    gestor, app, email_configurado, emails_enviados, monkeypatch
+):
+    # conftest loads .env, which may set another batch size.
+    monkeypatch.setitem(app.config, "INVITE_SEND_BATCH_SIZE", 50)
     itens = [{"email": f"p{numero}@org.test"} for numero in range(60)]
     _convidar(gestor, itens)
 
@@ -521,6 +525,16 @@ def test_tarefa_respeita_o_limite_por_execucao(gestor, email_configurado, emails
 
     enviar_convites_pendentes()
     assert len(emails_enviados) == 60
+
+
+def test_tarefa_usa_o_limite_configurado(
+    gestor, app, email_configurado, emails_enviados, monkeypatch
+):
+    monkeypatch.setitem(app.config, "INVITE_SEND_BATCH_SIZE", 10)
+    _convidar(gestor, [{"email": f"q{numero}@org.test"} for numero in range(12)])
+
+    enviar_convites_pendentes()
+    assert len(emails_enviados) == 10
 
 
 def test_tarefa_sem_email_configurado_mantem_a_fila(gestor, app, monkeypatch, emails_enviados, _db):

@@ -9,6 +9,7 @@ from app.api.contracts import (
     credencial_embarque_contract,
     ponto_contract,
     solicitacao_contract,
+    ticket_contract,
     viagem_contract,
 )
 from app.api.contracts.viagem_parsers import parsers
@@ -48,6 +49,7 @@ ponto_models = ponto_contract.register_models(api)
 credencial_embarque_models = credencial_embarque_contract.register_models(api)
 solicitacao_models = solicitacao_contract.register_models(api)
 models = viagem_contract.register_models(api)
+ticket_models = ticket_contract.register_models(api)
 
 # Validation schemas (Marshmallow)
 viagem_response_schema = ViagemResponseSchema()
@@ -254,7 +256,17 @@ class ViagemCancelarResource(Resource):
 
 @api.route("/<uuid:id>/custo")
 class ViagemCustoResource(Resource):
-    @api.doc("definir_custo_viagem", responses={200: "Custo atualizado", 404: "Não encontrada"})
+    @api.doc(
+        "definir_custo_viagem",
+        responses={
+            200: "Custo atualizado",
+            400: "Custo inválido ou viagem não agendada",
+            403: "Não é gestor",
+            404: "Não encontrada",
+        },
+    )
+    @api.expect(ticket_models["custo_request"])
+    @api.response(200, "Success", ticket_models["custo_response"])
     @jwt_required()
     def put(self, id: UUID) -> tuple[dict[str, Any], int]:
         """(Gestor) Define quantos tickets esta viagem agendada custa. Corpo: {"custo_tickets"}"""
@@ -280,14 +292,18 @@ class ViagemLocalizacaoResource(Resource):
         result = viagens_service.atualizar_localizacao(user_id, str(id), data)
         return result, 200
 
-    @api.doc("obter_localizacao_onibus")
+    @api.doc(
+        "obter_localizacao_onibus",
+        params={"sem_erro": "Com 1, viagem fora de andamento responde 200 com posição nula"},
+    )
     @api.response(200, "Success", models["localizacao_onibus_response"])
     @jwt_required()
     @limite_tempo_real
     def get(self, id: UUID):
         """(Student/Driver/Manager) Gets the bus's current location (trip in progress)."""
         user_id = get_jwt_identity()
-        result = viagens_service.obter_localizacao_onibus(user_id, str(id))
+        sem_erro = request.args.get("sem_erro", "").lower() in ("1", "true")
+        result = viagens_service.obter_localizacao_onibus(user_id, str(id), sem_erro=sem_erro)
         return result, 200
 
 

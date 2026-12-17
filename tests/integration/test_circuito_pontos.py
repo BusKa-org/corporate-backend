@@ -1,6 +1,7 @@
 """RF-04: management of the circuit's ordered stops."""
 
 from app.models.rota import RotaPonto
+from tests.factories.geo_factory import PontoFactory
 
 
 def _ordens(client, rota_id):
@@ -84,3 +85,45 @@ def test_ponto_fora_de_viagem_ativa_pode_ser_editado(gestor, ponto):
     r = gestor.client.put(f"/v1/pontos/{ponto.id}", json={"apelido": "Portaria"})
     assert r.status_code == 200, r.get_data(as_text=True)
     assert r.get_json()["apelido"] == "Portaria"
+
+
+def _pontos_da_rota(_db, rota_id):
+    ids = []
+    for rp in _db.session.query(RotaPonto).filter_by(rota_id=rota_id).all():
+        ids.append(rp.ponto_id)
+    return ids
+
+
+def test_criar_rota_ignora_ponto_de_outra_organizacao(gestor, _db, ponto, other_organizacao):
+    """Same as POST /rotas/<id>/pontos: a foreign stop is skipped, never linked."""
+    ponto_alheio = PontoFactory(organizacao_id=other_organizacao.id)
+    _db.session.add(ponto_alheio)
+    _db.session.commit()
+
+    payload = {
+        "nome": "Rota com ponto alheio",
+        "pontos": [
+            {"ponto_id": str(ponto_alheio.id), "ordem": 1},
+            {"ponto_id": str(ponto.id), "ordem": 2},
+        ],
+    }
+    r = gestor.client.post("/v1/rotas/", json=payload)
+    assert r.status_code == 201, r.get_data(as_text=True)
+
+    assert _pontos_da_rota(_db, r.get_json()["id"]) == [ponto.id]
+    assert _db.session.query(RotaPonto).filter_by(ponto_id=ponto_alheio.id).count() == 0
+    assert _ordens(gestor.client, r.get_json()["id"]) == [1]
+
+
+def test_criar_rota_com_pontos_da_organizacao(gestor, _db, pontos_circuito):
+    payload = {"nome": "Rota própria", "pontos": []}
+    for ordem, p in enumerate(pontos_circuito, start=1):
+        payload["pontos"].append({"ponto_id": str(p.id), "ordem": ordem})
+
+    r = gestor.client.post("/v1/rotas/", json=payload)
+    assert r.status_code == 201, r.get_data(as_text=True)
+
+    esperado = []
+    for p in pontos_circuito:
+        esperado.append(p.id)
+    assert sorted(_pontos_da_rota(_db, r.get_json()["id"])) == sorted(esperado)

@@ -4,6 +4,7 @@ from flask import request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 from flask_restx import Namespace, Resource
 
+from app.api.contracts import ticket_contract
 from app.schemas.ticket_schema import (
     ConcessaoRequestSchema,
     ConcessaoResponseSchema,
@@ -19,12 +20,14 @@ from app.schemas.ticket_schema import (
 from app.services import ticket_relatorio_service, ticket_service
 
 api = Namespace("politicas-ticket", description="Políticas de ticket de viagem")
+models = ticket_contract.register_models(api)
 
 politica_create_schema = PoliticaTicketCreateRequestSchema()
 politica_update_schema = PoliticaTicketUpdateRequestSchema()
 politica_response_schema = PoliticaTicketResponseSchema()
 
 tickets_api = Namespace("tickets", description="Concessões, histórico e consumo de tickets")
+tickets_models = ticket_contract.register_models(tickets_api)
 
 concessao_request_schema = ConcessaoRequestSchema()
 concessao_response_schema = ConcessaoResponseSchema()
@@ -41,6 +44,7 @@ class PoliticaTicketListResource(Resource):
         params={"grupo_id": "Só as do grupo", "usuario_id": "Só as da pessoa"},
         responses={200: "Políticas da organização", 403: "Não é gestor"},
     )
+    @api.response(200, "Success", models["politica_list_response"])
     @jwt_required()
     def get(self) -> tuple[dict[str, Any], int]:
         """(Gestor) Lista as políticas de ticket da organização"""
@@ -58,6 +62,8 @@ class PoliticaTicketListResource(Resource):
         "criar_politica_ticket",
         responses={201: "Política criada", 400: "Dados inválidos", 404: "Alvo não encontrado"},
     )
+    @api.expect(models["politica_create_request"])
+    @api.response(201, "Created", models["politica_response"])
     @jwt_required()
     def post(self) -> tuple[dict[str, Any], int]:
         """(Gestor) Cria uma política. Sem grupo_id nem usuario_id, vale para a organização."""
@@ -69,6 +75,7 @@ class PoliticaTicketListResource(Resource):
 @api.route("/<string:politica_id>")
 class PoliticaTicketResource(Resource):
     @api.doc("obter_politica_ticket", responses={200: "Política", 404: "Não encontrada"})
+    @api.response(200, "Success", models["politica_response"])
     @jwt_required()
     def get(self, politica_id: str) -> tuple[dict[str, Any], int]:
         """(Gestor) Detalha uma política"""
@@ -79,6 +86,8 @@ class PoliticaTicketResource(Resource):
         "atualizar_politica_ticket",
         responses={200: "Política atualizada", 400: "Dados inválidos", 404: "Não encontrada"},
     )
+    @api.expect(models["politica_update_request"])
+    @api.response(200, "Success", models["politica_response"])
     @jwt_required()
     def put(self, politica_id: str) -> tuple[dict[str, Any], int]:
         """(Gestor) Muda só os campos enviados. Encerrar é mandar vigencia_fim."""
@@ -103,6 +112,8 @@ class ConcessaoResource(Resource):
         "conceder_tickets",
         responses={201: "Tickets concedidos", 400: "Dados inválidos", 404: "Não encontrado"},
     )
+    @tickets_api.expect(tickets_models["concessao_request"])
+    @tickets_api.response(201, "Created", tickets_models["concessao_response"])
     @jwt_required()
     def post(self) -> tuple[dict[str, Any], int]:
         """(Gestor) Soma tickets ao bônus de uma pessoa ou dos membros atuais de um grupo.
@@ -122,6 +133,7 @@ class MovimentoListResource(Resource):
             "limite": "Máximo de linhas (padrão 100, teto 500)",
         },
     )
+    @tickets_api.response(200, "Success", tickets_models["movimento_list_response"])
     @jwt_required()
     def get(self) -> tuple[dict[str, Any], int]:
         """(Gestor) Histórico de gasto, devolução, concessão e no-show, do mais novo ao mais velho"""
@@ -149,6 +161,7 @@ class ConsumoResource(Resource):
         },
         responses={200: "Consumo", 400: "Período inválido", 404: "Política não encontrada"},
     )
+    @tickets_api.response(200, "Success", tickets_models["consumo_list_response"])
     @jwt_required()
     def get(self) -> tuple[dict[str, Any], int]:
         """(Gestor) Consumo de tickets por política. Com politica_id, detalha por passageiro.

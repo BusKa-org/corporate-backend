@@ -70,8 +70,6 @@ def create_app(
     init_firebase(settings)
     app.extensions["osrm"] = OsrmClient(settings)
 
-    # Also sets PROPAGATE_EXCEPTIONS, without which flask-restx turns every business
-    # error (400, 401, 403, 404) into its own 500.
     configure_base(app, settings)
     app.config["MAIL_TIMEOUT_SECONDS"] = settings.MAIL_TIMEOUT_SECONDS
     app.config["APP_DOWNLOAD_URL"] = settings.APP_DOWNLOAD_URL
@@ -79,6 +77,7 @@ def create_app(
     app.config["JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS"] = settings.JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS
     app.config["MOTORISTA_HORAS_MAX_DIRECAO"] = settings.MOTORISTA_HORAS_MAX_DIRECAO
     app.config["MOTORISTA_DESCANSO_MINUTOS"] = settings.MOTORISTA_DESCANSO_MINUTOS
+    app.config["VIAGEM_DURACAO_PADRAO_MINUTOS"] = settings.VIAGEM_DURACAO_PADRAO_MINUTOS
     app.config["TIMEZONE"] = settings.TIMEZONE
     app.config["PUSH_DATA_TTL_SECONDS"] = settings.PUSH_DATA_TTL_SECONDS
     app.config["ROTA_BUFFER_MINUTOS_PADRAO"] = settings.ROTA_BUFFER_MINUTOS_PADRAO
@@ -110,11 +109,8 @@ def create_app(
     app.config["OCORRENCIA_RESPOSTA_MAX_CARACTERES"] = settings.OCORRENCIA_RESPOSTA_MAX_CARACTERES
     app.config["CONVITE_PIN_MAX_ERROS_TOTAL"] = settings.CONVITE_PIN_MAX_ERROS_TOTAL
     app.config["CONVITE_PIN_BLOQUEIO_MINUTOS"] = settings.CONVITE_PIN_BLOQUEIO_MINUTOS
+    app.config["INVITE_SEND_BATCH_SIZE"] = settings.INVITE_SEND_BATCH_SIZE
 
-    # Test harness and embedding hosts inject config here. Must run before
-    # anything reads config (setup_logging reads DEBUG below) and before
-    # db.init_app(): Flask-SQLAlchemy 3.1 binds engines during init_app, so a
-    # later app.config.update() would be silently ignored.
     if config_overrides:
         app.config.update(config_overrides)
 
@@ -135,7 +131,6 @@ def create_app(
         app,
         settings,
         allow_headers=["Content-Type", "Authorization"],
-        # Without this the browser hides from the frontend how long until the 429 clears.
         expose_headers=[
             "Retry-After",
             "X-RateLimit-Limit",
@@ -148,14 +143,12 @@ def create_app(
     jwt.init_app(app)
     limiter.init_app(app)
 
-    # An overridden DB URI (embedding host, test harness) must move the job store with it.
     if not os.getenv("SCHEDULER_JOBSTORE_URL"):
         settings.SCHEDULER_JOBSTORE_URL = app.config["SQLALCHEMY_DATABASE_URI"]
     init_scheduler(
         app, scheduler, settings=settings, register_jobs=partial(registrar_jobs, app.config)
     )
 
-    # Swagger UI at /docs needs the inline scripts/styles and the unpkg/tile sources.
     setup_security_headers(
         app,
         allow_unsafe_inline_scripts=True,

@@ -2,13 +2,15 @@
 
 import logging
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from itertools import pairwise
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from buska_core.geo import haversine_distance_meters
+from buska_core.transaction import lock_rows
 from flask import current_app
-from sqlalchemy import exists, func, select
+from sqlalchemy import Interval, and_, case, exists, func, literal, or_
 
 from app.core.exceptions import (
     AppError,
@@ -31,7 +33,7 @@ from app.models.enum import (
     UserStatus,
 )
 from app.models.geo import Ponto
-from app.models.onibus import Onibus
+from app.models.onibus import JanelaDisponibilidade, Onibus
 from app.models.rota import DiasOperacao, HorarioRota, Rota, RotaAluno, RotaPonto
 from app.models.user import Aluno, Motorista, User
 from app.models.viagem import (
@@ -75,25 +77,14 @@ def _get_dia_semana_enum(data_obj: date) -> DiaDaSemana:
 
 def juntar_rota(query):
     """Join Rota for any trip: on-demand trips have no horario_rota, only rota_id."""
-    # rota_id is nullable and older fixed trips may only have horario_rota_id
     return query.outerjoin(HorarioRota, Viagem.horario_rota_id == HorarioRota.id).join(
         Rota, Rota.id == func.coalesce(Viagem.rota_id, HorarioRota.rota_id)
     )
 
 
-def _rota_da_viagem(viagem: Viagem) -> Rota | None:
-    # On-demand trips have no horario_rota; older fixed trips may lack rota_id.
-    if viagem.rota is not None:
-        return viagem.rota
-    if viagem.horario_rota is not None:
-        return viagem.horario_rota.rota
-    return None
-
-
 def _exigir_viagem_da_organizacao(viagem: Viagem, user: User) -> None:
     """Raise NotFoundError unless the trip's route belongs to the user's organização."""
-    # 404, not 403, so trip ids do not leak across tenants.
-    rota = _rota_da_viagem(viagem)
+    rota = viagem.rota_efetiva
     if rota is None or rota.organizacao_id != user.organizacao_id:
         raise NotFoundError("Viagem não encontrada")
 
@@ -103,7 +94,6 @@ def _travar_viagem(viagem_id) -> Viagem:
 
     Raises: NotFoundError
     """
-    # key_share: FOR NO KEY UPDATE, so inserts of rows that reference the trip are not blocked.
     viagem = (
         db.session.query(Viagem)
         .filter(Viagem.id == viagem_id)
@@ -111,7 +101,6 @@ def _travar_viagem(viagem_id) -> Viagem:
         .populate_existing()
         .first()
     )
-    # The trip may have been deleted while we waited for the lock.
     if viagem is None:
         raise NotFoundError("Viagem não encontrada")
     return viagem
@@ -177,7 +166,6 @@ def confirmar_presenca_aluno(
     """Student confirms or cancels attendance."""
     aluno = db.session.get(Aluno, user_id)
     if not aluno:
-        # fallback to role check (polymorphic table)
         aluno_user = db.session.get(User, user_id)
         if aluno_user and aluno_user.role == UserRole.ALUNO:
             aluno = db.session.get(Aluno, user_id)
@@ -212,20 +200,13 @@ def confirmar_presenca_aluno(
             .populate_existing()
             .one()
         )
-        # A double tap waits for the first and finds the record already created (200,
-        # same result) instead of hitting the PK (409).
-        db.session.execute(
-            select(User.id).where(User.id == aluno.usuario_id).with_for_update(key_share=True)
-        )
+        lock_rows(db.session, (User.id, aluno.usuario_id))
         capacidade_service.exigir_conta_ativa(aluno.usuario_id)
 
         if viagem.status == StatusViagem.EM_ANDAMENTO and not confirmacao:
             desistencia = _desistir_apos_partida(viagem, aluno)
             if desistencia is not None:
                 return desistencia
-            # Never confirmed: falls through to the plain unconfirm, a 200 as before.
-        # Once the trip left, attendance is evidence (no-show/boarding) and only a dropout
-        # may still change it.
         elif viagem.status != StatusViagem.AGENDADA:
             raise ConflictError(
                 f"Não é possível alterar a presença em uma viagem com status {viagem.status.name}"
@@ -310,8 +291,6 @@ def _desistir_apos_partida(viagem: Viagem, aluno: Aluno) -> AlunosConfirmados | 
 
     Returns None when the student has no attendance row, so the caller keeps the old 200.
     """
-    # Same row lock as boarding (embarque_service._travar_registro): either the boarding
-    # or the dropout wins, never both.
     registro = (
         db.session.query(AlunosConfirmados)
         .filter_by(viagem_id=viagem.id, aluno_id=aluno.usuario_id)
@@ -323,7 +302,6 @@ def _desistir_apos_partida(viagem: Viagem, aluno: Aluno) -> AlunosConfirmados | 
         return None
     if registro.embarcou:
         raise ConflictError("Você já embarcou nesta viagem e não pode mais desistir dela")
-    # Already unconfirmed (or a repeated dropout): idempotent, keeps the first desistencia_em.
     if not registro.confirmacao:
         return registro
 
@@ -384,9 +362,7 @@ def listar_pontos_embarque(user_id: str, viagem_id: str) -> list[dict]:
 def exigir_motorista_ativo(motorista_id: Any, organizacao_id: Any) -> uuid.UUID:
     """Lock the driver row first: a concurrent deactivation either sees the new work or wins."""
     motorista_uuid = validate_uuid(str(motorista_id), "ID do motorista")
-    db.session.execute(
-        select(User.id).where(User.id == motorista_uuid).with_for_update(key_share=True)
-    )
+    lock_rows(db.session, (User.id, motorista_uuid))
     motorista = db.session.get(Motorista, motorista_uuid, populate_existing=True)
     if not motorista:
         raise NotFoundError("Motorista não encontrado")
@@ -395,6 +371,149 @@ def exigir_motorista_ativo(motorista_id: Any, organizacao_id: Any) -> uuid.UUID:
     if motorista.status != UserStatus.ACTIVE:
         raise ValidationError("Motorista sem cadastro ativo")
     return motorista_uuid
+
+
+def duracao_da_viagem(rota: Rota) -> timedelta:
+    """How long a trip of `rota` occupies its driver and vehicle (RF-05)."""
+    minutos = rota.duracao_estimada_minutos
+    if minutos is None:
+        minutos = current_app.config["VIAGEM_DURACAO_PADRAO_MINUTOS"]
+    return timedelta(minutes=minutos)
+
+
+def _horario_ocupado(filtro: Any, inicio: datetime, fim: datetime, excluir: Any = None) -> bool:
+    """Another trip matching `filtro` overlaps [inicio, fim), in naive local time.
+
+    Fixed trips occupy from their departure; on-demand ones (no horario_rota) from their
+    start, or creation while not started, and only while active. Both for their route's
+    duration. Lock the vehicle and driver first, so a concurrent booking is seen.
+    `excluir` is a trip id left out (the trip being re-checked).
+    """
+    fuso = current_app.config["TIMEZONE"]
+    duracao = func.coalesce(
+        Rota.duracao_estimada_minutos, current_app.config["VIAGEM_DURACAO_PADRAO_MINUTOS"]
+    ) * literal(timedelta(minutes=1), Interval)
+    inicio_outra = case(
+        (Viagem.horario_rota_id.isnot(None), Viagem.data + HorarioRota.horario_saida),
+        else_=func.timezone(fuso, func.coalesce(Viagem.inicio_real, Viagem.created_at)),
+    )
+    fixa_pendente = and_(
+        Viagem.horario_rota_id.isnot(None),
+        Viagem.status.notin_((StatusViagem.CANCELADA, StatusViagem.FINALIZADA)),
+        Viagem.data.between(inicio.date() - timedelta(days=1), fim.date()),
+    )
+    sob_demanda_ativa = and_(
+        Viagem.horario_rota_id.is_(None),
+        Viagem.status.in_(ESTADOS_ATIVOS_SOB_DEMANDA),
+    )
+    consulta = juntar_rota(db.session.query(Viagem.id)).filter(
+        filtro,
+        or_(fixa_pendente, sob_demanda_ativa),
+        inicio_outra < fim,
+        inicio_outra + duracao > inicio,
+    )
+    if excluir is not None:
+        consulta = consulta.filter(Viagem.id != excluir)
+    return consulta.first() is not None
+
+
+def exigir_viagens_agendadas_sem_sobreposicao(rota: Rota) -> None:
+    """After `rota`'s duration changed: its scheduled trips must not overlap another trip.
+
+    Locks every vehicle, then every driver, of those trips. Call with the route locked.
+    """
+    db.session.flush()
+    viagens = (
+        db.session.query(Viagem, HorarioRota.horario_saida)
+        .join(HorarioRota, Viagem.horario_rota_id == HorarioRota.id)
+        .filter(
+            HorarioRota.rota_id == rota.id,
+            Viagem.status == StatusViagem.AGENDADA,
+            Viagem.data >= tempo.agora_local().date(),
+        )
+        .all()
+    )
+    veiculo_ids: set[Any] = set()
+    motorista_ids: set[Any] = set()
+    for viagem, _ in viagens:
+        if viagem.veiculo_id is not None:
+            veiculo_ids.add(viagem.veiculo_id)
+        if viagem.motorista_id is not None:
+            motorista_ids.add(viagem.motorista_id)
+    lock_rows(
+        db.session,
+        *((Onibus.id, v) for v in sorted(veiculo_ids)),
+        *((User.id, m) for m in sorted(motorista_ids)),
+    )
+    duracao = duracao_da_viagem(rota)
+    for viagem, saida in viagens:
+        inicio = datetime.combine(viagem.data, saida)
+        quando = f"{viagem.data.strftime('%d/%m/%Y')} às {saida.strftime('%H:%M')}"
+        fim = inicio + duracao
+        if viagem.motorista_id is not None and _horario_ocupado(
+            Viagem.motorista_id == viagem.motorista_id, inicio, fim, excluir=viagem.id
+        ):
+            raise ConflictError(
+                f"O motorista já tem outra viagem que se sobrepõe à de {quando} com a nova duração"
+            )
+        if viagem.veiculo_id is not None and _horario_ocupado(
+            Viagem.veiculo_id == viagem.veiculo_id, inicio, fim, excluir=viagem.id
+        ):
+            raise ConflictError(
+                f"O veículo já tem outra viagem que se sobrepõe à de {quando} com a nova duração"
+            )
+
+
+def exigir_alocacao_possivel(
+    motorista_id: uuid.UUID | None, veiculo_id: Any, dia: date, hora: time, duracao: timedelta
+) -> None:
+    """The driver and the vehicle can take a trip on `dia` leaving at `hora` (local time)
+    and lasting `duracao`.
+
+    Only rules known in advance; on another trip, resting or paused is checked at the start.
+    Lock the vehicle, then the driver (exigir_motorista_ativo), before calling it.
+
+    Raises: ValidationError, ConflictError, NotFoundError
+    """
+    if dia < tempo.agora_local().date():
+        raise ValidationError("Não é possível gerar viagem para uma data passada")
+    dia_semana = _get_dia_semana_enum(dia)
+    quando = f"{dia.strftime('%d/%m/%Y')} às {hora.strftime('%H:%M')}"
+    inicio = datetime.combine(dia, hora)
+    fim = inicio + duracao
+
+    if motorista_id is not None:
+        motorista = db.session.get(Motorista, motorista_id)
+        if motorista is None:
+            raise NotFoundError("Motorista não encontrado")
+        motivo = motivo_fora_do_expediente(motorista, dia_semana, hora)
+        if motivo is not None:
+            raise ValidationError(motivo)
+        if _horario_ocupado(Viagem.motorista_id == motorista_id, inicio, fim):
+            raise ConflictError(f"O motorista já tem outra viagem que se sobrepõe à de {quando}")
+
+    if veiculo_id is not None:
+        if not _veiculo_na_janela(veiculo_id, dia_semana, hora):
+            raise ValidationError(
+                f"Veículo fora da janela de disponibilidade em {dia_semana.value} {quando}"
+            )
+        if _horario_ocupado(Viagem.veiculo_id == veiculo_id, inicio, fim):
+            raise ConflictError(f"O veículo já tem outra viagem que se sobrepõe à de {quando}")
+
+
+def _veiculo_na_janela(veiculo_id: Any, dia: DiaDaSemana, hora: time) -> bool:
+    """RF-05: inside one of the vehicle's windows. A vehicle with no window has no limit."""
+    janelas = db.session.query(JanelaDisponibilidade.id).filter(
+        JanelaDisponibilidade.onibus_id == veiculo_id
+    )
+    if janelas.first() is None:
+        return True
+    dentro = janelas.filter(
+        JanelaDisponibilidade.dia == dia,
+        JanelaDisponibilidade.hora_inicio <= hora,
+        JanelaDisponibilidade.hora_fim > hora,
+    ).first()
+    return dentro is not None
 
 
 def _resolver_horario(rota: Rota, dia: DiaDaSemana, horario_rota_id: Any) -> HorarioRota:
@@ -459,21 +578,23 @@ def _gerar_viagem_garantida(user: User, rota: Rota, data_viagem: date, motorista
         raise ValidationError("A viagem garantida sob demanda só pode ser criada para hoje")
 
     with transactional():
-        # Same lock as solicitar_viagem: a student request and this creation run one after the other.
         travar_e_reler_rota(rota)
         if not rota.ligada:
             raise ValidationError("Rota desligada, não é possível gerar viagens")
         if rota.veiculo_padrao_id is None:
             raise ValidationError("Rota sem veículo padrão definido")
-        db.session.execute(
-            select(Onibus.id)
-            .where(Onibus.id == rota.veiculo_padrao_id)
-            .with_for_update(key_share=True)
-        )
+        lock_rows(db.session, (Onibus.id, rota.veiculo_padrao_id))
         if buscar_viagem_ativa_do_veiculo(rota.veiculo_padrao_id) is not None:
             raise ConflictError("O veículo já tem uma rodada sob demanda em andamento")
 
         motorista_uuid = exigir_motorista_ativo(motorista_id, rota.organizacao_id)
+        exigir_alocacao_possivel(
+            motorista_uuid,
+            rota.veiculo_padrao_id,
+            data_viagem,
+            tempo.agora_local().time(),
+            duracao_da_viagem(rota),
+        )
         viagem = Viagem(
             rota_id=rota.id,
             horario_rota_id=None,
@@ -521,14 +642,13 @@ def gerar_viagem(user_id: str, data_input: dict) -> Viagem:
 
     dia_semana = _get_dia_semana_enum(data_viagem)
 
-    # Same lock as the schedule edits in rotas_service: two generators, or a generator
-    # and an edit, run one after the other, and every read below sees the committed state.
     travar_e_reler_rota(rota)
     if not rota.ligada:
         raise ValidationError("Rota desligada, não é possível gerar viagens")
+    if rota.veiculo_padrao_id is None:
+        raise ValidationError("Rota sem veículo padrão definido")
     horario_selecionado = _resolver_horario(rota, dia_semana, data_input.get("horario_rota_id"))
 
-    # By time and direction, not horario_rota_id: a versioned schedule gets a new id.
     existente = (
         db.session.query(Viagem.id)
         .join(HorarioRota, Viagem.horario_rota_id == HorarioRota.id)
@@ -547,8 +667,17 @@ def gerar_viagem(user_id: str, data_input: dict) -> Viagem:
         )
 
     with transactional():
+        lock_rows(db.session, (Onibus.id, rota.veiculo_padrao_id))
+        motorista_uuid = None
         if motorista_id:
-            exigir_motorista_ativo(motorista_id, rota.organizacao_id)
+            motorista_uuid = exigir_motorista_ativo(motorista_id, rota.organizacao_id)
+        exigir_alocacao_possivel(
+            motorista_uuid,
+            rota.veiculo_padrao_id,
+            data_viagem,
+            horario_selecionado.horario_saida,
+            duracao_da_viagem(rota),
+        )
         nova_viagem = Viagem(
             data=data_viagem,
             horario_rota_id=horario_selecionado.id,
@@ -559,7 +688,7 @@ def gerar_viagem(user_id: str, data_input: dict) -> Viagem:
             custo_tickets=horario_selecionado.custo_tickets,
         )
         db.session.add(nova_viagem)
-        db.session.flush()  # ensure nova_viagem.id
+        db.session.flush()
 
         _popular_dados_da_viagem(nova_viagem, rota)
 
@@ -607,7 +736,6 @@ def _periodos_de_direcao(
     motorista_id: Any, agora: datetime
 ) -> list[tuple[datetime, datetime | None]]:
     """(inicio_real, fim_real) of the driver's trips started in the last 24 h."""
-    # A continuous driving stretch longer than 24 h would already have been blocked.
     viagens = (
         db.session.query(Viagem.inicio_real, Viagem.fim_real)
         .filter(
@@ -634,7 +762,6 @@ def _fim_descanso_motorista(motorista: Motorista, agora: datetime) -> datetime |
     )
 
 
-# An open buffer already commits the driver: they are about to leave on that trip.
 ESTADOS_EM_ROTA = (StatusViagem.BUFFER_ABERTO, StatusViagem.EM_ANDAMENTO)
 
 
@@ -686,6 +813,35 @@ def _horario_liberacao(liberado_em: datetime, agora_local: datetime) -> str:
     return horario
 
 
+def motivo_fora_do_expediente(motorista: Motorista, dia: DiaDaSemana, hora: time) -> str | None:
+    """Why the driver does not work on `dia` at `hora` (local), or None if they do."""
+    inicio = motorista.horario_inicio
+    fim = motorista.horario_fim
+
+    dia_do_turno = dia
+    # The after-midnight part of a 22:00-06:00 shift belongs to the day the shift started.
+    if inicio is not None and fim is not None and inicio >= fim and hora < fim:
+        semana = list(DiaDaSemana)
+        dia_do_turno = semana[semana.index(dia) - 1]
+
+    if motorista.dias_trabalho:
+        if dia_do_turno.value not in motorista.dias_trabalho:
+            dias = ", ".join(motorista.dias_trabalho)
+            return f"{dia_do_turno.value} não é dia de trabalho do motorista (dias: {dias})"
+
+    if inicio is not None and fim is not None:
+        if inicio < fim:
+            dentro = inicio <= hora < fim
+        else:
+            dentro = hora >= inicio or hora < fim
+        if not dentro:
+            return (
+                "Fora do horário de trabalho do motorista "
+                f"({inicio.strftime('%H:%M')} às {fim.strftime('%H:%M')})"
+            )
+    return None
+
+
 def disponibilidade_motorista(
     motorista: Motorista, agora: datetime, considerar_pausa: bool = False
 ) -> tuple[bool, str | None, datetime | None]:
@@ -726,27 +882,11 @@ def disponibilidade_motorista(
         )
         return False, motivo, liberado_em
 
-    if motorista.dias_trabalho:
-        dia = _get_dia_semana_enum(agora_local.date())
-        if dia.value not in motorista.dias_trabalho:
-            dias = ", ".join(motorista.dias_trabalho)
-            return False, f"Hoje não é dia de trabalho do motorista (dias: {dias})", None
-
-    inicio = motorista.horario_inicio
-    fim = motorista.horario_fim
-    if inicio is not None and fim is not None:
-        hora = agora_local.time()
-        if inicio < fim:
-            dentro = inicio <= hora < fim
-        else:
-            # Shift that crosses midnight, e.g. 22:00-06:00
-            dentro = hora >= inicio or hora < fim
-        if not dentro:
-            motivo = (
-                "Fora do horário de trabalho do motorista "
-                f"({inicio.strftime('%H:%M')} às {fim.strftime('%H:%M')})"
-            )
-            return False, motivo, None
+    motivo_expediente = motivo_fora_do_expediente(
+        motorista, _get_dia_semana_enum(agora_local.date()), agora_local.time()
+    )
+    if motivo_expediente is not None:
+        return False, motivo_expediente, None
 
     return True, None, None
 
@@ -771,7 +911,6 @@ def _gravar_descanso_apos_viagem(viagem: Viagem) -> None:
     motorista = viagem.motorista
     fim = viagem.fim_real
     motorista.descanso_ate = _fim_descanso_motorista(motorista, fim)
-    # On-demand trips always have rota_id; fixed ones may only have horario_rota.
     rota = viagem.rota
     if rota is not None and rota.tipo == TipoViagem.SOB_DEMANDA:
         parametros = parametros_operacao_service.parametros_da_organizacao(rota.organizacao_id)
@@ -784,6 +923,76 @@ def list_viagens_motorista(user_id: str) -> list[Viagem]:
     return (
         db.session.query(Viagem).filter_by(motorista_id=user_id).order_by(Viagem.data.desc()).all()
     )
+
+
+def _exigir_agendada_para_iniciar(viagem: Viagem) -> None:
+    if viagem.status != StatusViagem.AGENDADA:
+        raise ValidationError(f"Não é possível iniciar viagem com status {viagem.status.name}")
+
+
+def _travar_rota_e_veiculo_para_iniciar(viagem: Viagem) -> None:
+    _exigir_agendada_para_iniciar(viagem)
+    rota = viagem.rota_efetiva
+    if rota is not None:
+        travar_e_reler_rota(rota)
+        if not rota.ligada:
+            raise ValidationError("Rota desligada, não é possível iniciar a viagem")
+    lock_rows(db.session, (Onibus.id, viagem.veiculo_id))
+
+
+def _iniciar(viagem: Viagem) -> None:
+    """Start a trip already locked by the caller."""
+    _exigir_agendada_para_iniciar(viagem)
+    if viagem.motorista_id is None:
+        raise ConflictError("Viagem sem motorista atribuído")
+    if viagem.veiculo_id is not None:
+        if buscar_viagem_ativa_do_veiculo(viagem.veiculo_id) is not None:
+            raise ConflictError("O veículo já está em outra viagem ou rodada sob demanda")
+    agora = _agora()
+    lock_rows(db.session, (User.id, viagem.motorista_id))
+    motorista = (
+        db.session.query(Motorista)
+        .filter(Motorista.id == viagem.motorista_id)
+        .with_for_update(of=Motorista)
+        .populate_existing()
+        .one()
+    )
+    if motorista.status != UserStatus.ACTIVE:
+        raise ConflictError("Motorista sem cadastro ativo")
+    validar_jornada_motorista(motorista, agora)
+    motorista.descanso_ate = None
+    viagem.status = StatusViagem.EM_ANDAMENTO
+    viagem.inicio_real = agora
+
+
+def _finalizar(viagem: Viagem) -> None:
+    """Finish a trip already locked by the caller."""
+    if viagem.status != StatusViagem.EM_ANDAMENTO:
+        raise ValidationError("A viagem precisa estar em andamento para ser finalizada")
+    viagem.status = StatusViagem.FINALIZADA
+    viagem.fim_real = _agora()
+    tratar_tickets_ao_finalizar(viagem, viagem.fim_real)
+    db.session.flush()
+    if viagem.motorista is not None:
+        _gravar_descanso_apos_viagem(viagem)
+    viagem.km_real = _km_percorridos(viagem)
+
+
+def _km_percorridos(viagem: Viagem) -> float:
+    rastros = (
+        TelemetriaViagem.query.filter_by(viagem_id=viagem.id)
+        .order_by(TelemetriaViagem.timestamp.asc())
+        .all()
+    )
+    distancia_metros = 0.0
+    for anterior, atual in pairwise(rastros):
+        distancia_metros += haversine_distance_meters(
+            float(anterior.latitude),
+            float(anterior.longitude),
+            float(atual.latitude),
+            float(atual.longitude),
+        )
+    return round(distancia_metros / 1000.0, 2)
 
 
 def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viagem:
@@ -799,7 +1008,6 @@ def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viag
     if not viagem:
         raise NotFoundError("Viagem não encontrada")
 
-    # 404 for someone else's trip too, so trip ids do not leak.
     if user.role == UserRole.MOTORISTA:
         if viagem.motorista_id != user.id:
             raise NotFoundError("Viagem não encontrada")
@@ -810,90 +1018,16 @@ def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viag
 
     with transactional():
         if acao == "INICIAR":
-            if viagem.status != StatusViagem.AGENDADA:
-                raise ValidationError(
-                    f"Não é possível iniciar viagem com status {viagem.status.name}"
-                )
-            # Route before trip, as in update_rota: a past AGENDADA trip does not block a
-            # switch-off, so the start itself must see it.
-            rota = viagem.rota
-            if rota is None and viagem.horario_rota is not None:
-                rota = viagem.horario_rota.rota
-            if rota is not None:
-                travar_e_reler_rota(rota)
-                if not rota.ligada:
-                    raise ValidationError("Rota desligada, não é possível iniciar a viagem")
-        # Lock the trip until commit: the driver and a gestor may act on it at the same
-        # time (start, finish or cancel), and the second one must see the updated state.
+            _travar_rota_e_veiculo_para_iniciar(viagem)
         viagem = _travar_viagem(viagem.id)
         if acao == "INICIAR":
-            if viagem.status != StatusViagem.AGENDADA:
-                raise ValidationError(
-                    f"Não é possível iniciar viagem com status {viagem.status.name}"
-                )
-            # Same rule as iniciar_percurso: nobody could drive or send GPS.
-            if viagem.motorista_id is None:
-                raise ConflictError("Viagem sem motorista atribuído")
-            agora = _agora()
-            # Lock the usuario row too, as exigir_motorista_ativo does, so a concurrent
-            # deactivation either sees this trip or wins.
-            db.session.execute(
-                select(User.id)
-                .where(User.id == viagem.motorista_id)
-                .with_for_update(key_share=True)
-            )
-            motorista = (
-                db.session.query(Motorista)
-                .filter(Motorista.id == viagem.motorista_id)
-                .with_for_update(of=Motorista)
-                .populate_existing()
-                .one()
-            )
-            # A gestor may start it for the driver, so check the account is still active.
-            if motorista.status != UserStatus.ACTIVE:
-                raise ConflictError("Motorista sem cadastro ativo")
-            validar_jornada_motorista(motorista, agora)
-            motorista.descanso_ate = None
-            viagem.status = StatusViagem.EM_ANDAMENTO
-            viagem.inicio_real = agora
-
+            _iniciar(viagem)
             NotificacaoService.notificar_alunos_viagem_iniciada(viagem_id=viagem_id)
-
         elif acao == "FINALIZAR":
-            if viagem.status != StatusViagem.EM_ANDAMENTO:
-                raise ValidationError("A viagem precisa estar em andamento para ser finalizada")
-            viagem.status = StatusViagem.FINALIZADA
-            viagem.fim_real = _agora()
-            tratar_tickets_ao_finalizar(viagem, viagem.fim_real)
-            db.session.flush()
-            if viagem.motorista is not None:
-                _gravar_descanso_apos_viagem(viagem)
-
-            rastros = (
-                TelemetriaViagem.query.filter_by(viagem_id=viagem.id)
-                .order_by(TelemetriaViagem.timestamp.asc())
-                .all()
-            )
-
-            km_total = 0.0
-            if len(rastros) > 1:
-                distancia_metros = 0.0
-                for i in range(len(rastros) - 1):
-                    p1 = rastros[i]
-                    p2 = rastros[i + 1]
-                    distancia_metros += haversine_distance_meters(
-                        float(p1.latitude),
-                        float(p1.longitude),
-                        float(p2.latitude),
-                        float(p2.longitude),
-                    )
-                km_total = round(distancia_metros / 1000.0, 2)
-
-            viagem.km_real = km_total
+            _finalizar(viagem)
         else:
             raise ValidationError("Ação inválida. Use INICIAR ou FINALIZAR")
 
-    # After commit, so a rolled back change is not logged. A gestor may act for the driver.
     audit_logger.log_user_action(
         action=f"controlar_viagem_{acao.lower()}",
         user_id=user_id,
@@ -933,7 +1067,6 @@ def obter_viagem_gestor(user_id: str, viagem_id: str) -> Viagem:
     if not user or user.role != UserRole.GESTOR:
         raise ForbiddenError("Apenas gestores podem consultar viagens")
 
-    # 404 for another organization's trip too, so trip ids do not leak across tenants.
     viagem = (
         juntar_rota(db.session.query(Viagem))
         .filter(Viagem.id == viagem_id, Rota.organizacao_id == user.organizacao_id)
@@ -942,6 +1075,16 @@ def obter_viagem_gestor(user_id: str, viagem_id: str) -> Viagem:
     if not viagem:
         raise NotFoundError("Viagem não encontrada")
     return viagem
+
+
+def marcar_cancelada(viagem: Viagem) -> None:
+    """Set the trip CANCELADA, without commit, closing the driver's time if it had started."""
+    viagem.status = StatusViagem.CANCELADA
+    if viagem.inicio_real and not viagem.fim_real:
+        viagem.fim_real = _agora()
+        db.session.flush()
+        if viagem.motorista is not None:
+            _gravar_descanso_apos_viagem(viagem)
 
 
 def cancelar_viagem(user_id: str, viagem_id: str, motivo: str | None = None) -> dict[str, Any]:
@@ -956,12 +1099,9 @@ def cancelar_viagem(user_id: str, viagem_id: str, motivo: str | None = None) -> 
 
     _exigir_viagem_da_organizacao(viagem, user)
 
-    # Route, then trip, as in solicitar_viagem: a student joining the round either lands
-    # before the cancel (and is cancelled with it) or sees the trip already cancelled.
-    rota = _rota_da_viagem(viagem)
+    rota = viagem.rota_efetiva
     if rota is not None:
         travar_rota(rota.id)
-    # Locked so a FINALIZAR running at the same time cannot overwrite the cancel.
     viagem = _travar_viagem(viagem.id)
     if viagem.status in (StatusViagem.FINALIZADA, StatusViagem.CANCELADA):
         db.session.rollback()
@@ -972,20 +1112,12 @@ def cancelar_viagem(user_id: str, viagem_id: str, motivo: str | None = None) -> 
         complemento_motivo = f" Motivo: {motivo}"
 
     try:
-        viagem.status = StatusViagem.CANCELADA
-        # A started trip counts toward the driver's driving time, so it needs an end too.
-        if viagem.inicio_real and not viagem.fim_real:
-            viagem.fim_real = _agora()
-            db.session.flush()
-            if viagem.motorista is not None:
-                _gravar_descanso_apos_viagem(viagem)
+        marcar_cancelada(viagem)
 
         confirmados = AlunosConfirmados.query.filter_by(viagem_id=viagem.id, confirmacao=True).all()
         devolver_a_todos_os_confirmados(viagem, datetime.now(UTC))
         data_formatada = viagem.data.strftime("%d/%m/%Y")
 
-        # After the buffer closes, an on-demand passenger is both confirmed and an active
-        # request: notify each one once.
         alunos_notificados: set[Any] = set()
         for conf in confirmados:
             alunos_notificados.add(conf.aluno_id)
@@ -1039,7 +1171,7 @@ def cancelar_viagem(user_id: str, viagem_id: str, motivo: str | None = None) -> 
 
 
 def definir_custo_da_viagem(user_id: str, viagem_id: str, custo_tickets: int) -> Viagem:
-    """Gestor muda quantos tickets uma viagem agendada custa (evento, rota longa)."""
+    """Gestor changes how many tickets a scheduled trip costs (event, long route)."""
     user = db.session.get(User, user_id)
     if not user or user.role != UserRole.GESTOR:
         raise ForbiddenError("Apenas gestores podem alterar o custo da viagem")
@@ -1135,7 +1267,6 @@ def atualizar_localizacao(user_id: str, viagem_id: str, data: dict) -> dict:
 
             job_id = f"checkin_{viagem.id}_{conf.aluno_id}"
 
-            # The job store is shared by all workers: two pings at once must not collide.
             scheduler.add_job(
                 id=job_id,
                 func=realizar_auto_checkin,
@@ -1158,11 +1289,12 @@ def atualizar_localizacao(user_id: str, viagem_id: str, data: dict) -> dict:
     }
 
 
-def obter_localizacao_onibus(user_id: str, viagem_id: str) -> dict:
+def obter_localizacao_onibus(user_id: str, viagem_id: str, sem_erro: bool = False) -> dict:
     """Return the bus's current location (driver GPS) for a trip in progress.
 
     The student (confirmed on the trip), the trip's driver or a manager of the
-    trip's organization may query it.
+    trip's organization may query it. With sem_erro, a trip not in progress answers
+    with a null position instead of 400; opt-in because old apps read any 200 as a position.
     """
     user = db.session.get(User, user_id)
     if not user:
@@ -1173,7 +1305,6 @@ def obter_localizacao_onibus(user_id: str, viagem_id: str) -> dict:
         raise NotFoundError("Viagem não encontrada")
 
     _exigir_viagem_da_organizacao(viagem, user)
-    # Authorize before the status check so outsiders cannot probe a trip's state.
     if user.role == UserRole.MOTORISTA:
         if viagem.motorista_id != user.id:
             raise ForbiddenError("Apenas o motorista desta viagem pode consultar a localização.")
@@ -1190,6 +1321,8 @@ def obter_localizacao_onibus(user_id: str, viagem_id: str) -> dict:
         )
 
     if viagem.status != StatusViagem.EM_ANDAMENTO:
+        if sem_erro:
+            return {"latitude": None, "longitude": None, "atualizado_em": None}
         raise ValidationError(
             "A localização do ônibus só está disponível enquanto a viagem está em andamento."
         )
@@ -1213,7 +1346,6 @@ def atualizar_localizacao_aluno(user_id: str, viagem_id: str, data: dict) -> dic
     if not viagem:
         raise NotFoundError("Viagem não encontrada.")
 
-    # Authorize before the status check so outsiders cannot probe a trip's state.
     conf = AlunosConfirmados.query.filter_by(viagem_id=viagem.id, aluno_id=user.id).first()
     if not conf or not conf.confirmacao:
         raise ForbiddenError("O utilizador não está confirmado nesta viagem.")

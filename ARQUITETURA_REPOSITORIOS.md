@@ -4,7 +4,8 @@ Referenced from `docs/plugins.md`, `TODO.md`, and `mebuska-deploy/paqtcpb/dados.
 as the document that explains where the boundary between "product" and
 "client-specific" sits. It didn't exist until now — this fixes that.
 
-Status: draft, written from repo inspection on 2026-09-03. Supersedes nothing;
+Status: draft, written from repo inspection on 2026-09-03; §3 refreshed on
+2026-12-15. Supersedes nothing;
 formalizes decisions that were previously only implicit in `TODO.md` and in
 the shape of `mebuska-deploy`. Needs review from whoever owns the PaqTcPB
 relationship before being treated as settled, particularly §2.
@@ -49,8 +50,8 @@ distinction mechanical instead of a judgment call on every PR.
 | Repo | Role | Status |
 |---|---|---|
 | `municipal-backend` | Original product — fixed-route school transport | Active, mature (400+ commits); still owns its fixed-route features inline rather than consuming a shared core — see §6 step 6 |
-| `corporate-backend` | Full fork of `municipal-backend` for the PaqTcPB engagement | 1 month old, duplicated code, no fix-forward from `municipal-backend` |
-| `buska-core` | Intended shared library | Empty, never populated, nothing depends on it — the repo exists, the job doesn't |
+| `corporate-backend` | Full fork of `municipal-backend` for the PaqTcPB engagement | Duplicated code, no fix-forward from `municipal-backend`; shared pieces move to `buska-core` |
+| `buska-core` | Shared library (auth, config, logging, scheduler, notifications, ...) | Pinned in `pyproject.toml` (`.buska-core-version`) and imported throughout; what stays local is in §5.1 |
 | `PaqTcPB/mebuska-deploy` | PaqTcPB-specific seed data + plugin slot | Real, thin, correctly scoped |
 | `municipal-frontend` | Rider + driver + manager app (mobile + web via RN-web) | Active |
 | `corporate-frontend` | Intended PaqTcPB-facing app | Empty, never populated |
@@ -82,6 +83,8 @@ after the fork whose owner §2/§5 does not settle are marked "a classificar".
 | `credencial_embarque.py` | PaqTcPB | `CredencialEmbarque`, QR boarding |
 | `parametros_operacao.py` | PaqTcPB | `ParametrosOperacao`, on-demand operation parameters per organization |
 | `projeto.py` | PaqTcPB | `Projeto`, projects the gestor splits the organization's alunos into |
+| `grupo.py` | a classificar | `Grupo`, `GrupoMembro`, `RegraEmailGrupo`, passenger groups |
+| `ticket.py` | a classificar | `PoliticaTicket`, `SaldoTicket`, `MovimentoTicket`, trip tickets |
 | `organizacao.py`, `notificacao.py`, `password_reset.py`, `base.py` | Background IP | unmixed |
 | `consentimento.py`, `retencao_legal.py` | a classificar | LGPD consent and data kept after account deletion |
 | `convite.py` | a classificar | passenger invitations |

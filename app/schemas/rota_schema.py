@@ -38,6 +38,9 @@ def validar_prazo_inicio_minutos(valor: int) -> None:
     validate.Range(min=1, max=current_app.config["ROTA_PRAZO_INICIO_MINUTOS_MAX"])(valor)
 
 
+DURACAO_ESTIMADA = validate.Range(min=1, max=1440)
+
+
 class RotaCreateRequestSchema(BaseSchema):
     """Schema for creating a new route."""
 
@@ -45,6 +48,7 @@ class RotaCreateRequestSchema(BaseSchema):
     tipo = fields.Enum(TipoViagem, load_default=TipoViagem.FIXA)
     buffer_minutos = fields.Integer(load_default=None, validate=validar_buffer_minutos)
     prazo_inicio_minutos = fields.Integer(load_default=None, validate=validar_prazo_inicio_minutos)
+    duracao_estimada_minutos = fields.Integer(load_default=None, validate=DURACAO_ESTIMADA)
     motorista_padrao_id = fields.String(load_default=None)
     veiculo_padrao_id = fields.String(load_default=None)
     pontos = fields.List(fields.Nested(RotaPontoAddRequestSchema), load_default=[])
@@ -65,6 +69,7 @@ class RotaUpdateRequestSchema(BaseSchema):
     veiculo_padrao_id = fields.String(allow_none=True)
     buffer_minutos = fields.Integer(validate=validar_buffer_minutos)
     prazo_inicio_minutos = fields.Integer(validate=validar_prazo_inicio_minutos)
+    duracao_estimada_minutos = fields.Integer(allow_none=True, validate=DURACAO_ESTIMADA)
     ligada = fields.Boolean()
 
 
@@ -79,6 +84,7 @@ class RotaResponseSchema(BaseSchema):
     tipo = fields.Enum(TipoViagem)
     buffer_minutos = fields.Integer()
     prazo_inicio_minutos = fields.Integer()
+    duracao_estimada_minutos = fields.Integer()
     ligada = fields.Boolean()
     motorista_id = fields.Method("get_motorista_id")
     veiculo_id = fields.Method("get_veiculo_id")

@@ -5,7 +5,7 @@ from flask_jwt_extended import get_jwt_identity, jwt_required
 from flask_restx import Namespace, Resource, reqparse
 from werkzeug.datastructures import FileStorage
 
-from app.api.contracts import aluno_contract
+from app.api.contracts import aluno_contract, ticket_contract
 from app.core.exceptions import ValidationError
 from app.schemas.aluno_schema import (
     AlunoListResponseSchema,
@@ -19,12 +19,13 @@ from app.schemas.ticket_schema import (
     limite_da_requisicao,
 )
 from app.schemas.user_schema import UserStatusQuerySchema
-from app.services import aluno_service, projeto_service, ticket_service
+from app.services import aluno_service, conta_service, projeto_service, ticket_service
 
 api = Namespace("alunos", description="Área do Aluno (App)")
 
 # API contracts (Swagger documentation)
 models = aluno_contract.register_models(api)
+ticket_models = ticket_contract.register_models(api)
 
 # Validation schemas (Marshmallow)
 me_update_schema = AlunoMeUpdateRequestSchema()
@@ -122,10 +123,39 @@ class AlunoDetailResource(Resource):
         aluno = aluno_service.get_aluno_by_id(gestor_id, aluno_id)
         return aluno_response_schema.dump(aluno), 200
 
+    @api.doc(
+        "update_aluno_gestor",
+        responses={400: "Dados inválidos", 403: "Não é gestor ativo", 404: "Aluno não encontrado"},
+    )
+    @api.expect(models["me_update_request"])
+    @api.response(200, "Success", models["aluno_response"])
+    @jwt_required()
+    def put(self, aluno_id: str) -> tuple[dict[str, Any], int]:
+        """(Manager) Edits a student's profile, same fields as PUT /me"""
+        payload = me_update_schema.load(request.get_json(silent=True) or {})
+        aluno = aluno_service.update_aluno_gestor(get_jwt_identity(), aluno_id, payload)
+        return aluno_response_schema.dump(aluno), 200
+
+    @api.doc(
+        "delete_aluno_gestor",
+        responses={
+            200: "Passageiro removido",
+            403: "Não é gestor ativo",
+            404: "Aluno não encontrado ou já removido",
+            409: "Viagem em andamento",
+        },
+    )
+    @jwt_required()
+    def delete(self, aluno_id: str) -> tuple[dict[str, str], int]:
+        """(Manager) Removes a student: deletes and anonymizes data like self-deletion (RF-20)"""
+        conta_service.excluir_passageiro(get_jwt_identity(), aluno_id)
+        return {"message": "Passageiro removido com sucesso"}, 200
+
 
 @api.route("/me/tickets")
 class AlunoMeTicketsResource(Resource):
     @api.doc("aluno_tickets", responses={200: "Saldo por política vigente"})
+    @api.response(200, "Success", ticket_models["saldo_list_response"])
     @jwt_required()
     def get(self) -> tuple[dict[str, Any], int]:
         """Saldo de tickets do passageiro, uma linha por política vigente"""
@@ -139,11 +169,49 @@ class AlunoMeTicketsResource(Resource):
 @api.route("/me/tickets/movimentos")
 class AlunoMeTicketsMovimentosResource(Resource):
     @api.doc("aluno_tickets_movimentos", params={"limite": "Máximo de linhas (padrão 100)"})
+    @api.response(200, "Success", ticket_models["movimento_list_response"])
     @jwt_required()
     def get(self) -> tuple[dict[str, Any], int]:
         """Histórico de tickets do passageiro, do mais novo ao mais velho"""
         linhas = ticket_service.listar_movimentos_do_aluno(
             get_jwt_identity(), limite_da_requisicao()
+        )
+        return {
+            "items": movimento_ticket_response_schema.dump(linhas, many=True),
+            "total": len(linhas),
+        }, 200
+
+
+@api.route("/<string:aluno_id>/tickets")
+class AlunoTicketsResource(Resource):
+    @api.doc(
+        "get_aluno_tickets",
+        responses={200: "Saldo por política vigente", 403: "Não é gestor", 404: "Não encontrado"},
+    )
+    @api.response(200, "Success", ticket_models["saldo_list_response"])
+    @jwt_required()
+    def get(self, aluno_id: str) -> tuple[dict[str, Any], int]:
+        """(Gestor) Saldo de tickets de um passageiro da organização"""
+        saldos = ticket_service.listar_saldos_do_passageiro(get_jwt_identity(), aluno_id)
+        return {
+            "items": saldo_ticket_response_schema.dump(saldos, many=True),
+            "total": len(saldos),
+        }, 200
+
+
+@api.route("/<string:aluno_id>/tickets/movimentos")
+class AlunoTicketsMovimentosResource(Resource):
+    @api.doc(
+        "get_aluno_tickets_movimentos",
+        params={"limite": "Máximo de linhas (padrão 100)"},
+        responses={403: "Não é gestor", 404: "Não encontrado"},
+    )
+    @api.response(200, "Success", ticket_models["movimento_list_response"])
+    @jwt_required()
+    def get(self, aluno_id: str) -> tuple[dict[str, Any], int]:
+        """(Gestor) Histórico de tickets de um passageiro da organização"""
+        linhas = ticket_service.listar_movimentos_do_passageiro(
+            get_jwt_identity(), aluno_id, limite_da_requisicao()
         )
         return {
             "items": movimento_ticket_response_schema.dump(linhas, many=True),

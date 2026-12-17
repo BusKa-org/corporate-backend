@@ -91,3 +91,15 @@ def test_turno_que_atravessa_meia_noite(app, _db, motorista):
     fora = disponibilidade_motorista(motorista.user, datetime(2026, 1, 5, 6, 0, tzinfo=fuso))
     assert fora[0] is False
     assert "Fora do horário" in fora[1]
+
+
+def test_madrugada_do_turno_noturno_conta_no_dia_em_que_comecou(app, _db, motorista):
+    fuso = ZoneInfo(app.config["TIMEZONE"])
+    motorista.user.dias_trabalho = ["SEG"]
+    motorista.user.horario_inicio = time(22, 0)
+    motorista.user.horario_fim = time(6, 0)
+
+    # 2026-01-06 02:00 is Tuesday early morning, still Monday's shift.
+    assert disponibilidade_motorista(motorista.user, datetime(2026, 1, 6, 2, 0, tzinfo=fuso))[0]
+    # 2026-01-05 02:00 is Monday early morning, part of Sunday's shift.
+    assert not disponibilidade_motorista(motorista.user, datetime(2026, 1, 5, 2, 0, tzinfo=fuso))[0]

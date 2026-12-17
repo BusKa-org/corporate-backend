@@ -65,7 +65,7 @@ scheduler:
 dev: run  # Alias for run
 
 install-dev: fetch-buska-core
-	uv sync --extra dev
+	uv sync  # dev is a dependency group, synced by default
 	uv run pre-commit install  # also installs pre-push (see default_install_hook_types)
 
 # ==========================================
@@ -173,6 +173,8 @@ test-integration:
 
 docs-openapi:
 	uv run -- flask --app app export-openapi
+	@# flask-restx iterates HTTP methods from a set (hash-randomized order); sort keys for a stable diff
+	uv run -- python -m json.tool --sort-keys --indent 2 --no-ensure-ascii docs/openapi.json docs/openapi.json
 	@echo "OpenAPI spec exported to docs/openapi.json"
 
 docs:
@@ -204,6 +206,7 @@ help:
 	@echo ""
 	@echo "Development:"
 	@echo "  run / dev       Start the development server"
+	@echo "  scheduler       Run the scheduled jobs (separate process, next to make run)"
 	@echo "  install         Install production dependencies"
 	@echo "  install-dev     Install dev dependencies + pre-commit and pre-push hooks"
 	@echo "  fetch-buska-core  Download the pinned buska-core wheel into vendor/"
@@ -228,11 +231,13 @@ help:
 	@echo "  format          Format code with black + ruff"
 	@echo "  typecheck       Run mypy type checker"
 	@echo "  check           Run all checks (lint + typecheck)"
+	@echo "  precommit       Format + lint fix + typecheck (like the hooks)"
 	@echo ""
 	@echo "Testing:"
 	@echo "  test            Run all tests"
 	@echo "  test-cov        Run tests with coverage report"
 	@echo "  test-unit       Run unit tests only"
+	@echo "  test-integration  Run integration tests only"
 	@echo ""
 	@echo "Documentation:"
 	@echo "  docs-openapi    Export OpenAPI spec to docs/openapi.json"
@@ -242,9 +247,12 @@ help:
 	@echo "  clean           Remove cache files"
 	@echo ""
 	@echo "Docker (production):"
+	@echo "  docker-build    Build the image mebuska-corporate:latest"
 	@echo "  docker-up       Start stack (banco preservado)"
 	@echo "  docker-down     Stop stack (não apaga volume)"
 	@echo "  docker-init-db  Extensão + migrações + seed (idempotente)"
+	@echo "  docker-logs     Follow the stack logs"
+	@echo "  docker-rebuild  Stop, rebuild the image and start again"
 	@echo "  docker-clean    Stop + apagar volumes e imagens (reset total)"
 
 # Docker production targets
