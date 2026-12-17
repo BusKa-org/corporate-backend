@@ -487,6 +487,90 @@ jobs:
       coverage: ${{ steps.coverage.outputs.COVERAGE_PERCENT }}
       branch_coverage: ${{ steps.coverage.outputs.BRANCH_COVERAGE_PERCENT }}
 
+  # Client plugins import this repo's tests/conftest.py, so their suites run here,
+  # next to the product source, instead of in the client's CI.
+  # Set repo variable PLUGIN_REPO (owner/name), optional PLUGIN_REPO_REF (default
+  # backend-blueprint) and secret PLUGIN_REPO_TOKEN (read-only contents on that repo).
+  plugin-tests:
+    name: "Plugin tests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [meta, lint]
+    if: needs.meta.outputs.should_run_tests == 'true' && vars.PLUGIN_REPO != ''
+    env:
+      RESOLVED_REF: ${{ needs.meta.outputs.resolved_ref }}
+      ENV: test
+      DB_USER: buska_user
+      DB_PASSWORD: buska_pass
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: buska_db
+      PGPASSWORD: buska_pass
+      JWT_SECRET_KEY: test_secret
+      HAS_TOKEN: ${{ secrets.PLUGIN_REPO_TOKEN != '' }}
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: buska_user
+          POSTGRES_PASSWORD: buska_pass
+          POSTGRES_DB: buska_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U buska_user -d buska_db"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: "Skip without token"
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::notice title=Plugin tests skipped::PLUGIN_REPO_TOKEN is not set."
+
+      - uses: actions/checkout@v7
+        if: env.HAS_TOKEN == 'true'
+        with:
+          ref: ${{ env.RESOLVED_REF }}
+
+      - uses: actions/checkout@v7
+        if: env.HAS_TOKEN == 'true'
+        with:
+          repository: ${{ vars.PLUGIN_REPO }}
+          ref: ${{ vars.PLUGIN_REPO_REF || 'backend-blueprint' }}
+          token: ${{ secrets.PLUGIN_REPO_TOKEN }}
+          path: plugin
+          persist-credentials: false
+
+      - name: "Install uv"
+        if: env.HAS_TOKEN == 'true'
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - name: "Fetch buska-core"
+        if: env.HAS_TOKEN == 'true'
+        uses: BusKa-org/buska-core/.github/actions/fetch-buska-core@v0.5.0
+        with:
+          app-client-id: ${{ secrets.BUSKA_CORE_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.BUSKA_CORE_APP_PRIVATE_KEY }}
+
+      - name: "Install dependencies (dev)"
+        if: env.HAS_TOKEN == 'true'
+        run: uv sync --frozen --dev
+
+      - name: "Run plugin suite"
+        if: env.HAS_TOKEN == 'true'
+        run: |
+          set -euo pipefail
+          psql -h localhost -U buska_user -d buska_db -v ON_ERROR_STOP=1 -c "CREATE DATABASE test_plugins"
+          psql -h localhost -U buska_user -d test_plugins -v ON_ERROR_STOP=1 \
+            -c "CREATE EXTENSION IF NOT EXISTS postgis" \
+            -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp"'
+          make -C plugin test PRODUTO="$GITHUB_WORKSPACE" PYTHON="$GITHUB_WORKSPACE/.venv/bin/python" \
+            TEST_DATABASE_URI=postgresql+psycopg2://buska_user:buska_pass@localhost:5432/test_plugins
+
   build:
     name: "Build Docker Image"
     runs-on: ubuntu-latest
