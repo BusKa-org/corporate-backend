@@ -70,30 +70,83 @@ the whole thing silently rolls back. Use a heredoc, or separate `-c` flags.
 The same defect still exists in `municipal-backend`, which *has* deployments,
 so fixing it there requires care.
 
-## Client deployments (mebuska-deploy)
+## Client plugins (mebuska-deploy)
 
-Client repos add their own directory and never write into `migrations/versions/`:
+Client repos ship their own Alembic lineage inside their plugin package and never
+write into `migrations/versions/`. Nothing in the product image changes: the
+product's `migrations/env.py` adds every directory published under the
+`mebuska.migrations` entry-point group to Alembic's version locations.
 
-```ini
-# mebuska-deploy/alembic.ini
-version_locations = %(here)s/migrations/paqtcpb <path-to-installed-product>/migrations/versions
+```toml
+# client pyproject.toml
+[project.entry-points."mebuska.migrations"]
+paqtcpb = "paqtcpb.migrations"
 ```
 
-Client revisions set `down_revision` to a *product* revision ID and declare their
-own label:
+The value is an importable package (with an `__init__.py`) whose directory holds
+the revision files. Its `__init__.py` lists the tables the lineage creates, so the
+product's `alembic check` does not propose dropping them:
 
 ```python
+# paqtcpb/migrations/__init__.py
+OWNED_TABLES = {"telemetria_van"}
+```
+
+The first revision of a lineage sets `down_revision` to a *product* revision ID
+and declares its own label, the organisation's `sigla` in lower case:
+
+```python
+revision = "..."
+down_revision = "4e2b7c9d1a56"  # a product revision
 branch_labels = ("paqtcpb",)
 ```
 
-New product migrations then merge in without touching client migrations.
+Later client revisions chain on the client's own revisions as usual. New product
+migrations then merge in without touching client migrations.
 
-Check for accidental head splits with `alembic heads` — more than one head per
-branch label means someone branched by mistake. A healthy tree looks like:
+### Operator command
 
+Each lineage adds a head, so deployments upgrade **all** heads, from the
+directory holding `alembic.ini` (`/app` in the image):
+
+```bash
+alembic upgrade heads
 ```
-$ uv run alembic heads
-<revision> (product) (head)
-```
+
+`alembic upgrade head` fails as soon as a plugin lineage is installed
+("Multiple head revisions"). With no plugin installed, `head` and `heads` do the
+same thing.
+
+To undo client revisions: `alembic downgrade paqtcpb@-1` (one), or
+`alembic downgrade paqtcpb@-N` with N the lineage length (all of it). Never use
+`paqtcpb@base`: the base of a lineage that starts on a product revision is the
+product's base, so it unwinds the whole database. Downgrade a lineage *before*
+uninstalling its package: once the package is gone, Alembic cannot find the
+revision stamped in `alembic_version` and every command fails.
+
+### Gotchas
+
+- Plugin directories are added inside `env.py`, so only commands that run it see
+  plugin revisions: `upgrade`, `downgrade`, `current`, `check`, `stamp`,
+  `revision --autogenerate`. `heads`, `history`, `branches` and `show` read only
+  `alembic.ini` and list product revisions alone.
+- A healthy product-only tree has one head:
+
+  ```
+  $ uv run alembic heads
+  <revision> (product) (head)
+  ```
+
+  With plugins, `alembic current` should show one product head plus one head
+  per plugin label.
+
+### Tables that moved to a plugin
+
+`projeto` and `parametros_operacao` were created by product revisions and now
+belong to the ParqueTec plugin. Product revisions are frozen, so the tables
+(and `aluno.projeto_id`, its foreign key and index) stay in every database.
+`PLUGIN_TABLES` and the exclusion sets in `migrations/env.py` are the single
+place that tells `alembic check` to leave them alone; any foreign key pointing
+into a plugin table is ignored too.
 
 See `docs/plugins.md` for the rest of the client extension contract.

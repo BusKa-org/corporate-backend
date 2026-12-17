@@ -9,6 +9,7 @@ import sys
 from logging.config import fileConfig
 
 from alembic import context
+from buska_core.plugins import discover_plugins
 from dotenv import load_dotenv
 from sqlalchemy import engine_from_config, pool
 
@@ -46,6 +47,19 @@ if config.config_file_name is not None:
 # Set target metadata for autogenerate support
 target_metadata = db.metadata
 
+# Client plugins ship their own Alembic lineage: each entry point in this group
+# names a package that holds revision files (see docs/migrations.md).
+PLUGIN_MIGRATIONS_GROUP = "mebuska.migrations"
+plugin_migrations = discover_plugins(PLUGIN_MIGRATIONS_GROUP)
+
+# The CLI builds the ScriptDirectory from alembic.ini before env.py runs, but it
+# reads the version directories lazily, so adding them here still takes effect.
+# If a future Alembic reads them earlier, fail instead of skipping plugin revisions.
+if "_version_locations" in vars(context.script):
+    raise RuntimeError("Alembic loaded revisions before env.py; plugin lineages would be skipped")
+for package in plugin_migrations:
+    context.script.version_locations.extend(package.__path__)
+
 
 # ==========================================
 # Exclusion filters for autogenerate
@@ -57,21 +71,35 @@ target_metadata = db.metadata
 # apscheduler_jobs: the scheduler job store table, created with raw DDL in 9c4e1b7a2d58.
 EXCLUDED_TABLES = {"spatial_ref_sys", "topology", "layer", "apscheduler_jobs"}
 
+# Tables owned by client plugins: their lineages create them and the product has
+# no model for them. projeto and parametros_operacao were created by product
+# revisions and later moved to the ParqueTec plugin; the tables stay in the
+# database. A plugin migrations package lists its own tables in OWNED_TABLES.
+PLUGIN_TABLES = {"projeto", "parametros_operacao"}
+for package in plugin_migrations:
+    PLUGIN_TABLES.update(getattr(package, "OWNED_TABLES", ()))
+
 # ponto.geom is a GENERATED column added with raw SQL in the initial migration.
 # The model leaves it out on purpose (the app writes latitude/longitude only),
 # and SQLAlchemy cannot reflect the geometry type anyway.
+# aluno.projeto_id (with its index) stays in the database with projeto.
 EXCLUDED_COLUMNS = {
     "ponto": ["geom"],  # Generated column: ST_SetSRID(ST_MakePoint(...))
+    "aluno": ["projeto_id"],
 }
 
 # GiST index on ponto.geom, excluded for the same reason as the column.
-EXCLUDED_INDEXES = {"idx_ponto_geom"}
+EXCLUDED_INDEXES = {"idx_ponto_geom", "ix_aluno_projeto_id"}
 
 
 def include_object(object, name, type_, reflected, compare_to):
-    """Filter out PostGIS system objects from autogenerate."""
+    """Filter out PostGIS system objects and plugin-owned objects from autogenerate."""
     if type_ == "table":
-        if name in EXCLUDED_TABLES:
+        if name in EXCLUDED_TABLES or name in PLUGIN_TABLES:
+            return False
+
+    if type_ == "foreign_key_constraint":
+        if object.referred_table.name in PLUGIN_TABLES:
             return False
 
     if type_ == "column":
