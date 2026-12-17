@@ -55,7 +55,7 @@ class Viagem(db.Model):
     aviso_24h_enviado = db.Column(db.Boolean, default=False, nullable=False)
     aviso_10min_enviado = db.Column(db.Boolean, default=False, nullable=False)
 
-    # How many tickets this trip costs. Copied from the timetable when the trip is generated.
+    # How many tickets this trip costs. The tickets plugin copies it from the timetable.
     custo_tickets = db.Column(db.Integer, default=1, server_default="1", nullable=False)
     buffer_fim = db.Column(db.DateTime(timezone=True), nullable=True)
     # Created by the gestor: runs without student requests and ignores minimo_alunos.
