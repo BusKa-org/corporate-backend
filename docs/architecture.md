@@ -45,7 +45,6 @@ app/
 │   ├── retencao_legal.py       # RetencaoLegal (data kept after account deletion)
 │   ├── convite.py              # Convite (passenger invitations)
 │   ├── grupo.py                # Grupo, GrupoMembro, RegraEmailGrupo (passenger groups)
-│   ├── ticket.py               # PoliticaTicket, SaldoTicket, MovimentoTicket
 │   ├── ocorrencia.py           # Ocorrencia
 │   ├── notificacao.py          # Notificacao
 │   └── password_reset.py        # PasswordResetToken

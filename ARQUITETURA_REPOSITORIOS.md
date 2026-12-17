@@ -82,7 +82,6 @@ module. Files whose owner §2/§5 does not settle are marked "a classificar".
 | `onibus.py` | mixed | `Onibus` (Background IP) and `JanelaDisponibilidade` (PaqTcPB, availability windows) |
 | `credencial_embarque.py` | generic | `CredencialEmbarque`, QR boarding with offline sync |
 | `grupo.py` | generic | `Grupo`, `GrupoMembro`, `RegraEmailGrupo`, passenger groups |
-| `ticket.py` | PaqTcPB | `PoliticaTicket`, `SaldoTicket`, `MovimentoTicket`, trip tickets (moves to the plugin, §5.2) |
 | `organizacao.py`, `notificacao.py`, `password_reset.py`, `base.py` | Background IP | unmixed |
 | `consentimento.py`, `retencao_legal.py` | a classificar | LGPD consent and data kept after account deletion |
 | `convite.py` | a classificar | passenger invitations |
@@ -237,8 +236,8 @@ renamed while moving code: production data depends on them.
 | auth, routes, trips, notifications | tickets, projects (`Projeto`) |
 
 First round: extension points (hooks) in the services, and `Projeto` and
-`ParametrosOperacao` move to the plugin. Follow-up, once the hooks land: the
-on-demand engine and tickets move to the plugin too.
+`ParametrosOperacao` move to the plugin. Second round: tickets left the product (the
+plugin brings them back on the same paths); the on-demand engine moves to the plugin too.
 
 ## 6. Migration plan
 

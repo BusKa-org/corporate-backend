@@ -202,9 +202,8 @@ class AlunosConfirmados(db.Model):
     embarcou = db.Column(db.Boolean, default=False, nullable=False)
 
     # Policy that charged this confirmation and how much, so the refund happens only once.
-    politica_ticket_id = db.Column(
-        UUID(as_uuid=True), db.ForeignKey("politica_ticket.id", ondelete="SET NULL")
-    )
+    # The FK into politica_ticket stays in the database; that table now belongs to the plugin.
+    politica_ticket_id = db.Column(UUID(as_uuid=True))
     tickets_gastos = db.Column(db.Integer, default=0, server_default="0", nullable=False)
 
     tentativas_auto_checkin = db.Column(db.Integer, default=0, nullable=False)
