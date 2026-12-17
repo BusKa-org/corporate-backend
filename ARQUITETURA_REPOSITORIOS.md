@@ -81,7 +81,6 @@ after the fork whose owner §2/§5 does not settle are marked "a classificar".
 | `viagem.py` | mixed | `Viagem`, `ViagemPonto`, `AlunosConfirmados`, `TelemetriaViagem` (Background IP) and `SolicitacaoViagem` (PaqTcPB, ride requests) |
 | `onibus.py` | mixed | `Onibus` (Background IP) and `JanelaDisponibilidade` (PaqTcPB, availability windows) |
 | `credencial_embarque.py` | PaqTcPB | `CredencialEmbarque`, QR boarding |
-| `parametros_operacao.py` | PaqTcPB | `ParametrosOperacao`, on-demand operation parameters per organization |
 | `projeto.py` | PaqTcPB | `Projeto`, projects the gestor splits the organization's alunos into |
 | `grupo.py` | a classificar | `Grupo`, `GrupoMembro`, `RegraEmailGrupo`, passenger groups |
 | `ticket.py` | a classificar | `PoliticaTicket`, `SaldoTicket`, `MovimentoTicket`, trip tickets |

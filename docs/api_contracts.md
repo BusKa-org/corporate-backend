@@ -307,28 +307,18 @@ students and the driver are notified.
 
 ### Operation parameters (RF-10, RF-11)
 
-| Method | Path | Who |
-|---|---|---|
-| `GET` | `/v1/parametros-operacao` | gestor or motorista of the organization |
-| `PUT` | `/v1/parametros-operacao` | gestor |
-
-Body and response: `{minimo_alunos, pausa_entre_viagens_minutos, antecedencia_motorista_minutos}`
-(response adds `organizacao_id` and `updated_at`). All three are required on `PUT`.
-`minimo_alunos` is 1..1000; the minutes are 0..1440. Until the gestor saves them, `GET`
-returns the `OPERACAO_*_PADRAO` defaults with `updated_at: null`.
+The product has no route for them. It reads `{minimo_alunos, pausa_entre_viagens_minutos,
+antecedencia_motorista_minutos}` per organization from a provider: the `OPERACAO_*_PADRAO`
+settings by default, or the one a client plugin registers (see `docs/plugins.md`,
+"Operation parameters"). The PaqTcPB plugin stores them per organization under
+`/v1/paqtcpb/parametros-operacao`.
 These parameters apply to on-demand trips only. `minimo_alunos` is checked on
-`iniciar-percurso` and again when the buffer closes. `pausa_entre_viagens_minutos` is stored
+`iniciar-percurso` and again when the buffer closes. `pausa_entre_viagens_minutos` is kept
 apart from the legal rest: when a started on-demand trip ends, `motorista.pausa_ate =
 fim_real + pausa` (`descanso_ate` keeps only the driving-hours rest). Only on-demand flows read
 `pausa_ate` (`iniciar-percurso` and choosing the driver for a new request); a fixed trip's
 `INICIAR` and the `EM_DESCANSO_OBRIGATORIO` status ignore it. `antecedencia_motorista_minutos`
-is stored only: ainda não aplicado; aguardando definição do gestor.
-A concurrent first `PUT` is an upsert (no 409), and every `PUT` refreshes `updated_at`.
-
-| Status | When |
-|---|---|
-| 400 | missing field, not a JSON integer (`true`, `3.0` and `"3"` are rejected), or out of range |
-| 403 | `GET`: student; `PUT`: not a gestor |
+is not applied yet: ainda não aplicado; aguardando definição do gestor.
 
 ### Request cancellation (RF-19)
 

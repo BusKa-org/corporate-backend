@@ -80,7 +80,7 @@ Product-owned prefixes you must never register under: `/v1/auth`, `/v1/users`,
 `/v1/tickets`, `/v1/notificacoes`, `/v1/onibus`, `/v1/rotas`, `/v1/pontos`,
 `/v1/routing`, `/v1/viagens`, `/v1/instituicoes`, `/v1/alunos`,
 `/v1/ocorrencias`, `/v1/dashboard`, `/v1/embarque`, `/v1/telemetria`,
-`/v1/parametros-operacao`, `/v1/projetos`.
+`/v1/projetos`.
 
 ### If a route should not be client-specific
 
@@ -119,6 +119,42 @@ development console formatter shows only the message text. If your plugin is not
 behaving, check this line first — an empty list means the entry point was never
 declared or the package is installed in a different virtualenv, which is a
 packaging problem, not a code problem.
+
+---
+
+## Operation parameters
+
+The on-demand engine reads, per organization, the minimum riders, the pause between
+trips and the driver lead time through `app.services.parametros_operacao_service`.
+Without a plugin every organization gets the `OPERACAO_*_PADRAO` settings. A plugin
+that stores them registers its own provider in `register()`:
+
+```python
+from app.services.parametros_operacao_service import (
+    ParametrosOperacao,
+    parametros_padrao,
+    registrar_provedor,
+)
+
+
+def provedor(organizacao_id: UUID) -> ParametrosOperacao:
+    linha = ...  # the organization's saved row
+    if linha is None:
+        return parametros_padrao(organizacao_id)
+    return ParametrosOperacao(
+        minimo_alunos=linha.minimo_alunos,
+        pausa_entre_viagens_minutos=linha.pausa_entre_viagens_minutos,
+        antecedencia_motorista_minutos=linha.antecedencia_motorista_minutos,
+    )
+
+
+def register(app, api):
+    registrar_provedor(app, provedor)
+```
+
+The provider runs inside a request or job app context. Validation ranges live in
+`app.core.config` (`OPERACAO_MINIMO_ALUNOS_MIN/MAX`, `OPERACAO_MINUTOS_MAX`). The legacy
+`parametros_operacao` table stays in the product's schema for the PaqTcPB plugin to map.
 
 ---
 

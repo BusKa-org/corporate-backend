@@ -2036,58 +2036,6 @@
       },
       "type": "object"
     },
-    "ParametrosOperacaoRequest": {
-      "properties": {
-        "antecedencia_motorista_minutos": {
-          "description": "Antecedência mínima com que o motorista precisa ser avisado, em minutos (ainda não aplicado; aguardando definição do gestor)",
-          "type": "integer"
-        },
-        "minimo_alunos": {
-          "description": "Mínimo de alunos para iniciar o percurso e no fechamento do buffer (só viagens sob demanda)",
-          "type": "integer"
-        },
-        "pausa_entre_viagens_minutos": {
-          "description": "Pausa mínima do motorista após uma viagem sob demanda, em minutos (só bloqueia novas viagens sob demanda)",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "antecedencia_motorista_minutos",
-        "minimo_alunos",
-        "pausa_entre_viagens_minutos"
-      ],
-      "type": "object"
-    },
-    "ParametrosOperacaoResponse": {
-      "properties": {
-        "antecedencia_motorista_minutos": {
-          "description": "Antecedência mínima com que o motorista precisa ser avisado, em minutos (ainda não aplicado; aguardando definição do gestor)",
-          "type": "integer"
-        },
-        "minimo_alunos": {
-          "description": "Mínimo de alunos para iniciar o percurso e no fechamento do buffer (só viagens sob demanda)",
-          "type": "integer"
-        },
-        "organizacao_id": {
-          "type": "string"
-        },
-        "pausa_entre_viagens_minutos": {
-          "description": "Pausa mínima do motorista após uma viagem sob demanda, em minutos (só bloqueia novas viagens sob demanda)",
-          "type": "integer"
-        },
-        "updated_at": {
-          "description": "Última alteração; null enquanto valem os padrões",
-          "format": "date-time",
-          "type": "string"
-        }
-      },
-      "required": [
-        "antecedencia_motorista_minutos",
-        "minimo_alunos",
-        "pausa_entre_viagens_minutos"
-      ],
-      "type": "object"
-    },
     "PassageiroDoPonto": {
       "properties": {
         "aluno_id": {
@@ -6455,57 +6403,6 @@
         }
       ]
     },
-    "/v1/parametros-operacao": {
-      "get": {
-        "operationId": "get_parametros_operacao",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/ParametrosOperacaoResponse"
-            }
-          },
-          "403": {
-            "description": "Não é gestor nem motorista"
-          }
-        },
-        "summary": "On-demand operation parameters of the logged-in user's organization",
-        "tags": [
-          "parametros-operacao"
-        ]
-      },
-      "put": {
-        "operationId": "put_parametros_operacao",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/ParametrosOperacaoRequest"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/ParametrosOperacaoResponse"
-            }
-          },
-          "400": {
-            "description": "Valores inválidos"
-          },
-          "403": {
-            "description": "Não é gestor"
-          }
-        },
-        "summary": "Saves the organization's on-demand operation parameters (gestor)",
-        "tags": [
-          "parametros-operacao"
-        ]
-      }
-    },
     "/v1/politicas-ticket": {
       "get": {
         "operationId": "listar_politicas_ticket",
@@ -8568,10 +8465,6 @@
     {
       "description": "Telemetria do Veículo Elétrico",
       "name": "telemetria"
-    },
-    {
-      "description": "Parâmetros da operação sob demanda",
-      "name": "parametros-operacao"
     },
     {
       "description": "Projetos dos alunos da organização",

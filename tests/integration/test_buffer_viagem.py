@@ -9,7 +9,6 @@ from app.models.consentimento import ACEITE, Consentimento
 from app.models.credencial_embarque import CredencialEmbarque
 from app.models.enum import StatusMotorista, StatusSolicitacao, StatusViagem, UserStatus
 from app.models.notificacao import Notificacao
-from app.models.parametros_operacao import ParametrosOperacao
 from app.models.viagem import AlunosConfirmados, Viagem
 from app.services import buffer_service, viagens_service
 from app.services.consentimento_service import VERSAO_TERMO_VIGENTE
@@ -174,16 +173,9 @@ def test_buffer_expirado_sem_trajeto_declarado_cancela_a_viagem(
 
 
 def test_buffer_expirado_abaixo_do_minimo_cancela_e_avisa(
-    _db, organizacao, viagem_solicitada, pontos_circuito, motorista, aluno, relogio
+    _db, viagem_solicitada, pontos_circuito, motorista, aluno, relogio, parametros_operacao
 ):
-    _db.session.add(
-        ParametrosOperacao(
-            organizacao_id=organizacao.id,
-            minimo_alunos=2,
-            pausa_entre_viagens_minutos=0,
-            antecedencia_motorista_minutos=0,
-        )
-    )
+    parametros_operacao(minimo_alunos=2)
     solicitacao = viagem_solicitada.solicitacoes[0]
     solicitacao.ponto_embarque_id = pontos_circuito[0].id
     solicitacao.ponto_destino_id = pontos_circuito[2].id
