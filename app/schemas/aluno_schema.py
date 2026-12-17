@@ -1,5 +1,8 @@
-from marshmallow import fields, validate
+from typing import Any
 
+from marshmallow import fields, post_dump, validate
+
+from app.core import providers
 from app.models.enum import NecessidadeAcessibilidade
 from app.schemas.common import BaseSchema
 from app.schemas.endereco_schema import EnderecoInputSchema
@@ -60,6 +63,12 @@ class AlunoResponseSchema(BaseSchema):
     foto_url = fields.String(dump_default=None)
     necessidades_acessibilidade = fields.List(fields.String())
     observacao_acessibilidade = fields.String(dump_default=None)
+
+    @post_dump(pass_original=True)
+    def campos_extras(self, dados: dict[str, Any], aluno: Any, **kwargs: Any) -> dict[str, Any]:
+        for campos in providers.passenger_fields.values():
+            dados.update(campos(aluno))
+        return dados
 
 
 class AlunoListResponseSchema(BaseSchema):

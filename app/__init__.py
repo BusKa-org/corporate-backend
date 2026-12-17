@@ -45,10 +45,11 @@ from .api.controllers.telemetria_controller import api as telemetria_ns
 from .api.controllers.ticket_controller import api as politicas_ticket_ns, tickets_api as tickets_ns
 from .api.controllers.user_controller import api as user_ns
 from .api.controllers.viagens_controller import api as viagem_ns
+from .core import providers
 from .core.config import Settings
 from .models import Ocorrencia  # noqa: F401 — registers table with SQLAlchemy
 from .models.base import db
-from .services import consentimento_service
+from .services import consentimento_service, sob_demanda_providers
 
 jwt = JWTManager()
 logger = logging.getLogger(__name__)
@@ -224,6 +225,10 @@ Inclua o header: `Authorization: Bearer <seu_token>`
     api.add_namespace(embarque_ns, path="/v1/embarque")
     api.add_namespace(telemetria_ns, path="/v1/telemetria")
     api.add_namespace(projetos_ns, path="/v1/projetos")
+
+    # Before the plugins, so a plugin can replace or drop these entries.
+    providers.clear()
+    sob_demanda_providers.register_defaults()
 
     # Client-specific extensions — see `plugins` param contract on the signature.
     # Read by registrar_job, so plugin jobs exist only in the scheduler process.
