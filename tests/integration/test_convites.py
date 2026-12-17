@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.extensions import scheduler
 from app.models.convite import (
     CANCELADO,
     CONCLUIDO,
@@ -434,6 +435,12 @@ def test_concluir_com_cpf_ou_instituicao_invalidos_nao_cria_nada(
 
 
 # ---------- send task ----------
+
+
+@pytest.fixture(autouse=True)
+def _scheduler_usa_o_app_do_teste(app, monkeypatch):
+    # The job reads scheduler.app; another test's create_app() may have rebound it.
+    monkeypatch.setattr(scheduler, "app", app)
 
 
 @pytest.fixture()
