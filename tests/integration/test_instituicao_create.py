@@ -10,14 +10,14 @@ from app.models.geo import Instituicao
 
 def _payload(tipo: str) -> dict:
     return {
-        "nome": "Parque Tecnológico da Paraíba",
+        "nome": "Instituição Exemplo",
         "cnpj": "12345678000199",
         "tipo": tipo,
         "endereco": {
-            "logradouro": "Rua Emiliano Rosendo Silva",
+            "logradouro": "Rua Exemplo",
             "numero": "115",
-            "bairro": "Bodocongó",
-            "cidade": "Campina Grande",
+            "bairro": "Centro",
+            "cidade": "Cidade Exemplo",
             "cep": "58431000",
             "latitude": -7.2141,
             "longitude": -35.9089,

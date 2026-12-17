@@ -183,19 +183,20 @@ def create_app(
         title="MeBusKá API",
         version="1.0.0",
         description="""
-## Sistema de Mobilidade Corporativa sob Demanda
+## Transporte Corporativo
 
-API para solicitação de viagens, janela de buffer, validação de capacidade por
-segmento, embarque por QR Code e rastreamento de veículos institucionais.
+API de transporte corporativo: rotas, viagens, embarque por QR Code com
+sincronização offline, capacidade de assentos, grupos, notificações e
+rastreamento e telemetria de veículos.
 
 ### Autenticação
 Todos os endpoints (exceto `/auth/login`) requerem autenticação JWT.
 Inclua o header: `Authorization: Bearer <seu_token>`
 
 ### Roles
-- **ALUNO**: Solicita viagens, declara origem/destino, acompanha o veículo
+- **ALUNO**: Passageiro; consulta viagens, embarca e acompanha o veículo
 - **MOTORISTA**: Inicia percurso, valida embarques, executa o roteiro
-- **GESTOR**: Acesso completo à organização (pontos, janelas, frota, relatórios)
+- **GESTOR**: Acesso completo à organização (pontos, rotas, frota, relatórios)
         """,
         doc="/docs",
         authorizations=authorizations,
@@ -225,6 +226,8 @@ Inclua o header: `Authorization: Bearer <seu_token>`
     api.add_namespace(projetos_ns, path="/v1/projetos")
 
     # Client-specific extensions — see `plugins` param contract on the signature.
+    # Read by registrar_job, so plugin jobs exist only in the scheduler process.
+    app.config["RUN_SCHEDULER"] = settings.RUN_SCHEDULER
     for register in discover_plugins("mebuska.plugins") if plugins is None else plugins:
         register(app, api)
 

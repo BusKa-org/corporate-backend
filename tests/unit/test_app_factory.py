@@ -107,3 +107,44 @@ def test_user_factory_cria_com_senha_conhecida():
 
     # The default still applies to those who do not ask for a specific password.
     assert check_password_hash(AlunoFactory().senha_hash, "StrongPass123!")
+
+
+def _acme_job():
+    pass
+
+
+def _acme_plugin(app, api):
+    from flask_restx import Namespace, Resource
+
+    from app.utils.scheduler_setup import registrar_job
+
+    ns = Namespace("acme", path="/acme")
+
+    @ns.route("/ping")
+    class Ping(Resource):
+        def get(self):
+            return {"pong": True}
+
+    api.add_namespace(ns, path="/v1/acme")
+    registrar_job(app, _acme_job, "interval", id="acme_job", minutes=5)
+
+
+@pytest.mark.parametrize("run_scheduler", [True, False])
+def test_plugin_registra_rota_e_job_so_no_processo_do_scheduler(run_scheduler, monkeypatch):
+    from app.extensions import scheduler
+
+    if run_scheduler:
+        monkeypatch.setenv("RUN_SCHEDULER", "true")
+    try:
+        app = create_app(
+            config_overrides={"SCHEDULER_JOBSTORES": {"default": MemoryJobStore()}},
+            plugins=[_acme_plugin],
+        )
+
+        assert app.test_client().get("/v1/acme/ping").status_code != 404
+        assert (scheduler.get_job("acme_job") is not None) is run_scheduler
+    finally:
+        # FLASK_DEBUG skips start(): jobs then sit in a pending list that outlives create_app().
+        scheduler.remove_all_jobs()
+        if scheduler.running:
+            scheduler.shutdown(wait=False)

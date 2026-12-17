@@ -826,8 +826,8 @@ def test_convite_com_grupos_coloca_a_pessoa_nos_grupos_ao_concluir(
 ):
     grupo_a = _grupo(gestor, "A")
     grupo_b = _grupo(gestor, "B")
-    _convidar(gestor, [{"email": "g@parque.test", "grupo_ids": [grupo_a, grupo_b, grupo_a]}])
-    convite = _convite(_db, "g@parque.test")
+    _convidar(gestor, [{"email": "g@exemplo.test", "grupo_ids": [grupo_a, grupo_b, grupo_a]}])
+    convite = _convite(_db, "g@exemplo.test")
 
     lista = gestor.client.get("/v1/convites").get_json()["items"]
     assert sorted(lista[0]["grupo_ids"]) == sorted([grupo_a, grupo_b])
@@ -837,7 +837,7 @@ def test_convite_com_grupos_coloca_a_pessoa_nos_grupos_ao_concluir(
     )
     assert resposta.status_code == 201
 
-    assert _grupos_do_aluno("g@parque.test") == sorted([grupo_a, grupo_b])
+    assert _grupos_do_aluno("g@exemplo.test") == sorted([grupo_a, grupo_b])
 
 
 def test_convite_recusa_grupo_de_outra_organizacao_ou_encerrado(gestor, other_gestor, _db):
@@ -847,9 +847,9 @@ def test_convite_recusa_grupo_de_outra_organizacao_ou_encerrado(gestor, other_ge
     resultados = _convidar(
         gestor,
         [
-            {"email": "um@parque.test", "grupo_ids": [de_outra_org]},
-            {"email": "dois@parque.test", "grupo_ids": [encerrado]},
-            {"email": "tres@parque.test", "grupo_ids": ["nao-e-uuid"]},
+            {"email": "um@exemplo.test", "grupo_ids": [de_outra_org]},
+            {"email": "dois@exemplo.test", "grupo_ids": [encerrado]},
+            {"email": "tres@exemplo.test", "grupo_ids": ["nao-e-uuid"]},
         ],
     )
 
@@ -861,8 +861,8 @@ def test_convite_recusa_grupo_de_outra_organizacao_ou_encerrado(gestor, other_ge
 def test_grupo_encerrado_depois_do_convite_e_ignorado_ao_concluir(gestor, client, instituicao, _db):
     grupo_ok = _grupo(gestor, "Ok")
     grupo_velho = _grupo(gestor, "Vai encerrar")
-    _convidar(gestor, [{"email": "h@parque.test", "grupo_ids": [grupo_ok, grupo_velho]}])
-    convite = _convite(_db, "h@parque.test")
+    _convidar(gestor, [{"email": "h@exemplo.test", "grupo_ids": [grupo_ok, grupo_velho]}])
+    convite = _convite(_db, "h@exemplo.test")
     ontem = (date.today() - timedelta(days=2)).isoformat()
     gestor.client.put(f"/v1/grupos/{grupo_velho}", json={"data_fim": ontem})
 
@@ -871,16 +871,16 @@ def test_grupo_encerrado_depois_do_convite_e_ignorado_ao_concluir(gestor, client
     )
 
     assert resposta.status_code == 201
-    assert _grupos_do_aluno("h@parque.test") == [grupo_ok]
+    assert _grupos_do_aluno("h@exemplo.test") == [grupo_ok]
 
 
 def test_convidar_de_novo_troca_os_grupos_do_convite(gestor, _db):
     grupo_a = _grupo(gestor, "A")
     grupo_b = _grupo(gestor, "B")
-    _convidar(gestor, [{"email": "i@parque.test", "grupo_ids": [grupo_a]}])
-    _vencer(_db, _convite(_db, "i@parque.test"))
+    _convidar(gestor, [{"email": "i@exemplo.test", "grupo_ids": [grupo_a]}])
+    _vencer(_db, _convite(_db, "i@exemplo.test"))
 
-    _convidar(gestor, [{"email": "i@parque.test", "grupo_ids": [grupo_b]}])
+    _convidar(gestor, [{"email": "i@exemplo.test", "grupo_ids": [grupo_b]}])
 
     lista = gestor.client.get("/v1/convites").get_json()["items"]
     assert lista[0]["grupo_ids"] == [grupo_b]

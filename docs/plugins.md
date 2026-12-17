@@ -79,8 +79,7 @@ Product-owned prefixes you must never register under: `/v1/auth`, `/v1/users`,
 `/v1/consentimento`, `/v1/convites`, `/v1/grupos`, `/v1/politicas-ticket`,
 `/v1/tickets`, `/v1/notificacoes`, `/v1/onibus`, `/v1/rotas`, `/v1/pontos`,
 `/v1/routing`, `/v1/viagens`, `/v1/instituicoes`, `/v1/alunos`,
-`/v1/ocorrencias`, `/v1/dashboard`, `/v1/embarque`, `/v1/telemetria`,
-`/v1/projetos`.
+`/v1/ocorrencias`, `/v1/dashboard`, `/v1/embarque`, `/v1/telemetria`.
 
 ### If a route should not be client-specific
 
@@ -119,6 +118,26 @@ development console formatter shows only the message text. If your plugin is not
 behaving, check this line first — an empty list means the entry point was never
 declared or the package is installed in a different virtualenv, which is a
 packaging problem, not a code problem.
+
+---
+
+## Models
+
+A plugin defines its own tables with the product's `db`:
+
+```python
+from app.models.base import db
+
+
+class Projeto(db.Model):
+    __tablename__ = "projeto"
+    ...
+```
+
+They live in the same `db.metadata` as the product's tables, so foreign keys to
+product tables (`organizacao.id`, `usuario.id`, ...) just work. Import your
+models from your plugin module so they are registered before `register()`
+returns. Never redefine or alter a product table from a plugin.
 
 ---
 
@@ -162,6 +181,63 @@ The provider runs inside a request or job app context. Validation ranges live in
 
 Plugins that add tables own their own Alembic lineage. See `docs/migrations.md`.
 Never write revisions into the product's `migrations/versions/`.
+
+## Settings
+
+Read your own settings from the environment inside the plugin
+(`os.getenv("PAQTCPB_...")`), prefixed with your sigla. Do not edit the product's
+`Settings` class and do not add keys to its `.env.example`: that would put client
+config in the product.
+
+## Scheduler jobs
+
+Periodic jobs run only in the dedicated scheduler process (`app.scheduler_main`,
+`RUN_SCHEDULER` on); the API's gunicorn workers have it off. Register yours from
+`register()` with `registrar_job`:
+
+```python
+from buska_core.scheduler import with_app_context
+
+from app.extensions import scheduler
+from app.utils.scheduler_setup import registrar_job
+
+
+# Module-level: the job store pickles jobs by `module:name` reference.
+@with_app_context(scheduler)
+def job_sincronizar_sap() -> None:
+    ...
+
+
+def register(app, api):
+    registrar_job(app, job_sincronizar_sap, "interval", id="paqtcpb_sap", minutes=15)
+```
+
+```python
+registrar_job(app, func, trigger, *, id, **kw) -> None
+```
+
+- A no-op when `RUN_SCHEDULER` is off, so call it unconditionally.
+- `trigger` and `**kw` are passed to APScheduler's `add_job` (`"interval"` with
+  `minutes=`, `"cron"` with `hour=`, ...). It always uses `replace_existing=True`:
+  jobs persist in the `apscheduler_jobs` table across restarts.
+- Prefix the `id` with your sigla. Reusing an id the product dropped (a job that
+  moved from the product to your plugin) is fine: it replaces the old row.
+- The scheduler is already running when plugins load, so the job starts right
+  away and shows in the `Scheduler up with N jobs` log line.
+
+**Removed jobs.** When a job's function no longer imports (it moved out of the
+product, or a plugin was uninstalled), APScheduler logs
+`Unable to restore job "<id>" -- removing it` and deletes the row on its next
+read. The scheduler keeps running. The flip side: every process that reads the
+job store must have the same plugins installed, or it deletes their jobs.
+
+## Hooks
+
+Beyond routes and jobs, the product exposes extension points (hooks) at the
+places where client behaviour differs, so a plugin can plug logic into a product
+flow without editing it. They live in `app/core/hooks.py`; a plugin subscribes
+to them from `register()`. If the hook you need does not exist, raise it as a
+product issue rather than patching the product from the plugin.
 
 ---
 
