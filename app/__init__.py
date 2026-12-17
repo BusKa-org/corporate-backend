@@ -58,6 +58,8 @@ logger = logging.getLogger(__name__)
 def create_app(
     *,
     config_overrides: dict[str, Any] | None = None,
+    # `plugins=None` (default) discovers via entry points; `plugins=[]` disables
+    # discovery entirely — see the registration loop below for the contract.
     plugins: list[Callable[[Flask, Api], None]] | None = None,
 ) -> Flask:
     load_dotenv()
@@ -124,6 +126,7 @@ def create_app(
         },
     )
 
+    # JWT goes in the Authorization header only, so no CSRF header is needed.
     init_cors(
         app,
         settings,
@@ -223,6 +226,7 @@ Inclua o header: `Authorization: Bearer <seu_token>`
     api.add_namespace(parametros_operacao_ns, path="/v1/parametros-operacao")
     api.add_namespace(projetos_ns, path="/v1/projetos")
 
+    # Client-specific extensions — see `plugins` param contract on the signature.
     for register in discover_plugins("mebuska.plugins") if plugins is None else plugins:
         register(app, api)
 

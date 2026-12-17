@@ -141,6 +141,12 @@ def get_proximas_viagens_aluno(user_id: str) -> list[Viagem]:
             AlunosConfirmados,
             (AlunosConfirmados.viagem_id == Viagem.id) & (AlunosConfirmados.aluno_id == aluno.id),
         )
+        # NOTE: ViagemAgendaAlunoResponseSchema._find_confirmacao takes records[0]
+        # from alunos_confirmados. This only works correctly because each aluno
+        # has at most one confirmation per viagem (composite PK). If this query
+        # ever needs to return all students' confirmations, add
+        # .options(contains_eager(Viagem.alunos_confirmados)) to pre-filter the
+        # relationship to this aluno via the outerjoin above.
         .filter(
             RotaAluno.aluno_id == aluno.id,
             Viagem.status.in_([StatusViagem.AGENDADA, StatusViagem.EM_ANDAMENTO]),
@@ -185,6 +191,8 @@ def confirmar_presenca_aluno(
         if not horario:
             raise NotFoundError("Horário da viagem não encontrado")
 
+        # Trip before student, the system-wide lock order (travar_viagem, excluir_conta).
+        # FOR SHARE: confirmers of one trip run in parallel, but INICIAR's FOR UPDATE waits.
         viagem = (
             db.session.query(Viagem)
             .filter(Viagem.id == viagem.id)
@@ -237,6 +245,7 @@ def confirmar_presenca_aluno(
             if inscrito_em_outra:
                 raise ConflictError("Você já está em outra viagem em andamento")
 
+            # schema already enforces ponto_embarque_id presence on confirmacao=True
             ponto_valido = (
                 db.session.query(RotaPonto)
                 .filter_by(rota_id=horario.rota_id, ponto_id=ponto_embarque_id)
@@ -810,6 +819,7 @@ def motivo_fora_do_expediente(motorista: Motorista, dia: DiaDaSemana, hora: time
     fim = motorista.horario_fim
 
     dia_do_turno = dia
+    # The after-midnight part of a 22:00-06:00 shift belongs to the day the shift started.
     if inicio is not None and fim is not None and inicio >= fim and hora < fim:
         semana = list(DiaDaSemana)
         dia_do_turno = semana[semana.index(dia) - 1]
@@ -852,6 +862,7 @@ def disponibilidade_motorista(
     if status == StatusMotorista.EM_DESCANSO_OBRIGATORIO:
         liberado_em = motorista.descanso_ate
     else:
+        # Also recompute from history: covers trips from before `descanso_ate` existed.
         liberado_em = _fim_descanso_motorista(motorista, agora)
     pausa_ate = motorista.pausa_ate if considerar_pausa else None
     if pausa_ate is not None and pausa_ate > agora:
@@ -1194,6 +1205,8 @@ def atualizar_localizacao(user_id: str, viagem_id: str, data: dict) -> dict:
         raise NotFoundError("Viagem não encontrada")
 
     _exigir_viagem_da_organizacao(viagem, user)
+    # Authorize before the status check so other drivers cannot probe a trip's state;
+    # a trip without a driver also falls here, so its assignment does not leak.
     if viagem.motorista_id != user.id:
         raise ForbiddenError("Apenas o motorista desta viagem pode enviar a localização.")
 
