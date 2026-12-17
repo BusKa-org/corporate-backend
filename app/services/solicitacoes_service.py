@@ -1,10 +1,8 @@
 """On-demand trip request (RF-10) and cancellation (RF-19)."""
 
-import uuid
-from datetime import UTC, datetime
+from datetime import timedelta
 
 from buska_core.transaction import lock_rows
-from sqlalchemy import select
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.core.transaction import transactional
@@ -14,13 +12,22 @@ from app.models.onibus import Onibus
 from app.models.rota import Rota
 from app.models.user import Aluno, Motorista, User
 from app.models.viagem import AlunosConfirmados, SolicitacaoViagem, Viagem
-from app.services import capacidade_service, janelas_service, viagens_service
+from app.services import (
+    capacidade_service,
+    janelas_service,
+    parametros_operacao_service,
+    viagens_service,
+)
 from app.services.notificacao_service import NotificacaoService
 from app.services.rotas_service import travar_e_reler_rota
-from app.services.ticket_service import devolver_ao_desmarcar
 from app.utils import tempo
 
-EM_VIAGEM = "A conta está em uma viagem em andamento. Aguarde o fim da viagem."
+# States in which the on-demand round occupies the vehicle.
+ESTADOS_ATIVOS_SOB_DEMANDA = (
+    StatusViagem.SOLICITADA,
+    StatusViagem.BUFFER_ABERTO,
+    StatusViagem.EM_ANDAMENTO,
+)
 
 
 def _buscar_aluno(user_id: str) -> Aluno:
@@ -93,7 +100,7 @@ def solicitar_viagem(user_id: str, rota_id: str) -> SolicitacaoViagem:
         # Vehicle serializes the first concurrent requests: only one creates the trip.
         # Student serializes their requests on routes of different vehicles: only one stays active.
         lock_rows(db.session, (Onibus.id, veiculo_id), (User.id, aluno.usuario_id))
-        capacidade_service.exigir_conta_ativa(aluno.usuario_id)
+        viagens_service.exigir_conta_ativa(aluno.usuario_id)
 
         agora_local = tempo.agora_local()
         janela = janelas_service.buscar_janela_ativa(veiculo_id, agora_local)
@@ -106,7 +113,7 @@ def solicitar_viagem(user_id: str, rota_id: str) -> SolicitacaoViagem:
             .filter(
                 SolicitacaoViagem.aluno_id == aluno.usuario_id,
                 SolicitacaoViagem.status == StatusSolicitacao.ATIVA,
-                Viagem.status.in_(viagens_service.ESTADOS_ATIVOS_SOB_DEMANDA),
+                Viagem.status.in_(ESTADOS_ATIVOS_SOB_DEMANDA),
             )
             .first()
         )
@@ -203,122 +210,11 @@ def solicitacoes_ativas_do_aluno(aluno_id) -> list[SolicitacaoViagem]:
         .filter(
             SolicitacaoViagem.aluno_id == aluno_id,
             SolicitacaoViagem.status == StatusSolicitacao.ATIVA,
-            Viagem.status.in_(viagens_service.ESTADOS_ATIVOS_SOB_DEMANDA),
+            Viagem.status.in_(ESTADOS_ATIVOS_SOB_DEMANDA),
         )
         .populate_existing()
         .all()
     )
-
-
-def _confirmacoes_futuras_do_aluno(aluno_id) -> list[AlunosConfirmados]:
-    """Fixed-route attendance confirmed on trips that have not started yet."""
-    return (
-        db.session.query(AlunosConfirmados)
-        .join(Viagem, Viagem.id == AlunosConfirmados.viagem_id)
-        .filter(
-            AlunosConfirmados.aluno_id == aluno_id,
-            AlunosConfirmados.confirmacao.is_(True),
-            Viagem.status == StatusViagem.AGENDADA,
-            Viagem.data >= tempo.agora_local().date(),
-        )
-        .populate_existing()
-        .all()
-    )
-
-
-def aluno_em_viagem_em_andamento(aluno_id) -> bool:
-    registro = (
-        db.session.query(AlunosConfirmados)
-        .join(Viagem, Viagem.id == AlunosConfirmados.viagem_id)
-        .filter(
-            AlunosConfirmados.aluno_id == aluno_id,
-            AlunosConfirmados.confirmacao.is_(True),
-            Viagem.status == StatusViagem.EM_ANDAMENTO,
-        )
-        .first()
-    )
-    return registro is not None
-
-
-def travar_viagens_do_aluno(aluno_id) -> dict[uuid.UUID, Viagem]:
-    """Lock the trips of the student's requests and confirmations. Call before locking the
-    student: same order as the rest of the system (vehicle, trip, then student).
-    """
-    viagem_ids: list[uuid.UUID] = []
-    for solicitacao in solicitacoes_ativas_do_aluno(aluno_id):
-        viagem_ids.append(solicitacao.viagem_id)
-    for confirmacao in _confirmacoes_futuras_do_aluno(aluno_id):
-        if confirmacao.viagem_id not in viagem_ids:
-            viagem_ids.append(confirmacao.viagem_id)
-
-    veiculo_ids: list[uuid.UUID] = []
-    for viagem in db.session.query(Viagem).filter(Viagem.id.in_(viagem_ids)).all():
-        if viagem.veiculo_id and viagem.veiculo_id not in veiculo_ids:
-            veiculo_ids.append(viagem.veiculo_id)
-    # Every vehicle first, then every trip, each in id order: locking trip by trip (vehicle,
-    # trip, vehicle, trip...) could take two vehicles in opposite orders and deadlock.
-    db.session.execute(
-        select(Onibus.id)
-        .where(Onibus.id.in_(veiculo_ids))
-        .order_by(Onibus.id)
-        .with_for_update(key_share=True)
-    )
-    viagens = (
-        db.session.query(Viagem)
-        .filter(Viagem.id.in_(viagem_ids))
-        .order_by(Viagem.id)
-        .with_for_update(key_share=True)
-        .populate_existing()
-        .all()
-    )
-
-    viagens_travadas: dict[uuid.UUID, Viagem] = {}
-    for viagem in viagens:
-        viagens_travadas[viagem.id] = viagem
-    return viagens_travadas
-
-
-def liberar_aluno(
-    aluno: Aluno,
-    viagens_travadas: dict[uuid.UUID, Viagem],
-    msg_em_viagem: str = EM_VIAGEM,
-    retirar_confirmacoes: bool = True,
-) -> None:
-    """Cancel the student's requests (RF-19) and withdraw future confirmations, without commit.
-
-    `viagens_travadas` comes from `travar_viagens_do_aluno`, and the student row must be
-    locked since then, so no new request or confirmation can appear.
-    """
-    if aluno_em_viagem_em_andamento(aluno.usuario_id):
-        raise ConflictError(msg_em_viagem)
-
-    solicitacoes = solicitacoes_ativas_do_aluno(aluno.usuario_id)
-    confirmacoes = _confirmacoes_futuras_do_aluno(aluno.usuario_id)
-    viagem_ids: list[uuid.UUID] = []
-    for solicitacao in solicitacoes:
-        viagem_ids.append(solicitacao.viagem_id)
-    for confirmacao in confirmacoes:
-        viagem_ids.append(confirmacao.viagem_id)
-    for viagem_id in viagem_ids:
-        travada = viagens_travadas.get(viagem_id)
-        if travada is None:
-            # Joined a trip between the read and the lock: locking it now would invert the order.
-            raise ConflictError("As viagens da conta mudaram. Tente novamente.")
-        if travada.status == StatusViagem.EM_ANDAMENTO:
-            raise ConflictError(msg_em_viagem)
-
-    for solicitacao in solicitacoes:
-        cancelar_na_viagem_travada(aluno, viagens_travadas[solicitacao.viagem_id])
-    if not retirar_confirmacoes:
-        return
-    # Same effect as the student cancelling the confirmation.
-    for confirmacao in confirmacoes:
-        devolver_ao_desmarcar(
-            confirmacao, viagens_travadas[confirmacao.viagem_id], datetime.now(UTC)
-        )
-        confirmacao.confirmacao = False
-        confirmacao.ponto_embarque_id = None
-        confirmacao.ponto_destino_id = None
 
 
 def cancelar_na_viagem_travada(aluno: Aluno, viagem: Viagem) -> SolicitacaoViagem:
@@ -490,3 +386,118 @@ def buscar_rodada_ativa(user_id: str, rota_id: str) -> dict:
         )
 
     return resultado
+
+
+# Hooks the on-demand model plugs into the generic trip services (see extensoes_paqtcpb).
+
+
+def gerar_viagem_garantida(user: User, rota: Rota, data_viagem, motorista_id) -> Viagem:
+    """Gestor opens the on-demand round himself: SOLICITADA with no student request.
+
+    Raises: ValidationError, ConflictError, NotFoundError
+    """
+    if user.role != UserRole.GESTOR:
+        raise ForbiddenError("Apenas o gestor pode criar viagem garantida")
+    if not motorista_id:
+        raise ValidationError("Informe o motorista da viagem garantida")
+    if data_viagem != tempo.agora_local().date():
+        raise ValidationError("A viagem garantida sob demanda só pode ser criada para hoje")
+
+    with transactional():
+        travar_e_reler_rota(rota)
+        if not rota.ligada:
+            raise ValidationError("Rota desligada, não é possível gerar viagens")
+        if rota.veiculo_padrao_id is None:
+            raise ValidationError("Rota sem veículo padrão definido")
+        lock_rows(db.session, (Onibus.id, rota.veiculo_padrao_id))
+        if viagens_service.buscar_viagem_ativa_do_veiculo(rota.veiculo_padrao_id) is not None:
+            raise ConflictError("O veículo já tem uma rodada sob demanda em andamento")
+
+        motorista_uuid = viagens_service.exigir_motorista_ativo(motorista_id, rota.organizacao_id)
+        viagens_service.exigir_alocacao_possivel(
+            motorista_uuid,
+            rota.veiculo_padrao_id,
+            data_viagem,
+            tempo.agora_local().time(),
+            viagens_service.duracao_da_viagem(rota),
+        )
+        viagem = Viagem(
+            rota_id=rota.id,
+            horario_rota_id=None,
+            data=data_viagem,
+            veiculo_id=rota.veiculo_padrao_id,
+            motorista_id=motorista_uuid,
+            status=StatusViagem.SOLICITADA,
+            garantida=True,
+        )
+        db.session.add(viagem)
+        db.session.flush()
+        NotificacaoService._criar_notificacao_interna(
+            usuario_id=str(motorista_uuid),
+            titulo="Viagem garantida",
+            mensagem=f"O gestor criou uma viagem da rota {rota.nome}. Inicie o percurso quando estiver pronto.",
+        )
+        return viagem
+
+
+def recusar_confirmacao_de_presenca(viagem: Viagem) -> None:
+    raise ValidationError(
+        "Viagens sob demanda não usam confirmação de presença. "
+        "Solicite a viagem pela rota (POST /v1/rotas/<id>/solicitacoes)."
+    )
+
+
+def gravar_pausa_entre_viagens(viagem: Viagem) -> None:
+    """The organization pause goes to `pausa_ate` and only follows on-demand trips."""
+    rota = viagem.rota
+    parametros = parametros_operacao_service.parametros_da_organizacao(rota.organizacao_id)
+    if parametros.pausa_entre_viagens_minutos > 0:
+        viagem.motorista.pausa_ate = viagem.fim_real + timedelta(
+            minutes=parametros.pausa_entre_viagens_minutos
+        )
+
+
+def motorista_tem_rodada_aberta(motorista_id) -> bool:
+    """An open on-demand round blocks whatever its date (it may cross midnight)."""
+    rodada = (
+        db.session.query(Viagem.id)
+        .filter(
+            Viagem.motorista_id == motorista_id,
+            Viagem.status.in_([StatusViagem.SOLICITADA, StatusViagem.BUFFER_ABERTO]),
+        )
+        .first()
+    )
+    return rodada is not None
+
+
+def viagens_solicitadas_pelo_aluno(aluno_id) -> list:
+    viagem_ids = []
+    for solicitacao in solicitacoes_ativas_do_aluno(aluno_id):
+        viagem_ids.append(solicitacao.viagem_id)
+    return viagem_ids
+
+
+def cancelar_solicitacoes_do_aluno(aluno: Aluno, viagens_travadas: dict, **_) -> None:
+    """RF-19 on deactivation or deletion; the generic side already checked every trip."""
+    for solicitacao in solicitacoes_ativas_do_aluno(aluno.usuario_id):
+        cancelar_na_viagem_travada(aluno, viagens_travadas[solicitacao.viagem_id])
+
+
+def cancelar_solicitacoes_da_viagem(
+    viagem: Viagem, alunos_notificados: set, complemento_motivo: str, **_
+) -> None:
+    """The gestor cancelled the trip: cancel its requests and tell whoever was not told yet."""
+    solicitacoes = SolicitacaoViagem.query.filter_by(
+        viagem_id=viagem.id, status=StatusSolicitacao.ATIVA
+    ).all()
+    for solicitacao in solicitacoes:
+        solicitacao.status = StatusSolicitacao.CANCELADA
+        solicitacao.cancelada_em = tempo.agora_utc()
+        if solicitacao.aluno_id in alunos_notificados:
+            continue
+        alunos_notificados.add(solicitacao.aluno_id)
+        NotificacaoService._criar_notificacao_interna(
+            usuario_id=solicitacao.aluno_id,
+            titulo="Viagem Cancelada",
+            mensagem=f"Atenção! A viagem sob demanda que você solicitou foi cancelada pela organização. Faça uma nova solicitação se ainda precisar.{complemento_motivo}",
+        )

@@ -7,6 +7,7 @@ from buska_core.scheduler import with_app_context
 from flask import Flask, current_app
 
 from app.extensions import scheduler
+from app.tasks.buffer_tasks import job_alertar_prazo_inicio, job_fechar_buffers_expirados
 from app.tasks.convite_tasks import enviar_convites_pendentes
 from app.tasks.notificacao_tasks import (
     INTERVALO_JOB_10MIN_MINUTOS,
@@ -16,7 +17,6 @@ from app.tasks.notificacao_tasks import (
 )
 from app.tasks.retencao_tasks import job_anonimizar_retencoes
 from app.tasks.ticket_tasks import avisar_tickets_recarregados
-from app.tasks.viagem_tasks import job_alertar_prazo_inicio, job_fechar_buffers_expirados
 
 
 # The job store pickles jobs, and the Flask app does not pickle: these wrappers take no
