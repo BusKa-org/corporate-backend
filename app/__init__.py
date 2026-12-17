@@ -228,6 +228,8 @@ Inclua o header: `Authorization: Bearer <seu_token>`
     api.add_namespace(projetos_ns, path="/v1/projetos")
 
     # Client-specific extensions — see `plugins` param contract on the signature.
+    # Read by registrar_job, so plugin jobs exist only in the scheduler process.
+    app.config["RUN_SCHEDULER"] = settings.RUN_SCHEDULER
     for register in discover_plugins("mebuska.plugins") if plugins is None else plugins:
         register(app, api)
 
