@@ -14,7 +14,7 @@ from app.models.viagem import AlunosConfirmados, Viagem
 from app.services import viagens_service
 from app.utils import tempo
 
-SERVICOS_GENERICOS = ("viagens_service", "user_service", "conta_service")
+SERVICOS_GENERICOS = ("viagens_service", "user_service", "conta_service", "rotas_service")
 MODULOS_DO_CLIENTE = {
     "solicitacoes_service",
     "buffer_service",
@@ -23,6 +23,7 @@ MODULOS_DO_CLIENTE = {
     "ticket_service",
     "parametros_operacao_service",
     "extensoes_paqtcpb",
+    "rotas_sob_demanda",
     "buffer_tasks",
 }
 MODELOS_DO_CLIENTE = {"JanelaDisponibilidade", "SolicitacaoViagem", "PoliticaTicket"}
@@ -57,6 +58,7 @@ def sem_extensoes(monkeypatch):
         "compromissos_do_motorista",
         "viagens_do_aluno",
         "estados_que_ocupam_veiculo",
+        "estados_em_rota",
     ):
         monkeypatch.setattr(hooks, nome, [])
     for nome in (
@@ -66,6 +68,7 @@ def sem_extensoes(monkeypatch):
         "presenca_confirmada",
         "presenca_desmarcada",
         "confirmados_dispensados",
+        "viagem_gerada",
     ):
         monkeypatch.setattr(hooks, nome, Signal())
 
@@ -129,3 +132,19 @@ def test_cancelar_e_desativar_aluno_sem_extensoes(
 
     resultado = viagens_service.cancelar_viagem(str(gestor.user.id), viagem_id)
     assert resultado["message"] == "Viagem cancelada com sucesso"
+
+
+@pytest.mark.integration
+def test_rota_fixa_sem_extensoes(_db, sem_extensoes, gestor):
+    horario = {"horario_saida": "08:00", "sentido": "IDA", "dias": ["SEG"]}
+    r = gestor.client.post("/v1/rotas/", json={"nome": "Linha", "horarios": [horario]})
+    assert r.status_code == 201, r.get_json()
+
+    r = gestor.client.put(f"/v1/rotas/{r.get_json()['id']}", json={"nome": "Linha 2"})
+    assert r.status_code == 200, r.get_json()
+
+
+@pytest.mark.integration
+def test_rota_de_tipo_sem_extensao_e_recusada(_db, sem_extensoes, gestor):
+    r = gestor.client.post("/v1/rotas/", json={"nome": "Circuito", "tipo": "SOB_DEMANDA"})
+    assert r.status_code == 400, r.get_json()

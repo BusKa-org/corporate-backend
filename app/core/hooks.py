@@ -1,4 +1,4 @@
-"""Extension points the generic trip services call instead of on-demand or ticket code.
+"""Extension points the generic trip services call instead of client-specific code.
 
 Modules that add a trip model or billing register here once, at app start
 (`app.services.extensoes_paqtcpb.registrar`). With nothing registered, the generic
@@ -23,6 +23,8 @@ _sinais = Namespace()
 viagem_cancelada = _sinais.signal("viagem_cancelada")
 # sender=viagem, agora: datetime. Sent when the trip turns FINALIZADA, before rest is computed.
 viagem_finalizada = _sinais.signal("viagem_finalizada")
+# sender=viagem, horario: HorarioRota. Sent when a trip is built from a timetable, before insert.
+viagem_gerada = _sinais.signal("viagem_gerada")
 # sender=aluno, viagens_travadas: dict[uuid, Viagem]. Sent when a passenger is deactivated or
 # deleted, after every check passed and before future confirmations are withdrawn.
 aluno_desativado = _sinais.signal("aluno_desativado")
@@ -46,6 +48,10 @@ class TipoViagemHandler:
     confirmar_presenca: Callable[[Any], None] | None = None
     # (viagem) -> None, extra driver rest after a started trip of this type ended.
     descanso_apos_viagem: Callable[[Any], None] | None = None
+    # (data, rota or None on create) -> route column values to store. Raise to refuse the input.
+    validar_parametros_rota: Callable[[dict, Any], dict] | None = None
+    # False: routes of this type have no timetable (HorarioRota).
+    tem_grade: bool = True
 
 
 # Keyed by TipoViagem.
@@ -62,3 +68,6 @@ viagens_do_aluno: list[Callable[[Any], list[Any]]] = []
 
 # StatusViagem values that also keep a vehicle busy, besides EM_ANDAMENTO.
 estados_que_ocupam_veiculo: list[Any] = []
+
+# StatusViagem values in which the driver counts as on the road, besides EM_ANDAMENTO.
+estados_em_rota: list[Any] = []

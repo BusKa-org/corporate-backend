@@ -1,20 +1,12 @@
-from flask import current_app, request
+from flask import request
 from marshmallow import fields, validate
 
 from app.schemas.common import BaseSchema
+from app.schemas.validators import limite_da_config
 
 TIPOS = ["RECARGA", "COTA", "ILIMITADO"]
 JANELAS = ["DIA", "SEMANA", "MES", "HORAS"]
 SENTIDOS = ["IDA", "VOLTA", "CIRCULAR"]
-
-
-def limite_da_config(chave: str, minimo: int = 0):
-    """Range validator that reads the bound from the app config on each request."""
-
-    def validar(valor: int) -> None:
-        validate.Range(min=minimo, max=current_app.config[chave])(valor)
-
-    return validar
 
 
 QUANTIDADE = limite_da_config("TICKET_QUANTIDADE_MAX")
