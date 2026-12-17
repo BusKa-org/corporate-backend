@@ -167,8 +167,6 @@ Variables). An unset variable is left out, so the default applies:
 |----------|---------|
 | `MAIL_SENDER_NAME` | `BusKá` (e-mail `From` display name) |
 | `TIMEZONE` | `America/Sao_Paulo` |
-| `ROTA_BUFFER_MINUTOS_MAX` | `30` |
-| `ROTA_PRAZO_INICIO_MINUTOS_MAX` | `120` |
 
 ## 📚 Documentation
 

@@ -5,7 +5,11 @@ registering the same name again replaces the entry. `create_app` clears them fir
 """
 
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from typing import Any
+
+from flask_restx.fields import Raw
+from marshmallow.fields import Field
 
 # RF-21 dashboard: `fn(viagens_subquery) -> value`, the name becomes the response key.
 dashboard_indicators: dict[str, Callable[[Any], Any]] = {}
@@ -28,6 +32,25 @@ passenger_list_filters: dict[str, Callable[[Any, Any, Mapping[str, str]], Any]] 
 passenger_fields: dict[str, Callable[[Any], dict[str, Any]]] = {}
 
 
+@dataclass
+class EntityField:
+    """A column a plugin maps on a product model, shown in that entity's API.
+
+    Each slot left None keeps the field out of that role.
+    """
+
+    output: Field | None = None  # response schemas
+    create: Field | None = None  # create input (horario: also the update, same schema)
+    update: Field | None = None  # update input
+    doc: Raw | None = None  # OpenAPI field, on the models of every role that is set
+
+
+# Plugin fields of "rota", "horario" and "viagem", by column name. Schemas and contracts
+# read them at call time. Accepted horario input is copied onto the model; rota input
+# goes through the type's `hooks.TipoViagemHandler.validar_parametros_rota`.
+entity_fields: dict[str, dict[str, EntityField]] = {"rota": {}, "horario": {}, "viagem": {}}
+
+
 def clear() -> None:
     """Empty every registry, so a new app never inherits another app's plugin entries."""
     dashboard_indicators.clear()
@@ -36,3 +59,5 @@ def clear() -> None:
     driver_passenger_checks.clear()
     passenger_list_filters.clear()
     passenger_fields.clear()
+    for fields_by_name in entity_fields.values():
+        fields_by_name.clear()

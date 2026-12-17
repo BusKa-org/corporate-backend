@@ -9,11 +9,8 @@ from .enum import DiaDaSemana, SentidoViagem, TipoViagem
 
 class Rota(db.Model):
     __tablename__ = "rota"
+    # ck_rota_parametros_sob_demanda stays in the database with the plugin columns it checks.
     __table_args__ = (
-        db.CheckConstraint(
-            "tipo = 'FIXA' OR (buffer_minutos IS NOT NULL AND prazo_inicio_minutos IS NOT NULL)",
-            name="ck_rota_parametros_sob_demanda",
-        ),
         # Up to 24 h: the overlap check only looks one day back and ahead.
         db.CheckConstraint(
             "duracao_estimada_minutos BETWEEN 1 AND 1440",
@@ -38,8 +35,6 @@ class Rota(db.Model):
         server_default=TipoViagem.FIXA.value,
     )
 
-    buffer_minutos = db.Column(db.Integer, nullable=True)
-    prazo_inicio_minutos = db.Column(db.Integer, nullable=True)
     # How long a trip occupies driver and vehicle (RF-05); null = VIAGEM_DURACAO_PADRAO_MINUTOS.
     duracao_estimada_minutos = db.Column(db.Integer, nullable=True)
 
@@ -113,7 +108,6 @@ class HorarioRota(db.Model):
 
     horario_saida = db.Column(db.Time, nullable=False)
     sentido = db.Column(db.Enum(SentidoViagem, name="sentido_viagem"), nullable=False)
-    custo_tickets = db.Column(db.Integer, default=1, server_default="1", nullable=False)
     # Trips read time and direction live from here, so a schedule with trips is
     # retired (ativo=False) instead of edited or deleted.
     ativo = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())

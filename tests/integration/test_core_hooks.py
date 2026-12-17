@@ -152,26 +152,12 @@ def test_rota_de_tipo_sem_extensao_e_recusada(_db, sem_extensoes, gestor):
 
 
 @pytest.mark.integration
-def test_rota_fixa_recusa_parametros_de_buffer_sem_extensoes(_db, sem_extensoes, gestor, rota):
-    r = gestor.client.post("/v1/rotas/", json={"nome": "Linha", "buffer_minutos": 5})
-    assert r.status_code == 400, r.get_json()
-    # An explicit null is what the create schema defaults to: not a value.
-    r = gestor.client.post("/v1/rotas/", json={"nome": "Linha", "prazo_inicio_minutos": None})
-    assert r.status_code == 201, r.get_json()
-
-    r = gestor.client.put(f"/v1/rotas/{rota.id}", json={"prazo_inicio_minutos": 10})
-    assert r.status_code == 400, r.get_json()
-
-
-@pytest.mark.integration
 def test_rota_de_tipo_sem_extensao_ja_gravada_nao_gera_viagem_nem_horario(
     _db, sem_extensoes, gestor, organizacao, onibus
 ):
     antiga = RotaFactory(
         organizacao_id=organizacao.id,
         tipo=TipoViagem.SOB_DEMANDA,
-        buffer_minutos=5,
-        prazo_inicio_minutos=10,
         motorista_padrao_id=None,
         veiculo_padrao_id=onibus.id,
     )

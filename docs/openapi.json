@@ -2133,10 +2133,6 @@
     },
     "RotaCreateRequest": {
       "properties": {
-        "buffer_minutos": {
-          "description": "Duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX), se o tipo usar",
-          "type": "integer"
-        },
         "duracao_estimada_minutos": {
           "description": "Quanto tempo uma viagem ocupa motorista e veículo, em minutos (1 a 1440); null usa VIAGEM_DURACAO_PADRAO_MINUTOS",
           "type": "integer"
@@ -2163,10 +2159,6 @@
           },
           "type": "array"
         },
-        "prazo_inicio_minutos": {
-          "description": "Prazo do motorista para iniciar, em minutos, se o tipo usar (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)",
-          "type": "integer"
-        },
         "tipo": {
           "description": "Padrão: FIXA",
           "enum": [
@@ -2188,10 +2180,6 @@
     },
     "RotaDetailResponse": {
       "properties": {
-        "buffer_minutos": {
-          "description": "Duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX), se o tipo usar",
-          "type": "integer"
-        },
         "duracao_estimada_minutos": {
           "description": "Quanto tempo uma viagem ocupa motorista e veículo, em minutos (1 a 1440); null usa VIAGEM_DURACAO_PADRAO_MINUTOS",
           "type": "integer"
@@ -2235,10 +2223,6 @@
             "$ref": "#/definitions/PontoFlatResponse"
           },
           "type": "array"
-        },
-        "prazo_inicio_minutos": {
-          "description": "Prazo do motorista para iniciar, em minutos, se o tipo usar (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)",
-          "type": "integer"
         },
         "tipo": {
           "enum": [
@@ -2368,10 +2352,6 @@
     },
     "RotaResponse": {
       "properties": {
-        "buffer_minutos": {
-          "description": "Duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX), se o tipo usar",
-          "type": "integer"
-        },
         "duracao_estimada_minutos": {
           "description": "Quanto tempo uma viagem ocupa motorista e veículo, em minutos (1 a 1440); null usa VIAGEM_DURACAO_PADRAO_MINUTOS",
           "type": "integer"
@@ -2404,10 +2384,6 @@
           "description": "UUID da organização",
           "type": "string"
         },
-        "prazo_inicio_minutos": {
-          "description": "Prazo do motorista para iniciar, em minutos, se o tipo usar (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)",
-          "type": "integer"
-        },
         "tipo": {
           "enum": [
             "FIXA",
@@ -2425,10 +2401,6 @@
     },
     "RotaUpdateRequest": {
       "properties": {
-        "buffer_minutos": {
-          "description": "Duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX), se o tipo usar",
-          "type": "integer"
-        },
         "duracao_estimada_minutos": {
           "description": "Quanto tempo uma viagem ocupa motorista e veículo, em minutos (1 a 1440); null usa VIAGEM_DURACAO_PADRAO_MINUTOS",
           "type": "integer"
@@ -2444,10 +2416,6 @@
         "nome": {
           "description": "Nome da rota",
           "type": "string"
-        },
-        "prazo_inicio_minutos": {
-          "description": "Prazo do motorista para iniciar, em minutos, se o tipo usar (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)",
-          "type": "integer"
         },
         "tipo": {
           "description": "Não pode ser alterado: só o tipo atual é aceito (outro valor dá 400)",
@@ -3241,11 +3209,6 @@
           "description": "Alunos embarcados",
           "type": "integer"
         },
-        "buffer_fim": {
-          "description": "Fim do buffer de embarque (status BUFFER_ABERTO)",
-          "format": "date-time",
-          "type": "string"
-        },
         "data": {
           "description": "Data",
           "type": "string"
@@ -3253,10 +3216,6 @@
         "destino": {
           "description": "Apelido do último ponto da rota",
           "type": "string"
-        },
-        "garantida": {
-          "description": "Viagem criada pelo gestor, sem mínimo de alunos",
-          "type": "boolean"
         },
         "horario_fim": {
           "description": "Fim real da viagem",

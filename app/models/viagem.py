@@ -55,16 +55,6 @@ class Viagem(db.Model):
     aviso_24h_enviado = db.Column(db.Boolean, default=False, nullable=False)
     aviso_10min_enviado = db.Column(db.Boolean, default=False, nullable=False)
 
-    # How many tickets this trip costs. The tickets plugin copies it from the timetable.
-    custo_tickets = db.Column(db.Integer, default=1, server_default="1", nullable=False)
-    buffer_fim = db.Column(db.DateTime(timezone=True), nullable=True)
-    # Created by the gestor: runs without student requests and ignores minimo_alunos.
-    garantida = db.Column(db.Boolean, default=False, server_default="false", nullable=False)
-    # Manager alerted that the driver did not start within the deadline (RF-11, secondary flow).
-    aviso_prazo_enviado = db.Column(
-        db.Boolean, default=False, server_default="false", nullable=False
-    )
-
     created_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now())
     updated_at = db.Column(
         db.DateTime(timezone=True), server_default=db.func.now(), onupdate=db.func.now()
@@ -148,11 +138,6 @@ class AlunosConfirmados(db.Model):
     ponto_destino = relationship("Ponto", foreign_keys=[ponto_destino_id])
 
     embarcou = db.Column(db.Boolean, default=False, nullable=False)
-
-    # Policy that charged this confirmation and how much, so the refund happens only once.
-    # The FK into politica_ticket stays in the database; that table now belongs to the plugin.
-    politica_ticket_id = db.Column(UUID(as_uuid=True))
-    tickets_gastos = db.Column(db.Integer, default=0, server_default="0", nullable=False)
 
     tentativas_auto_checkin = db.Column(db.Integer, default=0, nullable=False)
 

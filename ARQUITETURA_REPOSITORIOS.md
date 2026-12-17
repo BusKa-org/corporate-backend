@@ -242,7 +242,9 @@ windows, per-segment capacity) and tickets are removed from the product and
 ported to the plugin. Their tables (`solicitacao_viagem`,
 `janela_disponibilidade`, `politica_ticket`, `saldo_ticket`, `movimento_ticket`) and the plain columns they use on generic tables
 (`rota.buffer_minutos`, `rota.prazo_inicio_minutos`, `viagem.buffer_fim`,
-`viagem.garantida`, `viagem.aviso_prazo_enviado`) stay in the database.
+`viagem.garantida`, `viagem.aviso_prazo_enviado`, and the ticket columns) stay in the database.
+Third round: the plugin maps those nine columns on the product models, which no longer
+declare them, and shows them in the API through `providers.entity_fields`.
 
 ## 6. Migration plan
 

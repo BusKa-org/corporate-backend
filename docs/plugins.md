@@ -145,6 +145,45 @@ product tables (`organizacao.id`, `usuario.id`, ...) just work. Import your
 models from your plugin module so they are registered before `register()`
 returns. Never redefine or alter a product table from a plugin.
 
+### Columns on product tables
+
+A plugin may map extra columns on a product model when its own lineage (or a frozen product
+revision) created them. Assign them on the model class at import, before anything queries
+it, and list them in `OWNED_COLUMNS` (see `docs/migrations.md`):
+
+```python
+from app.models.base import db
+from app.models.rota import Rota
+
+Rota.cor = db.Column(db.String(7), nullable=True)
+```
+
+To show such a column in the API, register it in `app.core.providers.entity_fields` from
+`register()`. The entities are `"rota"`, `"horario"` and `"viagem"`:
+
+```python
+from flask_restx import fields as doc_fields
+from marshmallow import fields
+
+from app.core import providers
+
+
+def register(app, api):
+    providers.entity_fields["rota"]["cor"] = providers.EntityField(
+        output=fields.String(),  # response schemas
+        create=fields.String(load_default=None),  # POST input
+        update=fields.String(),  # PUT input
+        doc=doc_fields.String(description="Cor da linha"),  # OpenAPI
+    )
+```
+
+A slot left `None` keeps the field out of that role. The timetable has one input schema for
+POST and PUT, so `"horario"` uses `create` only; `doc` shows on the OpenAPI models of every
+role that is set. Accepted timetable input is copied onto `HorarioRota`; a replaced timetable
+keeps the values the request did not send. Route input goes through the route type's
+`hooks.TipoViagemHandler.validar_parametros_rota`, which returns the values to store; a route
+type without that handler refuses the field (400).
+
 ---
 
 ## Operation parameters
