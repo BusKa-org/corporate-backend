@@ -1,7 +1,7 @@
 """Extension points the generic trip services call instead of client-specific code.
 
-Modules that add a trip model or billing register here once, at app start
-(`app.services.extensoes_paqtcpb.registrar`). With nothing registered, the generic
+Client plugins that add a trip model or billing register here once, from their
+`register(app, api)`. With nothing registered, the generic
 services keep working for fixed-route trips only. Callers always read these as
 `hooks.<name>` at call time, so a test can swap one out.
 

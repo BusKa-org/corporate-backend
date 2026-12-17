@@ -19,10 +19,10 @@ pytestmark = [pytest.mark.integration, pytest.mark.concurrency]
 
 
 @pytest.fixture()
-def rodada(_db, viagem_buffer_aberto, pontos_circuito, aluno):
+def rodada(_db, viagem_em_rota, pontos_circuito, aluno):
     """Trip in progress with the `aluno` boarding at P1, with photo and credential."""
     p1, p2, _, _ = pontos_circuito
-    viagem = _consolidar(_db, viagem_buffer_aberto, [(aluno.user.id, p1, p2)])
+    viagem = _consolidar(_db, viagem_em_rota, [(aluno.user.id, p1, p2)])
     # Issued an hour ago, so the offline events fit after issuing.
     for credencial in _db.session.query(CredencialEmbarque).filter_by(viagem_id=viagem.id):
         credencial.created_at = datetime.now(UTC) - timedelta(hours=1)

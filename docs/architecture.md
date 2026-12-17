@@ -37,8 +37,8 @@ app/
 │   ├── user.py             # User, Motorista, Gestor, Aluno
 │   ├── geo.py               # Ponto, Endereco (PostGIS), Instituicao
 │   ├── rota.py               # Rota, RotaPonto, HorarioRota, DiasOperacao, RotaAluno
-│   ├── viagem.py              # Viagem, SolicitacaoViagem, ViagemPonto, AlunosConfirmados, TelemetriaViagem
-│   ├── onibus.py               # Onibus (vehicle), JanelaDisponibilidade
+│   ├── viagem.py              # Viagem, ViagemPonto, AlunosConfirmados, TelemetriaViagem
+│   ├── onibus.py               # Onibus (vehicle)
 │   ├── credencial_embarque.py  # CredencialEmbarque (QR boarding)
 │   ├── telemetria.py           # TelemetriaVeiculo (battery)
 │   ├── consentimento.py        # Consentimento (LGPD)
@@ -99,7 +99,7 @@ in a shared core versus a product module.
 User (usuario)
 ├── Motorista (motorista) — driver, operates trips
 ├── Gestor (gestor)       — manager, full access to the organizacao's data
-└── Aluno (aluno)         — passenger: confirms trips and requests on-demand rides
+└── Aluno (aluno)         — passenger: confirms trips and boards
 ```
 
 Joined-table inheritance on `usuario_id`.

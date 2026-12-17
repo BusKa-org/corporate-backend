@@ -28,6 +28,7 @@ from app.models.enum import (
     SentidoViagem,
     StatusMotorista,
     StatusViagem,
+    TipoViagem,
     UserRole,
     UserStatus,
 )
@@ -69,7 +70,7 @@ def _get_dia_semana_enum(data_obj: date) -> DiaDaSemana:
 
 
 def juntar_rota(query):
-    """Join Rota for any trip: on-demand trips have no horario_rota, only rota_id."""
+    """Join Rota for any trip: trips of routes without a timetable have only rota_id."""
     return query.outerjoin(HorarioRota, Viagem.horario_rota_id == HorarioRota.id).join(
         Rota, Rota.id == func.coalesce(Viagem.rota_id, HorarioRota.rota_id)
     )
@@ -270,7 +271,7 @@ def confirmar_presenca_aluno(
 
 
 def notificar_desistencia_ao_motorista(viagem: Viagem, aluno: Aluno) -> None:
-    """Tells the driver a passenger dropped out of a trip in progress (fixed or on-demand)."""
+    """Tells the driver a passenger dropped out of a trip in progress (any route type)."""
     if viagem.motorista_id:
         NotificacaoService._criar_notificacao_interna(
             usuario_id=viagem.motorista_id,
@@ -377,7 +378,7 @@ def duracao_da_viagem(rota: Rota) -> timedelta:
 def _horario_ocupado(filtro: Any, inicio: datetime, fim: datetime, excluir: Any = None) -> bool:
     """Another trip matching `filtro` overlaps [inicio, fim), in naive local time.
 
-    Fixed trips occupy from their departure; on-demand ones (no horario_rota) from their
+    Fixed trips occupy from their departure; trips without horario_rota from their
     start, or creation while not started, and only while active. Both for their route's
     duration. Lock the vehicle and driver first, so a concurrent booking is seen.
     `excluir` is a trip id left out (the trip being re-checked).
@@ -395,13 +396,13 @@ def _horario_ocupado(filtro: Any, inicio: datetime, fim: datetime, excluir: Any 
         Viagem.status.notin_((StatusViagem.CANCELADA, StatusViagem.FINALIZADA)),
         Viagem.data.between(inicio.date() - timedelta(days=1), fim.date()),
     )
-    sob_demanda_ativa = and_(
+    sem_grade_ativa = and_(
         Viagem.horario_rota_id.is_(None),
         Viagem.status.in_(estados_que_ocupam_veiculo()),
     )
     consulta = juntar_rota(db.session.query(Viagem.id)).filter(
         filtro,
-        or_(fixa_pendente, sob_demanda_ativa),
+        or_(fixa_pendente, sem_grade_ativa),
         inicio_outra < fim,
         inicio_outra + duracao > inicio,
     )
@@ -567,6 +568,8 @@ def gerar_viagem(user_id: str, data_input: dict) -> Viagem:
     handler = hooks.tipos_de_viagem.get(rota.tipo)
     if handler is not None and handler.gerar_viagem is not None:
         return handler.gerar_viagem(user, rota, data_viagem, motorista_id)
+    if handler is None and rota.tipo != TipoViagem.FIXA:
+        raise ValidationError("Tipo de rota não suportado")
 
     dia_semana = _get_dia_semana_enum(data_viagem)
 
@@ -783,7 +786,7 @@ def disponibilidade_motorista(
 
     Returns (pode_trabalhar, motivo, livre_a_partir_de). `livre_a_partir_de` is only
     known for a mandatory rest or pause; it is None otherwise. `considerar_pausa` is for
-    on-demand flows only: the organization pause never blocks a fixed trip.
+    route types without a timetable only: the organization pause never blocks a fixed trip.
     """
     fuso = ZoneInfo(current_app.config["TIMEZONE"])
     agora_local = agora.astimezone(fuso)
@@ -877,7 +880,7 @@ def _iniciar(viagem: Viagem) -> None:
         raise ConflictError("Viagem sem motorista atribuído")
     if viagem.veiculo_id is not None:
         if buscar_viagem_ativa_do_veiculo(viagem.veiculo_id) is not None:
-            raise ConflictError("O veículo já está em outra viagem ou rodada sob demanda")
+            raise ConflictError("O veículo já está em outra viagem")
     agora = _agora()
     lock_rows(db.session, (User.id, viagem.motorista_id))
     motorista = (
@@ -1377,8 +1380,7 @@ def liberar_aluno(
 ) -> None:
     """Take the student off every trip not started yet, without commit.
 
-    Extensions release their own trips on `aluno_desativado` (on-demand: cancel requests,
-    RF-19); future confirmations are withdrawn here. `viagens_travadas` comes from
+    Extensions release their own trips on `aluno_desativado`; future confirmations are withdrawn here. `viagens_travadas` comes from
     `travar_viagens_do_aluno`, and the student row must be locked since then, so no new
     request or confirmation can appear.
     """

@@ -1,8 +1,7 @@
 """Development data for MeBusKá Corporate.
 
 Builds a generic, complete operation: one organization, served institutions,
-the circuit of ordered stops, one vehicle, availability windows and a few
-finished rounds so the dashboard (RF-21) has a history.
+the circuit of ordered stops, one vehicle and a few finished trips so the dashboard (RF-21) has a history.
 
 Nothing here belongs to any client: names, acronyms, coordinates and capacity
 are demo values. Each deployment's real data lives in the client's deploy
@@ -21,8 +20,6 @@ from app import create_app
 from app.models.base import db
 from app.models.consentimento import ACEITE, Consentimento
 from app.models.enum import (
-    DiaDaSemana,
-    StatusSolicitacao,
     StatusViagem,
     TipoInstituicao,
     TipoViagem,
@@ -30,12 +27,12 @@ from app.models.enum import (
     UserStatus,
 )
 from app.models.geo import Instituicao, Ponto
-from app.models.onibus import JanelaDisponibilidade, Onibus
+from app.models.onibus import Onibus
 from app.models.organizacao import Organizacao
 from app.models.rota import Rota, RotaPonto
 from app.models.telemetria import TelemetriaVeiculo
 from app.models.user import Aluno, Gestor, Motorista
-from app.models.viagem import AlunosConfirmados, SolicitacaoViagem, Viagem, ViagemPonto
+from app.models.viagem import AlunosConfirmados, Viagem, ViagemPonto
 from app.services.consentimento_service import VERSAO_TERMO_VIGENTE
 
 app = create_app()
@@ -181,9 +178,7 @@ def _frota_e_circuito(org, motorista, pontos) -> tuple[Onibus, Rota]:
     rota = Rota(
         organizacao_id=org.id,
         nome="Circuito Demonstração",
-        tipo=TipoViagem.SOB_DEMANDA,
-        buffer_minutos=5,
-        prazo_inicio_minutos=10,
+        tipo=TipoViagem.FIXA,
         motorista_padrao_id=motorista.usuario_id,
         veiculo_padrao_id=veiculo.id,
     )
@@ -196,29 +191,8 @@ def _frota_e_circuito(org, motorista, pontos) -> tuple[Onibus, Rota]:
     return veiculo, rota
 
 
-def _janelas(org, rota, motorista, veiculo) -> None:
-    """Morning and afternoon, Monday to Friday."""
-    uteis = (DiaDaSemana.SEG, DiaDaSemana.TER, DiaDaSemana.QUA, DiaDaSemana.QUI, DiaDaSemana.SEX)
-    for dia in uteis:
-        for inicio, fim in ((time(7, 0), time(12, 0)), (time(13, 0), time(18, 0))):
-            db.session.add(
-                JanelaDisponibilidade(
-                    onibus_id=veiculo.id,
-                    motorista_id=motorista.usuario_id,
-                    dia=dia,
-                    hora_inicio=inicio,
-                    hora_fim=fim,
-                )
-            )
-    db.session.flush()
-
-
 def _historico(org, rota, motorista, veiculo, pontos, alunos) -> int:
-    """Rounds finished in the last few days, so RF-21 has a history.
-
-    Includes denials on purpose: the per-stop bottleneck is the indicator the
-    manager looks at first, and it starts empty without this.
-    """
+    """Trips finished in the last few days, so RF-21 has a history."""
     ativos = [a for a in alunos if a.status == UserStatus.ACTIVE]
     rodadas = 0
 
@@ -248,23 +222,8 @@ def _historico(org, rota, motorista, veiculo, pontos, alunos) -> int:
                 )
             )
 
-        # Every other round, the first in the list is denied at the bottleneck instead
-        # of boarding, so they do not also show up as a passenger.
-        houve_negacao = dias_atras % 2 == 0 and bool(ativos)
-        confirmados = ativos[1:] if houve_negacao else ativos
-
-        for indice, aluno in enumerate(confirmados):
+        for indice, aluno in enumerate(ativos):
             origem, destino = pontos[0], pontos[2 if indice % 2 else 3]
-            db.session.add(
-                SolicitacaoViagem(
-                    viagem_id=viagem.id,
-                    aluno_id=aluno.usuario_id,
-                    status=StatusSolicitacao.ATIVA,
-                    ponto_embarque_id=origem.id,
-                    ponto_destino_id=destino.id,
-                    declarada_em=datetime.combine(dia, time(7, 55), tzinfo=UTC),
-                )
-            )
             db.session.add(
                 AlunosConfirmados(
                     viagem_id=viagem.id,
@@ -274,19 +233,6 @@ def _historico(org, rota, motorista, veiculo, pontos, alunos) -> int:
                     ponto_destino_id=destino.id,
                     embarcou=True,
                     embarcado_em=datetime.combine(dia, time(8, 5), tzinfo=UTC),
-                )
-            )
-
-        # Always the same stop, so the bottleneck shows up in the report.
-        if houve_negacao:
-            db.session.add(
-                SolicitacaoViagem(
-                    viagem_id=viagem.id,
-                    aluno_id=ativos[0].usuario_id,
-                    status=StatusSolicitacao.NEGADA,
-                    ponto_embarque_id=pontos[1].id,
-                    ponto_destino_id=pontos[3].id,
-                    declarada_em=datetime.combine(dia, time(7, 58), tzinfo=UTC),
                 )
             )
 
@@ -332,11 +278,10 @@ def seed_demo_data() -> None:
     print(f"Pessoas: 1 gestor, 1 motorista, {len(alunos)} usuários")
 
     veiculo, rota = _frota_e_circuito(org, motorista, pontos)
-    _janelas(org, rota, motorista, veiculo)
-    print(f"Frota: {veiculo.placa} ({veiculo.capacidade} lugares); janelas seg-sex, manhã e tarde")
+    print(f"Frota: {veiculo.placa} ({veiculo.capacidade} lugares)")
 
     rodadas = _historico(org, rota, motorista, veiculo, pontos, alunos)
-    print(f"Histórico: {rodadas} rodadas finalizadas")
+    print(f"Histórico: {rodadas} viagens finalizadas")
 
     db.session.commit()
 

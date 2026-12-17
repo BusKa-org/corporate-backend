@@ -55,15 +55,3 @@ def test_saida_dentro_do_expediente_e_aceita(
 
 def test_motorista_sem_expediente_definido_e_aceito(_db, gestor, rota, motorista, dia_operacao):
     assert _gerar(gestor, rota, motorista).status_code == 201
-
-
-def test_viagem_garantida_fora_do_horario_de_trabalho_e_rejeitada(
-    _db, gestor, rota_sob_demanda, motorista
-):
-    # relogio pins Monday 10:00 local.
-    _expediente(_db, motorista, inicio=time(12, 0), fim=time(18, 0))
-
-    r = _gerar(gestor, rota_sob_demanda, motorista)
-
-    assert r.status_code == 400, r.get_data(as_text=True)
-    assert "Fora do horário de trabalho" in r.get_json()["error"]["message"]

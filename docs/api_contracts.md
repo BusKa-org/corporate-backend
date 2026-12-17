@@ -21,15 +21,14 @@ Both return the user (`UserResponse`).
 On `desativar`:
 
 - the account's `fcm_token` is cleared, so it stops getting pushes;
-- a passenger's active on-demand requests are cancelled with the RF-19 rules (the leg goes
-  back to capacity, a trip left with no one is cancelled) and confirmations on future
-  scheduled trips are withdrawn;
-- a driver with a future trip (`AGENDADA`, `SOLICITADA`, `BUFFER_ABERTO`), any
-  availability window, or set as `motorista_padrao` of a route (the message lists the
-  routes) is refused with 409: the gestor reassigns them first.
+- a passenger's confirmations on future scheduled trips are withdrawn (plugins release
+  their own trips through the `aluno_desativado` hook);
+- a driver with a future `AGENDADA` trip, a commitment reported by a plugin
+  (`hooks.compromissos_do_motorista`), or set as `motorista_padrao` of a route (the message
+  lists the routes) is refused with 409: the gestor reassigns them first.
 
-A disabled driver gets no new work: window creation, manual trip creation and the
-on-demand driver choice re-check that the driver is `ACTIVE` after locking the driver row.
+A disabled driver gets no new work: manual trip creation re-checks that the driver is
+`ACTIVE` after locking the driver row.
 
 Checks run in this order, and the first failing one answers: `id` not a UUID (400), caller
 not an `ACTIVE` gestor (403), own account (400), other organization (403), not found (404),
@@ -40,42 +39,22 @@ state (409). The same order applies to `POST /v1/users/<id>/ativar`.
 | 400 | `id` is not a UUID; target is the gestor's own account |
 | 403 | caller is not a gestor, or the gestor is not `ACTIVE`; account from another organization (any role or status) |
 | 404 | user not found, not a passenger/driver, or deleted |
-| 409 | `desativar` on an account that is not `ACTIVE`, or on one in a trip `EM_ANDAMENTO`, or on a driver with future trips/windows/default routes; `reativar` on one that is not `DISABLED` |
+| 409 | `desativar` on an account that is not `ACTIVE`, or on one in a trip `EM_ANDAMENTO`, or on a driver with future trips/commitments/default routes; `reativar` on one that is not `DISABLED` |
 
-## On-demand trip lifecycle (RF-05, RF-10 to RF-19)
+## Trips and routes (RF-05, RF-06)
 
-Trip states for `SOB_DEMANDA` routes:
+The product runs `FIXA` routes. A route of another `tipo` (`SOB_DEMANDA`) needs a plugin
+that registers its handler (`hooks.tipos_de_viagem`); without one, `POST /v1/rotas/`
+with that `tipo` returns 400 "Tipo de rota não suportado". The on-demand flow (ride
+requests, buffer window, availability windows, per-segment capacity) lives in the
+PaqTcPB plugin.
 
-```
-(no active trip = "Ociosa") -> SOLICITADA -> BUFFER_ABERTO -> EM_ANDAMENTO ("em rota") -> FINALIZADA
-                                    \-> CANCELADA
-```
-
-- A vehicle has at most one active trip (`SOLICITADA`, `BUFFER_ABERTO`, `EM_ANDAMENTO`).
-- The trip "time" is `created_at` (request time) until it starts, then `inicio_real`.
-  `horario_saida` / `horario_inicio` / `sentido` are `null` for on-demand trips.
-- Trip responses carry `rota_id`, `status` and `buffer_fim`.
-- Window hours are local time in `TIMEZONE` (default `America/Sao_Paulo`).
-  A window is `[hora_inicio, hora_fim)`: the start minute is inside, the end minute is not.
-
-### Availability windows (RF-05)
-
-| Method | Path | Who |
-|---|---|---|
-| `GET` | `/v1/onibus/<id>/janelas` | any user of the vehicle's organization |
-| `POST` | `/v1/onibus/<id>/janelas` | gestor |
-| `DELETE` | `/v1/onibus/<id>/janelas/<janela_id>` | gestor |
-
-`POST` body: `{"motorista_id": uuid, "dia": "SEG".."DOM", "hora_inicio": "HH:MM", "hora_fim": "HH:MM"}`.
-Response: `{id, onibus_id, motorista_id, motorista_nome, dia, hora_inicio, hora_fim, created_at}`.
-`GET` returns `{items, total}`, ordered by weekday, then `hora_inicio`.
-
-| Status | When |
-|---|---|
-| 400 | `hora_fim <= hora_inicio`; driver not active; driver from another organization |
-| 403 | not a gestor (POST/DELETE); vehicle from another organization |
-| 404 | vehicle, driver or window (for that vehicle) not found |
-| 409 | overlaps another window of the same vehicle that day, or of the same driver on any vehicle that day |
+- A vehicle has at most one active trip (`EM_ANDAMENTO`, plus any state a plugin adds).
+- A trip linked only by `rota_id` (no `horario_rota`) has `horario_saida` /
+  `horario_inicio` / `sentido` set to `null`; its "time" is `created_at` until it starts,
+  then `inicio_real`.
+- Trip responses carry `rota_id`, `status`, `buffer_fim` and `garantida` (the last two are
+  only filled by plugins).
 
 ### Fixed route schedules (RF-05)
 
@@ -115,19 +94,11 @@ change it came out as `"SentidoViagem.IDA"`; clients parsing that must switch.
 
 | Status | When |
 |---|---|
-| 400 | invalid body, same rules as creation; route is `SOB_DEMANDA` |
+| 400 | invalid body, same rules as creation; the route's type has no timetable (plugin types) |
 | 403 | not a gestor; route from another organization |
 | 404 | route not found; schedule not in that route or inactive |
 | 409 | `PUT`/`DELETE`: the schedule has an `AGENDADA` trip dated today or later, or an `EM_ANDAMENTO` trip of any date |
 | 409 | `POST`/`PUT`: another active schedule of the route has the same `sentido` and `horario_saida` on one of the weekdays |
-
-### Guaranteed on-demand trip (RF-10, RF-11)
-
-`POST /v1/viagens/` on an on-demand route, body `{"rota_id", "data", "motorista_id"}`: the
-gestor opens the round without a student request. `data` must be today and `motorista_id` is
-required (400); 409 if the vehicle already has an active round. Returns 201 with
-`status: SOLICITADA` and `garantida: true`; the driver is notified. A guaranteed trip ignores
-`minimo_alunos` (start and buffer close) and is not cancelled when its last request is cancelled.
 
 ### Fixed trip generation
 
@@ -145,17 +116,16 @@ required (400); 409 if the vehicle already has an active round. Returns 201 with
 
 ### Driver and vehicle allocation (RF-05, RF-06)
 
-The same check runs when a trip is generated, fixed or guaranteed (`hora` is the departure
-time, or now for a guaranteed trip). Resting or paused is only checked when the driver
-starts the trip.
+The same check runs when a trip is generated (`hora` is the departure time). Resting is
+only checked when the driver starts the trip.
 
 A trip occupies its driver and vehicle for its route's `duracao_estimada_minutos` (1 to
 1440, set on `POST /v1/rotas/` and `PUT /v1/rotas/<id>`; `null` uses the
 `VIAGEM_DURACAO_PADRAO_MINUTOS` setting, default 60), in local time (`TIMEZONE`):
 
 - a fixed trip from `data` + `horario_saida`, while not `CANCELADA` or `FINALIZADA`;
-- an on-demand or guaranteed trip from `inicio_real` (or its creation, if not started),
-  while `SOLICITADA`, `BUFFER_ABERTO` or `EM_ANDAMENTO`.
+- a trip without `horario_rota` from `inicio_real` (or its creation, if not started),
+  while in an active state (`EM_ANDAMENTO`, plus any state a plugin adds).
 
 Two trips clash when these intervals overlap; a trip may leave exactly when the other one
 ends. A trip of the day before that crosses midnight counts. `PUT /v1/rotas/<id>` with a
@@ -166,7 +136,6 @@ then overlap another trip of its driver or vehicle.
 |---|---|
 | 400 | `data` before today; fixed route without `veiculo_padrao_id` |
 | 400 | driver does not work on that weekday or at that time (the after-midnight part of a night shift counts for the day it started) |
-| 400 | the vehicle has availability windows and none covers that weekday and time (no windows: no limit) |
 | 409 | the driver, or the vehicle, already has another trip whose interval overlaps this one |
 
 Related checks on the same rules:
@@ -194,116 +163,23 @@ Related checks on the same rules:
 `DELETE /v1/rotas/<id>` (gestor): a route with no trips is deleted. A route with trips
 (any status) is only deactivated, together with its schedules, so past trips keep their
 route, time and direction. A deactivated route disappears from `GET /v1/rotas/` and
-`GET /v1/rotas/me`; `GET`/`PUT`/`DELETE` on it, its stops and schedules, trip generation
-and ride requests return 404.
+`GET /v1/rotas/me`; `GET`/`PUT`/`DELETE` on it, its stops and schedules and trip
+generation return 404.
 
 | Status | When |
 |---|---|
-| 409 | the route has an `AGENDADA` trip dated today or later, or a `SOLICITADA`, `BUFFER_ABERTO` or `EM_ANDAMENTO` trip of any date |
+| 409 | the route has an `AGENDADA` trip dated today or later, or an active (`EM_ANDAMENTO`, or a plugin's active state) trip of any date |
 
 ### Route on/off
 
 `PUT /v1/rotas/<id>` with `{"ligada": false}` / `{"ligada": true}` (gestor of the route's
 organization, else 403). Route responses carry `ligada`. A switched-off route stays in
 the listings and can be edited and switched back on, but trip generation
-(`POST /v1/viagens/`) and ride requests (`POST /v1/rotas/<id>/solicitacoes`) return 400.
+(`POST /v1/viagens/`) returns 400.
 
 | Status | When |
 |---|---|
 | 409 | switching off a route with a pending trip, same rule as route removal |
-
-### Ride request (RF-10)
-
-`POST /v1/rotas/<id>/solicitacoes`: student with current LGPD consent. No body.
-Returns 201 with `{id, viagem_id, status, created_at, viagem: {id, status, rota_id, motorista_id, buffer_fim}}`.
-
-- No active trip: creates a `SOLICITADA` trip whose driver is the window's driver,
-  and notifies that driver.
-- Trip already `SOLICITADA` / `BUFFER_ABERTO` on this route: registers the student
-  in the same trip, without notifying the driver again.
-
-| Status | When |
-|---|---|
-| 400 | fixed route; route without a default vehicle; outside the window (the message lists today's hours, or says there is no operation today) |
-| 403 | no consent; not a student; route from another organization |
-| 404 | route not found |
-| 409 | student already has an active request (also the same trip twice) or is in a trip en route; vehicle en route; vehicle serving another route; the window's driver is unavailable for a new trip (on another trip, resting/pausing, or off hours; the message says until when when known) |
-
-### Active round of a route (RF-12, secondary flow)
-
-`GET /v1/rotas/<id>/viagem-ativa`: student, gestor or driver of the route's
-organization. Lets a student who missed the push see the round and its countdown.
-Always 200; an idle vehicle is `"viagem": null` (no 404, so the app needs no error path
-for the normal idle case).
-
-```json
-{
-  "viagem": {"id", "status", "rota_id", "created_at", "inicio_real", "buffer_fim",
-             "segundos_restantes_buffer", "motorista": {"id", "nome"},
-             "veiculo": {"id", "placa", "modelo"}} | null,
-  "minha_solicitacao": {"id", "status"} | null,
-  "janelas_hoje": [{"hora_inicio": "08:00", "hora_fim": "12:00"}]
-}
-```
-
-- `segundos_restantes_buffer` comes from the server clock, is never negative, and is
-  `null` outside `BUFFER_ABERTO`.
-- `minha_solicitacao` is the caller's active request (students only), so the app can cancel it.
-- A vehicle busy with another route counts as no round for this route.
-
-| Status | When |
-|---|---|
-| 400 | fixed route |
-| 403 | other organization; role without access |
-| 404 | route not found; route id not a canonical UUID |
-
-`/v1/rotas/<id>/solicitacoes` and `/v1/rotas/<id>/viagem-ativa` take the id through
-Werkzeug's `uuid` converter, so a malformed id returns 404 at routing (it was 400). The
-vehicle window ids under `/v1/onibus` still return 400 for a malformed id.
-
-### Route declaration (RF-13, RF-14)
-
-`POST /v1/viagens/<id>/declaracao`: student with current consent, while the trip is
-`BUFFER_ABERTO` and before `buffer_fim`.
-Body: `{"ponto_origem_id": uuid, "ponto_destino_id": uuid}`, both stops of the route
-circuit, origin before destination. Returns 200 with the request (same shape as the ride
-request, plus `ponto_embarque_id`, `ponto_destino_id`, `declarada_em`).
-
-- A student who only got the buffer broadcast and has no request yet is first registered
-  as in `POST /v1/rotas/<id>/solicitacoes` (same rules and errors).
-- Capacity is per segment: with `n` ordered stops there are `n-1` segments, and the route
-  `Pi -> Pj` is accepted when the busiest of its segments is below the vehicle capacity.
-  Seats free up after drop-off, so disjoint routes share a seat.
-- Declaring again replaces the route without competing with your own seat. If the new
-  route does not fit, the previous one is kept (409).
-- A first declaration that does not fit marks the request `NEGADA` (counted per stop in
-  `/v1/dashboard/indicadores`) and returns 409 asking to try the next round. The student
-  can request again.
-
-| Status | When |
-|---|---|
-| 400 | trip not in `BUFFER_ABERTO`; buffer over; stop not in the circuit; origin not before destination; same stop twice |
-| 401 | token of a deleted or inactive account (`TOKEN_REVOKED`) |
-| 403 | no consent; not a student; other organization; account not active |
-| 404 | trip not found; trip id not a canonical UUID |
-| 409 | no seat on the requested segments |
-
-### Driver start (RF-11, RF-12)
-
-`POST /v1/viagens/<id>/iniciar-percurso`: only the trip's driver. No body. Returns 200
-with the trip. `SOLICITADA -> BUFFER_ABERTO`, `buffer_fim = now + rota.buffer_minutos`.
-It then notifies every student of the organization with an active account, current
-consent and notifications on, with the minutes left in the buffer.
-
-| Status | When |
-|---|---|
-| 403 | not the trip's driver; driver in mandatory rest (`descanso_ate`, CTB message) or in the organization pause (`pausa_ate`, "pausa mínima entre viagens" message); both say when they can start, with the date when it is not today; or outside their working days/hours |
-| 404 | trip not found; trip id not a canonical UUID |
-| 409 | trip has no driver ("Viagem sem motorista atribuído"); trip is not `SOLICITADA`; fewer active requests than `minimo_alunos`; driver already has another trip `BUFFER_ABERTO` or `EM_ANDAMENTO` (both show the driver as `EM_ROTA`) |
-
-When the buffer closes (job), the trip is cancelled instead of going `EM_ANDAMENTO` if fewer
-than `minimo_alunos` students declared a route: their requests become `CANCELADA` and the
-students and the driver are notified.
 
 ### Operation parameters (RF-10, RF-11)
 
@@ -312,32 +188,10 @@ antecedencia_motorista_minutos}` per organization from a provider: the `OPERACAO
 settings by default, or the one a client plugin registers (see `docs/plugins.md`,
 "Operation parameters"). The PaqTcPB plugin stores them per organization under
 `/v1/paqtcpb/parametros-operacao`.
-These parameters apply to on-demand trips only. `minimo_alunos` is checked on
-`iniciar-percurso` and again when the buffer closes. `pausa_entre_viagens_minutos` is kept
-apart from the legal rest: when a started on-demand trip ends, `motorista.pausa_ate =
-fim_real + pausa` (`descanso_ate` keeps only the driving-hours rest). Only on-demand flows read
-`pausa_ate` (`iniciar-percurso` and choosing the driver for a new request); a fixed trip's
-`INICIAR` and the `EM_DESCANSO_OBRIGATORIO` status ignore it. `antecedencia_motorista_minutos`
-is not applied yet: ainda não aplicado; aguardando definição do gestor.
-
-### Request cancellation (RF-19)
-
-`DELETE /v1/viagens/<id>/solicitacao`: student, own request. Consent not required.
-Returns 200 with the request (same shape as above).
-
-- `SOLICITADA` / `BUFFER_ABERTO`: request becomes `CANCELADA`. If it was the last active
-  request of a `SOLICITADA` trip, the trip becomes `CANCELADA` and the driver is notified.
-- `EM_ANDAMENTO`: request becomes `DESISTENCIA` (expected no-show) and the driver is
-  notified. The seat is not reopened, and the student leaves the driver's boarding list.
-- A cancelled request no longer counts in the segment load, so the seat goes back
-  to whoever declares next.
-
-| Status | When |
-|---|---|
-| 400 | trip `FINALIZADA` / `CANCELADA` |
-| 403 | not a student |
-| 404 | trip not found, or the student has no active request on it; trip id not a canonical UUID |
-| 409 | trip `EM_ANDAMENTO` and the student already boarded |
+The product's fixed trips ignore them: only a route-type plugin reads them (for the
+on-demand flow, `minimo_alunos` and the organization pause `motorista.pausa_ate`, kept
+apart from the legal rest `descanso_ate`). A fixed trip's `INICIAR` and the
+`EM_DESCANSO_OBRIGATORIO` status ignore `pausa_ate`.
 
 ### Scheduler jobs
 
@@ -351,51 +205,41 @@ Only run in the scheduler process (`RUN_SCHEDULER`).
   per run).
 - `job_retencao`, quarterly (Jan, Apr, Jul, Oct, day 1, 03:00): anonymizes retained e-mail
   and CPF whose retention period is over.
-- `job_fechar_buffers`, every `JOB_BUFFER_INTERVALO_SEGUNDOS` (30): closes trips
-  `BUFFER_ABERTO` whose `buffer_fim` has passed (RF-15). Active requests without a
-  declared route become `CANCELADA`. If at least one route was declared, the trip goes
-  to `EM_ANDAMENTO` with `inicio_real = buffer_fim`; each declared request becomes a
-  passenger (`alunos_confirmados`) with a QR boarding credential, the circuit stops are
-  copied to the itinerary, and the driver and those students are notified. With no
-  declared route the trip becomes `CANCELADA` and the driver is notified.
-- `job_prazo_inicio`, every `JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS` (60): trips still
-  `SOLICITADA` after `rota.prazo_inicio_minutos` notify the organization's gestores
-  once (`aviso_prazo_enviado`).
+- Plugins add their own jobs through `registrar_job` (see `docs/plugins.md`).
 
 ### Changes to existing endpoints
 
-- `POST /v1/viagens/` on an on-demand route creates a guaranteed trip (above). On success it
-  returns 201 with the serialized trip (before, it returned the raw ORM object).
+- `POST /v1/viagens/` returns 201 with the serialized trip (before, it returned the raw ORM
+  object).
 - `POST /v1/rotas/<id>/pontos` and `DELETE /v1/rotas/<id>/pontos/<ponto_id>` return 400
   when `<id>` is not a UUID (it was not validated before), like the other route endpoints.
   `POST` returns 200 `{"message": "Pontos adicionados com sucesso"}`.
-- `PUT /v1/viagens/<id>/confirmacao` on an on-demand trip returns 400. Once a fixed trip is no
+- `PUT /v1/viagens/<id>/confirmacao`: once a fixed trip is no
   longer `AGENDADA` the attendance is kept as the trip's record, with one exception:
   `{"confirmacao": false}` on an `EM_ANDAMENTO` trip is a dropout (200): it sets
   `confirmacao = false` and `desistencia_em`, so the student leaves the boarding list,
   approach notices and auto-checkin, and the driver gets the same "Desistência de passageiro"
-  notice as on-demand trips; resending it keeps the first `desistencia_em`. A student who was
+  notice; resending it keeps the first `desistencia_em`. A student who was
   not confirmed gets 200 with no change (no `desistencia_em`). It returns 409 if the student
   already boarded. Everything else after
   `AGENDADA` (`confirmacao: true` on `EM_ANDAMENTO`, any change on `FINALIZADA`/`CANCELADA`)
   returns 409.
 - `PUT /v1/viagens/<id>/cancelar` returns 404 for a trip of another organization (same
-  body as a missing trip, so ids do not leak), and also cancels and notifies the active
-  requests of the trip. Optional body `{"motivo": "..."}` (up to 255 characters, 400 if
+  body as a missing trip, so ids do not leak). Optional body `{"motivo": "..."}` (up to 255 characters, 400 if
   longer): the reason is appended to the notices. The trip's driver is notified too.
   Cancelling a `FINALIZADA` or `CANCELADA` trip returns 409 (it was 400).
 - `PUT /v1/viagens/<id>/acao` (`INICIAR`/`FINALIZAR`): only the trip's driver or a gestor
   of the trip's organization. Other roles get 403; another driver or a gestor of another
   organization gets 404 (it was 200 for anyone but another driver, who got 403).
   `INICIAR` on a trip with no driver returns 409, and so does `INICIAR` while the vehicle is
-  on another trip (`SOLICITADA`, `BUFFER_ABERTO` or `EM_ANDAMENTO`).
+  on another active trip.
 - `GET /v1/viagens/<id>/localizacao`: a gestor of another organization gets 404 (it was 403).
   With `?sem_erro=1` (or `true`), a trip that is not in progress returns 200 with
   `latitude`, `longitude` and `atualizado_em` set to `null` instead of 400.
-- Trip listings, the student agenda and the dashboard include on-demand trips.
-- Every `/v1/viagens/<id>/...` route (`declaracao`, `pontos-embarque`,
+- Trip listings, the student agenda and the dashboard include trips without `horario_rota`.
+- Every `/v1/viagens/<id>/...` route (`pontos-embarque`,
   `credencial-embarque`, `confirmacao`, `acao`, `cancelar`, `localizacao`,
-  `localizacao-aluno`, `solicitacao`, `iniciar-percurso`), every
+  `localizacao-aluno`), every
   `/v1/embarque/viagens/<viagem_id>/...` route (`roteiro`, `roteiro/avancar`, `validacao`,
   `checkin`, `confirmacao`, `recusa`, `manual`, `sincronizacao`) and
   `GET /v1/dashboard/viagens/<viagem_id>/progresso` and `/trajeto-real` take the id through
@@ -412,32 +256,6 @@ Only run in the scheduler process (`RUN_SCHEDULER`).
 - `POST /v1/viagens/<id>/localizacao-aluno`: same body validation (400). A student not
   confirmed on the trip now gets 403 before the status check; on a trip that is not
   running this was 400 before.
-
-### Replaced endpoints from dev's first on-demand version
-
-Never released. App clients built against `dev` must move to:
-
-| Removed | Use instead |
-|---|---|
-| `POST /v1/viagens/solicitar` | `POST /v1/rotas/<id>/solicitacoes` |
-| `GET /v1/viagens/rodada-ativa` | `GET /v1/rotas/<id>/viagem-ativa` |
-| `POST /v1/viagens/<id>/iniciar-percurso` (returned the round) | same path, now returns the trip |
-| `POST /v1/viagens/<id>/declaracao` (201, `CONFIRMADO`/`NEGADO`) | same path, 200 with the request (`ATIVA`; 409 means `NEGADA`) |
-| `DELETE /v1/viagens/<id>/declaracao` | `DELETE /v1/viagens/<id>/solicitacao` |
-| `GET`/`POST /v1/janelas` | `GET`/`POST /v1/onibus/<id>/janelas` |
-| `PATCH /v1/janelas/<id>` | delete and create again (`DELETE`/`POST /v1/onibus/<id>/janelas...`) |
-| `DELETE /v1/janelas/<id>` | `DELETE /v1/onibus/<id>/janelas/<janela_id>` |
-| `GET /v1/janelas/vigente` | `janelas_hoje` in `GET /v1/rotas/<id>/viagem-ativa` |
-
-Trip statuses `OCIOSA` and `EM_ROTA` are gone: "ociosa" is no active trip and "em rota"
-is `EM_ANDAMENTO`. The buffer end is `buffer_fim` (was `buffer_expira_em`), and the buffer
-length is set per route (`buffer_minutos`), not per window. A route created without
-`buffer_minutos` / `prazo_inicio_minutos` gets `ROTA_BUFFER_MINUTOS_PADRAO` (5) /
-`ROTA_PRAZO_INICIO_MINUTOS_PADRAO` (10); values above `ROTA_BUFFER_MINUTOS_MAX` (30) /
-`ROTA_PRAZO_INICIO_MINUTOS_MAX` (120) are rejected with 400. A `PADRAO` above its `MAX`
-is a configuration error: production refuses to start, so lowering a `MAX` below the
-default `PADRAO` requires setting the `PADRAO` too (development only logs it and falls back to
-the built-in default, 5 / 10, capped at the `MAX`).
 
 ## Embarque por QR com conferência da foto (RF-15 a RF-18)
 
@@ -585,8 +403,8 @@ Aluno envia a própria foto, usada pelo motorista na conferência do embarque (R
 Devolve a imagem (`image/jpeg`, `image/png` ou `image/webp`).
 
 - Podem ver: o próprio aluno; o gestor da organização do aluno; o motorista de uma viagem
-  `AGENDADA` ou `EM_ANDAMENTO` em que o aluno confirmou presença, ou de uma rodada
-  `BUFFER_ABERTO` em que o aluno já declarou trajeto. Os demais: 403.
+  `AGENDADA` ou `EM_ANDAMENTO` em que o aluno confirmou presença, ou a quem um plugin
+  libera (`providers.driver_passenger_checks`). Os demais: 403.
 - `aluno_id` que não é UUID: 400. Aluno inexistente ou sem foto: 404.
 
 ## Ausências e desistências
@@ -599,13 +417,12 @@ período (datas inclusivas, pela data da viagem). Outro papel: 403.
 - `AUSENCIA`: aluno confirmado (`alunos_confirmados.confirmacao`) que não embarcou numa
   viagem `FINALIZADA`.
 - `DESISTENCIA`: aluno que não embarcou e desistiu após a partida, em viagem não
-  `CANCELADA`. Viagem fixa: `alunos_confirmados.desistencia_em`. Viagem sob demanda:
-  solicitação `DESISTENCIA` (RF-19), uma linha por viagem e aluno mesmo com solicitações
-  repetidas (vale a mais recente). Cancelamento antes da partida devolve a vaga e não aparece.
+  `CANCELADA`. Viagem fixa: `alunos_confirmados.desistencia_em`. Plugins somam as suas
+  (`providers.dropout_sources`), no máximo uma linha por viagem e aluno.
 - `registrado_em` não muda depois: `AUSENCIA` usa o fim da viagem (`fim_real`);
-  `DESISTENCIA` usa a hora da desistência (`desistencia_em`, ou `cancelada_em` da
-  solicitação). Sem esses valores, cai na partida prevista em hora local
-  (`data` + `horario_saida`, ou `data` às 00:00 em viagem sob demanda), então nunca é nulo.
+  `DESISTENCIA` usa a hora da desistência (`desistencia_em`, ou `registrado_em` da fonte do
+  plugin). Sem esses valores, cai na partida prevista em hora local
+  (`data` + `horario_saida`, ou `data` às 00:00 em viagem sem horário), então nunca é nulo.
 - Calculado dos dados existentes, sem tabela nova. Ordem: data desc, nome do aluno, e
   `viagem_id`/`aluno_id`/`tipo` para desempate estável entre páginas.
 - Resposta: `{items, total, page, per_page}`; cada item tem `tipo`, `aluno_id`,
@@ -629,7 +446,7 @@ muda o `status`: resolver continua em `PATCH /v1/ocorrencias/<id>/resolver`.
 ## Aviso do gestor para uma viagem (RF-08)
 
 `POST /v1/notificacoes/` `{titulo, mensagem, viagem_id}`: avisa só as pessoas daquela viagem,
-não a rota inteira. Destinatários: alunos confirmados, solicitações `ATIVA` e o motorista da
+não a rota inteira. Destinatários: alunos confirmados, os que um plugin soma (`providers.trip_recipients`) e o motorista da
 viagem, se ativo (o motorista que envia não recebe cópia). O motorista continua limitado à
 própria viagem `EM_ANDAMENTO` (403 fora disso).
 
@@ -672,8 +489,8 @@ ao e-mail de um convite pendente; um PIN novo só sai 60 segundos depois do ante
 ## Ativação de motorista (RF-02, RF-06)
 
 `POST /v1/users/<id>/ativar`: gestor `ACTIVE` da mesma organização. Sem body.
-O motorista criado pelo gestor nasce `PENDING_SIGNUP`; esta rota o passa para `ACTIVE`
-(exigido, por exemplo, para receber janela de disponibilidade). Retorna 200 com o usuário.
+O motorista criado pelo gestor nasce `PENDING_SIGNUP`; esta rota o passa para `ACTIVE`.
+Retorna 200 com o usuário.
 A ordem das checagens é a mesma de `desativar`/`reativar`.
 
 Para a tela de aprovação, `GET /v1/users/motoristas?status=PENDING_SIGNUP` lista os

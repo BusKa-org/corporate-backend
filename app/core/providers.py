@@ -1,8 +1,7 @@
 """Extension points that generic services call instead of querying optional modules.
 
-Each registry maps a name to a callable. A module (the on-demand engine) or a
-client plugin adds entries at startup; registering the same name again replaces
-the entry. `create_app` clears them first, so apps never share plugin entries.
+Each registry maps a name to a callable. A client plugin adds entries at startup;
+registering the same name again replaces the entry. `create_app` clears them first, so apps never share plugin entries.
 """
 
 from collections.abc import Callable, Iterable, Mapping

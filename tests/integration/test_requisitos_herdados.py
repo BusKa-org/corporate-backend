@@ -191,18 +191,18 @@ def test_rf07_gestor_de_outra_organizacao_nao_sonda_o_status_da_viagem(
 
 
 @pytest.mark.integration
-def test_rf07_gestor_le_a_localizacao_de_viagem_sob_demanda(
-    _db, viagem_solicitada, motorista, gestor
+def test_rf07_gestor_le_a_localizacao_de_viagem_sem_horario(
+    _db, viagem_sem_horario, motorista, gestor
 ):
-    viagem_solicitada.status = StatusViagem.EM_ANDAMENTO
+    viagem_sem_horario.status = StatusViagem.EM_ANDAMENTO
     _db.session.commit()
     envio = motorista.client.post(
-        f"/v1/viagens/{viagem_solicitada.id}/localizacao",
+        f"/v1/viagens/{viagem_sem_horario.id}/localizacao",
         json={"latitude": -7.2, "longitude": -35.9},
     )
     assert envio.status_code == 200, envio.get_data(as_text=True)
 
-    leitura = gestor.client.get(f"/v1/viagens/{viagem_solicitada.id}/localizacao")
+    leitura = gestor.client.get(f"/v1/viagens/{viagem_sem_horario.id}/localizacao")
     assert leitura.status_code == 200, leitura.get_data(as_text=True)
     assert (leitura.get_json() or {})["latitude"] == pytest.approx(-7.2)
 

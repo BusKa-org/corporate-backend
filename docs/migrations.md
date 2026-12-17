@@ -142,9 +142,10 @@ revision stamped in `alembic_version` and every command fails.
 
 ### Tables that moved to a plugin
 
-`projeto` and `parametros_operacao` were created by product revisions and now
-belong to the ParqueTec plugin. Product revisions are frozen, so the tables
-(and `aluno.projeto_id`, its foreign key and index) stay in every database.
+`projeto`, `parametros_operacao`, `solicitacao_viagem` and
+`janela_disponibilidade` were created by product revisions and now belong to
+the ParqueTec plugin. Product revisions are frozen, so the tables (and
+`aluno.projeto_id`, its foreign key and index) stay in every database.
 `PLUGIN_TABLES` and the exclusion sets in `migrations/env.py` are the single
 place that tells `alembic check` to leave them alone; any foreign key pointing
 into a plugin table is ignored too.

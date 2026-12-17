@@ -499,8 +499,7 @@ def _exigir_motorista_sem_compromissos(motorista_id: Any) -> None:
             compromisso = True
     if compromisso:
         raise ConflictError(
-            "Reatribua as viagens futuras e as janelas de disponibilidade do motorista "
-            "antes de desativá-lo"
+            "Reatribua as viagens futuras e os compromissos do motorista antes de desativá-lo"
         )
 
     rotas = (

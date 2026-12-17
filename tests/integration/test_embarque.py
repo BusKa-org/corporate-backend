@@ -1,6 +1,6 @@
 """Credential boarding: RF-15, RF-16, RF-17 and RF-18.
 
-The consolidated round is the starting point of almost everything here, so it is
+The consolidated trip is the starting point of almost everything here, so it is
 built once in the `rodada` fixture: three students with crossing routes
 (P1→P3 and P2→P4) and a disjoint one (P3→P4), enough for the itinerary's
 pickup and drop-off counts to differ at each stop.
@@ -17,10 +17,10 @@ from app.models.credencial_embarque import CredencialEmbarque
 from app.models.enum import StatusOcorrencia, StatusViagem, TipoOcorrencia
 from app.models.ocorrencia import Ocorrencia
 from app.models.viagem import AlunosConfirmados, TelemetriaViagem, Viagem, ViagemPonto
-from app.services import buffer_service, consentimento_service, credencial_embarque_service
-from tests.conftest import Actor, AuthenticatedClient, aceitar_termo, reservar_trajeto
+from app.services import consentimento_service, credencial_embarque_service, embarque_service
+from tests.conftest import Actor, AuthenticatedClient, aceitar_termo
 from tests.factories.user_factory import AlunoFactory, MotoristaFactory
-from tests.factories.viagem_factory import SolicitacaoViagemFactory, ViagemFactory
+from tests.factories.viagem_factory import ViagemFactory
 from tests.helpers import imagens
 
 
@@ -45,31 +45,33 @@ def aluno3(client, app, _db, organizacao):
 
 
 def _consolidar(_db, viagem, reservas):
-    """Open the buffer, record the routes and let the sweep consolidate."""
-    # The factory picks a random vehicle capacity; here it is fixed, otherwise a
-    # low pick denies the crossing routes.
-    viagem.veiculo.capacidade = 17
-    viagem.status = StatusViagem.BUFFER_ABERTO
-    viagem.buffer_fim = datetime.now(UTC) + timedelta(minutes=5)
-    _db.session.commit()
-
+    """Start the trip with these passengers and close the list (RF-15)."""
+    viagem.status = StatusViagem.EM_ANDAMENTO
+    viagem.inicio_real = datetime.now(UTC)
+    passageiros = []
     for aluno_id, origem, destino in reservas:
-        reservar_trajeto(_db, viagem, aluno_id, origem.id, destino.id)
-
-    viagem.buffer_fim = datetime.now(UTC) - timedelta(seconds=1)
+        passageiro = AlunosConfirmados(
+            viagem_id=viagem.id,
+            aluno_id=aluno_id,
+            confirmacao=True,
+            ponto_embarque_id=origem.id,
+            ponto_destino_id=destino.id,
+        )
+        _db.session.add(passageiro)
+        passageiros.append(passageiro)
+    _db.session.flush()
+    embarque_service.consolidar_embarque(viagem, passageiros)
     _db.session.commit()
-
-    buffer_service.fechar_buffers_expirados()
     _db.session.refresh(viagem)
     return viagem
 
 
 @pytest.fixture()
-def rodada(_db, viagem_buffer_aberto, pontos_circuito, aluno, aluno2, aluno3):
+def rodada(_db, viagem_em_rota, pontos_circuito, aluno, aluno2, aluno3):
     p1, p2, p3, p4 = pontos_circuito
     viagem = _consolidar(
         _db,
-        viagem_buffer_aberto,
+        viagem_em_rota,
         [
             (aluno.user.id, p1, p3),
             (aluno2.user.id, p2, p4),
@@ -135,22 +137,6 @@ def test_consolidacao_materializa_o_roteiro(_db, rodada, pontos_circuito):
 
 
 @pytest.mark.integration
-def test_interessado_que_nao_declarou_trajeto_nao_recebe_credencial(
-    _db, viagem_buffer_aberto, pontos_circuito, aluno, aluno2
-):
-    p1, _, p3, _ = pontos_circuito
-    _db.session.add(
-        SolicitacaoViagemFactory(viagem_id=viagem_buffer_aberto.id, aluno_id=aluno2.user.id)
-    )
-    _db.session.commit()
-
-    _consolidar(_db, viagem_buffer_aberto, [(aluno.user.id, p1, p3)])
-
-    assert _credencial(_db, viagem_buffer_aberto, aluno)
-    assert _credencial(_db, viagem_buffer_aberto, aluno2) is None
-
-
-@pytest.mark.integration
 def test_aluno_busca_a_propria_credencial(_db, rodada, aluno, pontos_circuito):
     r = aluno.client.get(f"/v1/viagens/{rodada.id}/credencial-embarque")
 
@@ -164,14 +150,14 @@ def test_aluno_busca_a_propria_credencial(_db, rodada, aluno, pontos_circuito):
 
 @pytest.mark.integration
 def test_aluno_de_fora_da_rodada_nao_alcanca_credencial_alguma(
-    _db, viagem_buffer_aberto, pontos_circuito, aluno, aluno2
+    _db, viagem_em_rota, pontos_circuito, aluno, aluno2
 ):
     """The lookup is always by JWT identity: there is no way to ask for someone else's."""
     p1, _, p3, _ = pontos_circuito
-    _consolidar(_db, viagem_buffer_aberto, [(aluno.user.id, p1, p3)])
+    _consolidar(_db, viagem_em_rota, [(aluno.user.id, p1, p3)])
     consentimento_service.aceitar(str(aluno2.user.id), consentimento_service.VERSAO_TERMO_VIGENTE)
 
-    r = aluno2.client.get(f"/v1/viagens/{viagem_buffer_aberto.id}/credencial-embarque")
+    r = aluno2.client.get(f"/v1/viagens/{viagem_em_rota.id}/credencial-embarque")
     assert r.status_code == 404
 
 
@@ -569,7 +555,7 @@ def test_credencial_de_outra_viagem(
         rota_id=circuito.id,
         motorista_id=motorista.user.id,
         veiculo_id=onibus.id,
-        status=StatusViagem.SOLICITADA,
+        status=StatusViagem.AGENDADA,
     )
     _db.session.add(outra)
     _db.session.commit()
@@ -1063,7 +1049,7 @@ def _outra_rodada(_db, rodada, motorista, onibus, circuito, pontos_circuito, act
         rota_id=circuito.id,
         motorista_id=motorista.user.id,
         veiculo_id=onibus.id,
-        status=StatusViagem.SOLICITADA,
+        status=StatusViagem.AGENDADA,
     )
     _db.session.add(outra)
     _db.session.commit()

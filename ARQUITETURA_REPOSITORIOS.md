@@ -78,8 +78,8 @@ module. Files whose owner §2/§5 does not settle are marked "a classificar".
 | `geo.py` | mixed | `Ponto`, `Endereco` (Background IP) and `Instituicao` (BusKá only) |
 | `enum.py` | mixed | shared enums plus `TipoInstituicao` (BusKá only) |
 | `rota.py` | mixed | `Rota`, `RotaPonto` (Background IP) and `HorarioRota`, `DiasOperacao`, `RotaAluno` (BusKá only, scheduled routes and subscription) |
-| `viagem.py` | mixed | `Viagem`, `ViagemPonto`, `AlunosConfirmados`, `TelemetriaViagem` (Background IP) and `SolicitacaoViagem` (PaqTcPB, ride requests) |
-| `onibus.py` | mixed | `Onibus` (Background IP) and `JanelaDisponibilidade` (PaqTcPB, availability windows) |
+| `viagem.py` | Background IP | `Viagem`, `ViagemPonto`, `AlunosConfirmados`, `TelemetriaViagem`; `SolicitacaoViagem` (ride requests) moved to the PaqTcPB plugin, its table stays in the database |
+| `onibus.py` | Background IP | `Onibus`; `JanelaDisponibilidade` (availability windows) moved to the PaqTcPB plugin, its table stays in the database |
 | `credencial_embarque.py` | generic | `CredencialEmbarque`, QR boarding with offline sync |
 | `grupo.py` | generic | `Grupo`, `GrupoMembro`, `RegraEmailGrupo`, passenger groups |
 | `organizacao.py`, `notificacao.py`, `password_reset.py`, `base.py` | Background IP | unmixed |
@@ -236,8 +236,13 @@ renamed while moving code: production data depends on them.
 | auth, routes, trips, notifications | tickets, projects (`Projeto`) |
 
 First round: extension points (hooks) in the services, and `Projeto` and
-`ParametrosOperacao` move to the plugin. Second round: tickets left the product (the
-plugin brings them back on the same paths); the on-demand engine moves to the plugin too.
+`ParametrosOperacao` move to the plugin. Second round: the on-demand engine
+(ride requests, buffer window, start deadline, guaranteed trip, availability
+windows, per-segment capacity) and tickets are removed from the product and
+ported to the plugin. Their tables (`solicitacao_viagem`,
+`janela_disponibilidade`, `politica_ticket`, `saldo_ticket`, `movimento_ticket`) and the plain columns they use on generic tables
+(`rota.buffer_minutos`, `rota.prazo_inicio_minutos`, `viagem.buffer_fim`,
+`viagem.garantida`, `viagem.aviso_prazo_enviado`) stay in the database.
 
 ## 6. Migration plan
 

@@ -28,19 +28,32 @@ logger = logging.getLogger(__name__)
 SEM_GRADE = "Este tipo de rota não possui grade de horários"
 
 
+# Route columns only a route-type plugin fills; refused when no handler validates them.
+PARAMETROS_DE_PLUGIN = ("buffer_minutos", "prazo_inicio_minutos")
+
+
 def _tem_grade(tipo: Any) -> bool:
     handler = hooks.tipos_de_viagem.get(tipo)
     if handler is None:
-        return True
+        # A type whose plugin is not installed has no timetable either.
+        return tipo == TipoViagem.FIXA
     return handler.tem_grade
 
 
 def _validar_parametros_do_tipo(tipo: Any, data: dict[str, Any], rota: Rota | None) -> dict:
     """Route columns owned by the route's type (see `hooks.TipoViagemHandler`); none by default."""
     handler = hooks.tipos_de_viagem.get(tipo)
-    if handler is None or handler.validar_parametros_rota is None:
-        return {}
-    return handler.validar_parametros_rota(data, rota)
+    if handler is not None and handler.validar_parametros_rota is not None:
+        return handler.validar_parametros_rota(data, rota)
+    for campo in PARAMETROS_DE_PLUGIN:
+        # Create ignores explicit nulls (the schema's load_default); update sees only sent keys.
+        if rota is None:
+            informado = data.get(campo) is not None
+        else:
+            informado = campo in data
+        if informado:
+            raise ValidationError("Parâmetros de buffer não se aplicam a este tipo de rota")
+    return {}
 
 
 def _existe_viagem_ativa(rota_ids: list) -> bool:

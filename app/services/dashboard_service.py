@@ -168,10 +168,9 @@ def obter_telemetria_viagem(gestor_id: str, viagem_id: str) -> list[dict]:
 #
 # Decisions that apply to all indicators below:
 #
-# * Route scope. A trip reaches the circuit two ways: the on-demand round points
-#   straight to `rota_id`, the inherited scheduled trip via `horario_rota_id`.
-#   The dashboard covers both: the current operation is DRT, but the same base
-#   still holds scheduled trips, and a report ignoring them would under-report.
+# * Route scope. A trip reaches the circuit two ways: a trip of a route without a
+#   timetable points straight to `rota_id`, the inherited scheduled trip via `horario_rota_id`.
+#   The dashboard covers both, so no route type is under-reported.
 # * Period. `Viagem.data` is a `DATE`; both bounds are inclusive, compared as
 #   calendar dates, with no time zone involved.
 # * Anonymization (RF-20). Nothing here touches `Aluno`/`User`: `alunos_confirmados`
@@ -480,7 +479,7 @@ def exportar_indicadores_csv(gestor_id: str, inicio: date, fim: date) -> str:
             [[chave, valor] for chave, valor in dados["ipk"].items()],
         ),
     ]
-    # Only present when the on-demand module registered it.
+    # Only present when a plugin registers it.
     if "negacoes_por_ponto" in dados:
         negacoes: list[list] = []
         for item in dados["negacoes_por_ponto"]:
@@ -502,14 +501,14 @@ def listar_ausencias(gestor_id: str, inicio: date, fim: date, page: int, per_pag
 
     Derived, not stored: a no-show is an `alunos_confirmados` row still confirmed
     but not boarded on a finished trip. A dropout is `alunos_confirmados.desistencia_em`
-    on a fixed trip, or a DESISTENCIA request (RF-19) on an on-demand one; both clear
+    on a fixed trip, or a row from a plugin `dropout_sources` entry; both clear
     `confirmacao`, so nobody is listed twice.
     Unlike the RF-21 indicators this list names students, so it is manager only.
 
     `registrado_em` never moves after the fact: the trip's end for a no-show and the
-    dropout time for a dropout (`desistencia_em`, or the request's `cancelada_em`, never
-    its `created_at`), falling back to the scheduled departure in local time
-    (the trip date at 00:00 for on-demand trips), which is never null.
+    dropout time for a dropout (`desistencia_em`, or the source's `registrado_em`),
+    falling back to the scheduled departure in local time
+    (the trip date at 00:00 for trips without a timetable), which is never null.
     """
     gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem visualizar ausências")
     organizacao_id = gestor.organizacao_id
