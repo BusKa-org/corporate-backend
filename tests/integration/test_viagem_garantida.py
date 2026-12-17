@@ -178,7 +178,7 @@ def test_garantida_sem_horario_finaliza_e_cancela_com_tickets_ativos(
     janela,
     relogio,
 ):
-    """Sem horario, o código de tickets não quebra (custo padrão 1)."""
+    """With no schedule, the ticket code does not break (default cost 1)."""
     p1, _, p3, _ = pontos_circuito
     _com_politica_de_tickets(_db, organizacao)
     viagem_id = _criar(gestor, rota_sob_demanda, motorista).get_json()["id"]
