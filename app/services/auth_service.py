@@ -92,7 +92,6 @@ def login_user(data: dict[str, Any]) -> dict[str, Any]:
         logger.warning(f"Failed login attempt for user {user.id}: invalid password")
         raise UnauthorizedError("Credenciais inválidas")
 
-    # Block disabled accounts
     if hasattr(user, "status") and user.status == UserStatus.DISABLED:
         audit_logger.log_auth(
             action="login_attempt",
@@ -233,7 +232,6 @@ def register_user(data: dict[str, Any]) -> User:
 
 
 def _enviar_email_de_recuperacao(user: User, link: str, expires_at: datetime) -> None:
-    # Core builds <base>/redefinir-senha/<token>; the corporate frontend reads ?token=.
     base, token = link.rsplit("/", 1)
     link = f"{base}?token={token}"
     subject = "Recuperação de senha - BusKá"

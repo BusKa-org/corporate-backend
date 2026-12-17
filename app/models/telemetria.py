@@ -46,8 +46,6 @@ class TelemetriaVeiculo(db.Model):
     viagem = relationship("Viagem")
 
     __table_args__ = (
-        # Natural key of the sample. It makes resending a batch safe even when two
-        # identical requests arrive at the same time; dedup by query alone does not.
         db.UniqueConstraint("veiculo_id", "timestamp", name="uq_telemetria_veiculo_timestamp"),
         db.Index("idx_telemetria_veiculo_ts", "veiculo_id", "timestamp"),
         db.CheckConstraint(

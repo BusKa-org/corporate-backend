@@ -17,8 +17,6 @@ def limite_da_config(chave: str, minimo: int = 0):
     return validar
 
 
-# Bounds keep the values inside Postgres Integer and inside datetime arithmetic.
-# The service still rejects zero where a rule needs a positive number.
 QUANTIDADE = limite_da_config("TICKET_QUANTIDADE_MAX")
 HORAS = limite_da_config("TICKET_HORAS_MAX")
 MINUTOS = limite_da_config("TICKET_MINUTOS_MAX")

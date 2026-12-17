@@ -72,7 +72,6 @@ def consumo_por_politica(
     gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem ver o consumo de tickets")
     _validar_periodo(de, ate)
 
-    # The period goes in the join condition, so a policy with no movement still shows as zero.
     condicao_do_join = MovimentoTicket.politica_id == PoliticaTicket.id
     for condicao in _condicao_do_periodo(de, ate):
         condicao_do_join = condicao_do_join & condicao

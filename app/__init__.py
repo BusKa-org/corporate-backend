@@ -58,8 +58,6 @@ logger = logging.getLogger(__name__)
 def create_app(
     *,
     config_overrides: dict[str, Any] | None = None,
-    # `plugins=None` (default) discovers via entry points; `plugins=[]` disables
-    # discovery entirely — see the registration loop below for the contract.
     plugins: list[Callable[[Flask, Api], None]] | None = None,
 ) -> Flask:
     load_dotenv()
@@ -70,8 +68,6 @@ def create_app(
     init_firebase(settings)
     app.extensions["osrm"] = OsrmClient(settings)
 
-    # Also sets PROPAGATE_EXCEPTIONS, without which flask-restx turns every business
-    # error (400, 401, 403, 404) into its own 500.
     configure_base(app, settings)
     app.config["MAIL_TIMEOUT_SECONDS"] = settings.MAIL_TIMEOUT_SECONDS
     app.config["APP_DOWNLOAD_URL"] = settings.APP_DOWNLOAD_URL
@@ -128,12 +124,10 @@ def create_app(
         },
     )
 
-    # JWT goes in the Authorization header only, so no CSRF header is needed.
     init_cors(
         app,
         settings,
         allow_headers=["Content-Type", "Authorization"],
-        # Without this the browser hides from the frontend how long until the 429 clears.
         expose_headers=[
             "Retry-After",
             "X-RateLimit-Limit",
@@ -146,14 +140,12 @@ def create_app(
     jwt.init_app(app)
     limiter.init_app(app)
 
-    # An overridden DB URI (embedding host, test harness) must move the job store with it.
     if not os.getenv("SCHEDULER_JOBSTORE_URL"):
         settings.SCHEDULER_JOBSTORE_URL = app.config["SQLALCHEMY_DATABASE_URI"]
     init_scheduler(
         app, scheduler, settings=settings, register_jobs=partial(registrar_jobs, app.config)
     )
 
-    # Swagger UI at /docs needs the inline scripts/styles and the unpkg/tile sources.
     setup_security_headers(
         app,
         allow_unsafe_inline_scripts=True,
@@ -231,7 +223,6 @@ Inclua o header: `Authorization: Bearer <seu_token>`
     api.add_namespace(parametros_operacao_ns, path="/v1/parametros-operacao")
     api.add_namespace(projetos_ns, path="/v1/projetos")
 
-    # Client-specific extensions — see `plugins` param contract on the signature.
     for register in discover_plugins("mebuska.plugins") if plugins is None else plugins:
         register(app, api)
 

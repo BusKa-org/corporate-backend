@@ -77,7 +77,6 @@ class Viagem(db.Model):
 
     @property
     def rota_efetiva(self) -> "Rota | None":
-        # On-demand trips have no horario_rota; older fixed trips may lack rota_id.
         if self.rota is not None:
             return self.rota
         if self.horario_rota is not None:

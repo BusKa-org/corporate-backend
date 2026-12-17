@@ -22,10 +22,8 @@ def avisar_tickets_recarregados(app):
     with app.app_context():
         agora = datetime.now(UTC)
 
-        # Keyset pages: rows still at zero must not block the next ones.
         ultima_chave = None
         while True:
-            # skip_locked: someone confirming a trip right now waits for the next run.
             consulta = SaldoTicket.query.filter(SaldoTicket.aguardando_aviso.is_(True))
             if ultima_chave is not None:
                 consulta = consulta.filter(

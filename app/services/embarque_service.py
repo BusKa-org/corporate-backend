@@ -363,7 +363,6 @@ def _registrar_embarque(registro: AlunosConfirmados, momento: datetime) -> dict[
     registro.embarcou = True
     registro.embarcado_em = momento
 
-    # The credential is single use, even when boarding was manual.
     credenciais = CredencialEmbarque.query.filter_by(
         viagem_id=registro.viagem_id, aluno_id=registro.aluno_id
     ).all()
@@ -420,7 +419,6 @@ def _embarque_por_qr(
 
     registro = _conferir(registro, credencial, ponto_esperado)
 
-    # Without a photo there is nothing to check: the QR alone boards no one.
     if _foto(registro)["sem_foto"]:
         raise EmbarqueRecusado(
             "Aluno sem foto cadastrada: embarque só pela lista do ponto, no fallback manual",
@@ -589,8 +587,6 @@ def _embarque_manual(
     resultado = _registrar_embarque(registro, momento)
     resultado.update(_foto(registro))
 
-    # shortcut: "boarded manually" lives in an incident instead of a new column,
-    # move it to a column if the dashboard needs to count it.
     conferencia = "sem foto cadastrada" if resultado["sem_foto"] else "foto da lista do ponto"
     _ocorrencia(
         viagem,
@@ -687,7 +683,6 @@ def _aplicar_evento(
             evento.get("qr_token") or "", viagem, momento, conferir_codigo=False
         )
         registro = _travar_registro(viagem.id, credencial.aluno_id)
-        # Again after the lock: the same queue resent in parallel may have saved the rejection.
         if db.session.get(Ocorrencia, ocorrencia_id):
             return "ja_aplicado"
         if registro is None:
@@ -695,8 +690,6 @@ def _aplicar_evento(
                 "Passageiro não consta na lista de embarque desta viagem",
                 "PASSAGEIRO_NAO_PREVISTO",
             )
-        # No `_conferir`: the real passenger's manual boarding may come first, and the
-        # rejection still needs to reach the manager and close the QR.
         _registrar_recusa(
             viagem,
             registro,
@@ -750,8 +743,6 @@ def _aplicar_posicao(viagem: Viagem, evento: dict[str, Any], momento: datetime) 
     if latitude is None or longitude is None:
         raise ValidationError("Evento de posição sem coordenadas")
 
-    # Lock the trip: the same queue resent in parallel neither saves the trail twice
-    # nor replaces the current position with an older one.
     db.session.query(Viagem).filter(Viagem.id == viagem.id).with_for_update(
         key_share=True
     ).populate_existing().one()
@@ -770,8 +761,6 @@ def _aplicar_posicao(viagem: Viagem, evento: dict[str, Any], momento: datetime) 
         )
     )
 
-    # The vehicle's current position is the latest by event timestamp, not the
-    # last to arrive: the offline queue comes out of order.
     if viagem.motorista_gps_hora is None or viagem.motorista_gps_hora < momento:
         viagem.motorista_lat = latitude
         viagem.motorista_lon = longitude

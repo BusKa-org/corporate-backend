@@ -22,7 +22,6 @@ logger = logging.getLogger(__name__)
 
 def _notificacoes() -> NotificationService:
     sender = FcmPushSender(current_app.config["PUSH_DATA_TTL_SECONDS"])
-    # db.session() is the real Session: the scoped proxy lacks get_nested_transaction().
     return NotificationService(db.session(), Notificacao, sender)
 
 
@@ -93,7 +92,6 @@ class NotificacaoService:
 
     @staticmethod
     def _criar_notificacao_interna(usuario_id: str, titulo: str, mensagem: str) -> Notificacao:
-        # The push goes out only after the caller commits; a rollback drops it.
         usuario = db.session.get(User, usuario_id)
         fcm_token = usuario.fcm_token if usuario else None
         nova: Notificacao = _notificacoes().create(usuario_id, titulo, mensagem, fcm_token)
@@ -118,7 +116,6 @@ class NotificacaoService:
         if not titulo or not mensagem:
             raise ValidationError("Título e mensagem são obrigatórios.")
 
-        # rota_id + viagem_id would let a motorista reach a whole route through its own trip.
         if (destinatario_id and (rota_id or viagem_id)) or (rota_id and viagem_id):
             raise ValidationError(
                 "Informe apenas um destino: rota_id, viagem_id ou destinatario_id."

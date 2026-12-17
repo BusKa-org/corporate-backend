@@ -102,7 +102,6 @@ class MovimentoTicket(db.Model):
     usuario_id = db.Column(
         UUID(as_uuid=True), db.ForeignKey("aluno.usuario_id", ondelete="CASCADE"), nullable=False
     )
-    # RESTRICT: a policy with history is never deleted, it ends with `vigencia_fim`.
     politica_id = db.Column(
         UUID(as_uuid=True), db.ForeignKey("politica_ticket.id", ondelete="RESTRICT"), nullable=False
     )

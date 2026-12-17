@@ -120,7 +120,6 @@ class LocalizacaoRequestSchema(BaseSchema):
 class ViagemListQuerySchema(PaginacaoQuerySchema):
     """GET /viagens?data_inicio=...&status=..."""
 
-    # NOTE: these are query params, so everything comes as string.
     data_inicio = DateISOField(required=False, allow_none=True)
     data_fim = DateISOField(required=False, allow_none=True)
 
@@ -278,7 +277,6 @@ class ViagemAgendaAlunoResponseSchema(BaseSchema):
     rota_nome = fields.Method("get_rota_nome")
     status_confirmacao = fields.Method("get_status_confirmacao")
     ponto_embarque_id = fields.Method("get_ponto_embarque_id")
-    # Trip status and capacity — exposed so students can see bus occupancy
     status_viagem = fields.Method("get_status_viagem")
     alunos_confirmados_count = fields.Method("get_alunos_confirmados_count")
     total_alunos = fields.Method("get_total_alunos")
@@ -303,8 +301,6 @@ class ViagemAgendaAlunoResponseSchema(BaseSchema):
         return 0
 
     def _find_confirmacao(self, obj):
-        # alunos_confirmados is pre-filtered to the requesting aluno by the
-        # service query (contains_eager + outerjoin condition on aluno_id).
         records = obj.alunos_confirmados or []
         return records[0] if records else None
 

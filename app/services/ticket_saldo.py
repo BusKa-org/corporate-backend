@@ -48,7 +48,6 @@ def _fim_da_janela(politica, inicio: datetime) -> datetime:
     if politica.janela == JanelaCota.SEMANA:
         return inicio + timedelta(days=7)
     if politica.janela == JanelaCota.MES:
-        # Day 28 + 4 days always lands in the next month.
         proximo_mes = inicio.replace(day=28) + timedelta(days=4)
         return proximo_mes.replace(day=1)
     return inicio + timedelta(hours=politica.janela_horas)
@@ -62,12 +61,11 @@ def _recarregar(politica, quantidade: int, referencia_em: datetime, agora: datet
     if politica.recarga_dias_semana is not None and len(politica.recarga_dias_semana) == 0:
         return quantidade, referencia_em
     if quantidade >= teto:
-        # Full. The clock restarts when the first ticket is spent (the spender moves the reference).
         return quantidade, referencia_em
 
     intervalo = timedelta(minutes=politica.recarga_intervalo_minutos)
     passos = max((agora - referencia_em) // intervalo, 0)
-    faltam = -(-(teto - quantidade) // politica.recarga_quantidade)  # refills until full
+    faltam = -(-(teto - quantidade) // politica.recarga_quantidade)
     if politica.recarga_dias_semana is None:
         usados = min(passos, faltam)
         return (

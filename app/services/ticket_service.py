@@ -134,7 +134,7 @@ def _saldo_atual(usuario_id, politica: PoliticaTicket, agora: datetime) -> Saldo
     saldo = db.session.get(
         SaldoTicket, (usuario_id, politica.id), with_for_update=True, populate_existing=True
     )
-    assert saldo is not None  # just inserted, or already there
+    assert saldo is not None
 
     quantidade, referencia_em = calcular_saldo(
         politica, saldo.quantidade, saldo.referencia_em, agora
@@ -181,7 +181,6 @@ def _tirar(saldo: SaldoTicket, politica: PoliticaTicket, quantidade: int, agora:
     saldo.bonus -= do_bonus
     saldo.quantidade -= tirado - do_bonus
 
-    # The refill clock restarts when the first ticket leaves a full balance.
     if estava_cheio and saldo.quantidade < politica.teto:
         saldo.referencia_em = agora
     return tirado
@@ -192,7 +191,6 @@ def cobrar_confirmacao(aluno, viagem, horario, registro: AlunosConfirmados, agor
     db.session.flush()
     db.session.refresh(registro, with_for_update=True)
     if registro.politica_ticket_id is not None or registro.confirmacao:
-        # Already paid, or confirmed before any policy existed: confirming again charges nothing.
         return
 
     politica = escolher_politica(aluno, viagem, horario)
@@ -267,10 +265,8 @@ def devolver_tickets(
     if not manter_vinculo:
         registro.politica_ticket_id = None
     registro.tickets_gastos = 0
-    # ILIMITADO (policy changed after the charge) has no cap and no balance.
     if politica is None or politica.tipo == TipoPoliticaTicket.ILIMITADO or gastos == 0:
         return
-    # COTA: a ticket from a past window is not refunded, or it would become a permanent bonus.
     if politica.tipo == TipoPoliticaTicket.COTA and not _cobrado_na_janela_atual(
         registro, politica, viagem, agora
     ):
@@ -581,7 +577,6 @@ def apagar_politica(gestor_id: str, politica_id: str) -> None:
     if com_historico is not None:
         raise ConflictError("Política com histórico não se apaga. Encerre com vigencia_fim")
 
-    # A charge landing after the check above makes the FK fail; transactional() maps it to 409.
     with transactional():
         db.session.delete(politica)
 
@@ -722,7 +717,6 @@ def conceder_tickets(gestor_id: str, dados: dict[str, Any]) -> dict[str, Any]:
                 )
             )
 
-    # After the commit, so the saldo locks are not held while notifying.
     for destinatario in destinatarios:
         avisar_passageiro(
             destinatario,
