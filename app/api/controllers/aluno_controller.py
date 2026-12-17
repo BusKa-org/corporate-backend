@@ -99,7 +99,10 @@ class AlunoListResource(Resource):
         user_id = get_jwt_identity()
         filtros = user_status_query_schema.load(request.args.to_dict())
         alunos = aluno_service.list_alunos_gestor(
-            user_id, status=filtros["status"], projeto_id=request.args.get("projeto_id")
+            user_id,
+            status=filtros["status"],
+            projeto_id=request.args.get("projeto_id"),
+            args=request.args,
         )
         return (
             aluno_list_response_schema.dump(
