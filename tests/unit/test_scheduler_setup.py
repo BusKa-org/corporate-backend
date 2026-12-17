@@ -99,3 +99,40 @@ def test_compose_de_producao_tem_servico_scheduler():
 
     assert "buska_scheduler" in texto
     assert "app.scheduler_main" in texto
+
+
+def _job_qualquer():
+    pass
+
+
+def test_job_store_descarta_linha_com_func_que_nao_importa_mais(tmp_path):
+    """A job that moved out of the product leaves a row whose func no longer imports.
+
+    APScheduler logs it and deletes the row on the next read; the scheduler does not crash.
+    """
+    import pickle
+
+    from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
+    from apscheduler.schedulers.background import BackgroundScheduler
+    from sqlalchemy import select
+
+    store = SQLAlchemyJobStore(url=f"sqlite:///{tmp_path / 'jobs.db'}")
+    scheduler = BackgroundScheduler(jobstores={"default": store})
+    scheduler.start(paused=True)
+    try:
+        scheduler.add_job(_job_qualquer, "interval", id="vivo", minutes=1)
+        scheduler.add_job(_job_qualquer, "interval", id="velho", minutes=1)
+        estado = store.lookup_job("velho").__getstate__()
+        estado["func"] = "app.tasks.nao_existe:job_removido"
+        with store.engine.begin() as conn:
+            conn.execute(
+                store.jobs_t.update()
+                .where(store.jobs_t.c.id == "velho")
+                .values(job_state=pickle.dumps(estado))
+            )
+
+        assert [job.id for job in scheduler.get_jobs()] == ["vivo"]
+        with store.engine.begin() as conn:
+            assert conn.execute(select(store.jobs_t.c.id)).scalars().all() == ["vivo"]
+    finally:
+        scheduler.shutdown(wait=False)
