@@ -119,7 +119,6 @@ def escolher_politica(aluno, viagem, horario) -> PoliticaTicket | None:
 
 def _saldo_atual(usuario_id, politica: PoliticaTicket, agora: datetime) -> SaldoTicket:
     """Balance row locked for writing, with the refill or window already applied."""
-    # Insert-if-missing first, so two first-time spends never both insert the same key.
     db.session.execute(
         insert(SaldoTicket)
         .values(
@@ -190,7 +189,6 @@ def _tirar(saldo: SaldoTicket, politica: PoliticaTicket, quantidade: int, agora:
 
 def cobrar_confirmacao(aluno, viagem, horario, registro: AlunosConfirmados, agora: datetime):
     """Spends the trip's tickets. With no applicable policy, charges nothing."""
-    # Lock the record so two concurrent confirms cannot both charge.
     db.session.flush()
     db.session.refresh(registro, with_for_update=True)
     if registro.politica_ticket_id is not None or registro.confirmacao:
@@ -220,7 +218,6 @@ def cobrar_confirmacao(aluno, viagem, horario, registro: AlunosConfirmados, agor
     registrar_movimento(aluno.usuario_id, politica.id, viagem.id, TipoMovimentoTicket.GASTO, custo)
 
     if saldo.quantidade + saldo.bonus == 0:
-        # The refill task notifies when tickets are back.
         saldo.aguardando_aviso = _recarrega(politica)
         avisar_passageiro(
             aluno.usuario_id,

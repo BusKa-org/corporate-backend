@@ -85,7 +85,6 @@ def juntar_rota(query):
 
 def _exigir_viagem_da_organizacao(viagem: Viagem, user: User) -> None:
     """Raise NotFoundError unless the trip's route belongs to the user's organização."""
-    # 404, not 403, so trip ids do not leak across tenants.
     rota = viagem.rota_efetiva
     if rota is None or rota.organizacao_id != user.organizacao_id:
         raise NotFoundError("Viagem não encontrada")
@@ -957,8 +956,6 @@ def _exigir_agendada_para_iniciar(viagem: Viagem) -> None:
 
 def _travar_rota_e_veiculo_para_iniciar(viagem: Viagem) -> None:
     _exigir_agendada_para_iniciar(viagem)
-    # Route before trip, as in update_rota: a past AGENDADA trip does not block a
-    # switch-off, so the start itself must see it.
     rota = viagem.rota_efetiva
     if rota is not None:
         travar_e_reler_rota(rota)
@@ -976,8 +973,6 @@ def _iniciar(viagem: Viagem) -> None:
         if buscar_viagem_ativa_do_veiculo(viagem.veiculo_id) is not None:
             raise ConflictError("O veículo já está em outra viagem ou rodada sob demanda")
     agora = _agora()
-    # Lock the usuario row too, as exigir_motorista_ativo does, so a concurrent
-    # deactivation either sees this trip or wins.
     lock_rows(db.session, (User.id, viagem.motorista_id))
     motorista = (
         db.session.query(Motorista)
@@ -1049,8 +1044,6 @@ def controlar_viagem(user_id: str, viagem_id: str, data: dict[str, Any]) -> Viag
     with transactional():
         if acao == "INICIAR":
             _travar_rota_e_veiculo_para_iniciar(viagem)
-        # Lock the trip until commit: the driver and a gestor may act on it at the same
-        # time (start, finish or cancel), and the second one must see the updated state.
         viagem = _travar_viagem(viagem.id)
         if acao == "INICIAR":
             _iniciar(viagem)

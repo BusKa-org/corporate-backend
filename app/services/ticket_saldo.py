@@ -9,8 +9,6 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from app.models.enum import JanelaCota, TipoPoliticaTicket
 
-# shortcut: Fortaleza fixed at UTC-3 (no DST since 2019), switch to zoneinfo
-# if the platform starts serving another time zone.
 FUSO = timezone(timedelta(hours=-3))
 
 
@@ -77,7 +75,6 @@ def _recarregar(politica, quantidade: int, referencia_em: datetime, agora: datet
             referencia_em + usados * intervalo,
         )
 
-    # The weekday pattern repeats every `periodo` steps: skip whole periods, walk the rest.
     periodo, permitidos = _periodo(politica, intervalo, referencia_em)
     pulos = passos // periodo
     if permitidos:

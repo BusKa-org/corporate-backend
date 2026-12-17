@@ -43,7 +43,6 @@ def _exigir_remetente(user: User, viagem_id: str | None) -> None:
 
 def _destinatario_individual(user: User, destinatario_id: str) -> set:
     destinatario = db.session.get(User, validate_uuid(destinatario_id, "destinatario_id"))
-    # One 404 for missing, deleted or other-org users, so ids do not leak across tenants.
     if (
         not destinatario
         or destinatario.organizacao_id != user.organizacao_id
