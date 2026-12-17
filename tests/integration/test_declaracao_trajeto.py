@@ -14,7 +14,7 @@ from app.models.viagem import AlunosConfirmados, SolicitacaoViagem
 from app.services import buffer_service, capacidade_service
 from app.services.consentimento_service import VERSAO_TERMO_VIGENTE
 from app.services.notificacao_service import NotificacaoService
-from tests.conftest import Actor, AuthenticatedClient
+from tests.conftest import Actor, AuthenticatedClient, reservar_trajeto
 from tests.factories.user_factory import AlunoFactory
 from tests.factories.viagem_factory import SolicitacaoViagemFactory
 
@@ -124,10 +124,12 @@ def test_cancelar_durante_o_buffer_devolve_o_trecho(buffer, aluno, pontos_circui
 
 
 def test_desistir_depois_da_partida_tira_da_lista_de_embarque(
-    _db, buffer, aluno, motorista, pontos_circuito
+    client, app, _db, buffer, aluno, motorista, organizacao, pontos_circuito
 ):
-    p1, _, p3, _ = pontos_circuito
+    p1, _, p3, p4 = pontos_circuito
     assert _declarar(aluno, buffer, p1, p3).status_code == 200
+    outro = _passageiro(client, app, _db, organizacao)
+    reservar_trajeto(_db, buffer, outro.user.id, p3.id, p4.id)
     buffer.buffer_fim = buffer.buffer_fim - timedelta(minutes=10)
     _db.session.commit()
     buffer_service.fechar_buffers_expirados()

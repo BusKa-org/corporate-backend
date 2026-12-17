@@ -361,6 +361,7 @@ def cancelar_na_viagem_travada(aluno: Aluno, viagem: Viagem) -> SolicitacaoViage
         if passageiro:
             passageiro.confirmacao = False
         viagens_service.notificar_desistencia_ao_motorista(viagem, aluno)
+        cancelar_se_sem_passageiros(viagem)
         return solicitacao
 
     if viagem.status not in (StatusViagem.SOLICITADA, StatusViagem.BUFFER_ABERTO):
@@ -373,22 +374,33 @@ def cancelar_na_viagem_travada(aluno: Aluno, viagem: Viagem) -> SolicitacaoViage
     solicitacao.status = StatusSolicitacao.CANCELADA
     db.session.flush()
 
-    if viagem.status == StatusViagem.SOLICITADA and not viagem.garantida:
-        restantes = (
-            db.session.query(SolicitacaoViagem.id)
-            .filter_by(viagem_id=viagem.id, status=StatusSolicitacao.ATIVA)
-            .count()
-        )
-        if restantes == 0:
-            viagem.status = StatusViagem.CANCELADA
-            if viagem.motorista_id:
-                NotificacaoService._criar_notificacao_interna(
-                    usuario_id=viagem.motorista_id,
-                    titulo="Solicitação de viagem cancelada",
-                    mensagem="Todos os passageiros cancelaram a solicitação. A viagem foi cancelada.",
-                )
+    if viagem.status == StatusViagem.SOLICITADA:
+        cancelar_se_sem_passageiros(viagem)
 
     return solicitacao
+
+
+def cancelar_se_sem_passageiros(viagem: Viagem) -> bool:
+    """Cancel the trip, without commit, when no active request is left, and tell the driver.
+
+    Applies to gestor trips too: `garantida` only skips the minimum while someone is left.
+    """
+    restantes = (
+        db.session.query(SolicitacaoViagem.id)
+        .filter_by(viagem_id=viagem.id, status=StatusSolicitacao.ATIVA)
+        .count()
+    )
+    if restantes > 0:
+        return False
+
+    viagens_service.marcar_cancelada(viagem)
+    if viagem.motorista_id:
+        NotificacaoService._criar_notificacao_interna(
+            usuario_id=viagem.motorista_id,
+            titulo="Viagem cancelada",
+            mensagem="Nenhum passageiro restou na viagem, que foi cancelada. O veículo volta a ficar ocioso.",
+        )
+    return True
 
 
 def declarar_trajeto(user_id: str, viagem_id: str, data: dict) -> SolicitacaoViagem:

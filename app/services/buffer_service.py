@@ -13,6 +13,7 @@ from app.services import (
     consentimento_service,
     embarque_service,
     parametros_operacao_service,
+    solicitacoes_service,
     viagens_service,
 )
 from app.services.notificacao_service import NotificacaoService
@@ -199,6 +200,9 @@ def fechar_buffers_expirados() -> int:
                     f"mínimo de {parametros.minimo_alunos}. O veículo volta a ficar ocioso."
                 ),
             )
+            continue
+
+        if solicitacoes_service.cancelar_se_sem_passageiros(viagem):
             continue
 
         colocar_em_rota(viagem, fim, declaradas)
