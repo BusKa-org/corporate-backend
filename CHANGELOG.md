@@ -183,6 +183,21 @@ All notable changes to this project will be documented in this file.
 - Student projects (`/v1/projetos`, `PUT /v1/alunos/<id>/projeto`, `GET /v1/alunos/?projeto_id=`
   and `projeto_id`/`projeto` in the aluno responses) moved to the PaqTcPB plugin, under
   `/v1/paqtcpb/`. The `projeto` table and `aluno.projeto_id` stay in the database untouched.
+- The on-demand model (ride requests, buffer window, start deadline, guaranteed trip,
+  availability windows, per-segment capacity) left the product; it is ported to the PaqTcPB
+  plugin, which keeps the same paths. Removed routes: `POST /v1/rotas/<id>/solicitacoes`,
+  `GET /v1/rotas/<id>/viagem-ativa`, `POST /v1/viagens/<id>/declaracao`,
+  `DELETE /v1/viagens/<id>/solicitacao`, `POST /v1/viagens/<id>/iniciar-percurso`,
+  `GET`/`POST /v1/onibus/<id>/janelas` and `DELETE /v1/onibus/<id>/janelas/<janela_id>`;
+  the `job_fechar_buffers` and `job_prazo_inicio` jobs; the settings
+  `JOB_BUFFER_INTERVALO_SEGUNDOS`, `JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS`,
+  `ROTA_BUFFER_MINUTOS_PADRAO` and `ROTA_PRAZO_INICIO_MINUTOS_PADRAO`
+  (`ROTA_*_MAX` stay: they bound the route columns). Without the plugin, creating a
+  `SOB_DEMANDA` route returns 400 and `negacoes_por_ponto` is absent from
+  `/v1/dashboard/indicadores`. The `solicitacao_viagem` and `janela_disponibilidade` tables
+  and the columns `rota.buffer_minutos`, `rota.prazo_inicio_minutos`, `viagem.buffer_fim`,
+  `viagem.garantida` and `viagem.aviso_prazo_enviado` stay in the database untouched; deploy
+  the plugin together with this change.
 
 ### Fixed
 - A driver or vehicle is no longer booked on two trips that overlap in time (RF-05): a trip

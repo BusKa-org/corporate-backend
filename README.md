@@ -167,11 +167,8 @@ Variables). An unset variable is left out, so the default applies:
 |----------|---------|
 | `MAIL_SENDER_NAME` | `BusKá` (e-mail `From` display name) |
 | `TIMEZONE` | `America/Sao_Paulo` |
-| `ROTA_BUFFER_MINUTOS_PADRAO` / `ROTA_BUFFER_MINUTOS_MAX` | `5` / `30` |
-| `ROTA_PRAZO_INICIO_MINUTOS_PADRAO` / `ROTA_PRAZO_INICIO_MINUTOS_MAX` | `10` / `120` |
-
-Lowering a `MAX` below its `PADRAO` requires setting the `PADRAO` too, or the API
-refuses to start.
+| `ROTA_BUFFER_MINUTOS_MAX` | `30` |
+| `ROTA_PRAZO_INICIO_MINUTOS_MAX` | `120` |
 
 ## 📚 Documentation
 

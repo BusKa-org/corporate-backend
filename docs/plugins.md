@@ -81,6 +81,12 @@ Product-owned prefixes you must never register under: `/v1/auth`, `/v1/users`,
 `/v1/routing`, `/v1/viagens`, `/v1/instituicoes`, `/v1/alunos`,
 `/v1/ocorrencias`, `/v1/dashboard`, `/v1/embarque`, `/v1/telemetria`.
 
+One exception: the PaqTcPB plugin keeps the paths the on-demand model had while it
+lived in the product (`/v1/rotas/<id>/solicitacoes`, `/v1/rotas/<id>/viagem-ativa`,
+`/v1/viagens/<id>/declaracao`, `/v1/viagens/<id>/solicitacao`,
+`/v1/viagens/<id>/iniciar-percurso`, `/v1/onibus/<id>/janelas...`), so released apps
+keep working. The product no longer serves them; do not reuse them in the product.
+
 ### If a route should not be client-specific
 
 Then it is not a plugin. A capability the *next* corporate client would also
@@ -143,7 +149,7 @@ returns. Never redefine or alter a product table from a plugin.
 
 ## Operation parameters
 
-The on-demand engine reads, per organization, the minimum riders, the pause between
+A route-type plugin (the on-demand engine) reads, per organization, the minimum riders, the pause between
 trips and the driver lead time through `app.services.parametros_operacao_service`.
 Without a plugin every organization gets the `OPERACAO_*_PADRAO` settings. A plugin
 that stores them registers its own provider in `register()`:

@@ -705,23 +705,6 @@
       },
       "type": "object"
     },
-    "DeclaracaoTrajetoRequest": {
-      "properties": {
-        "ponto_destino_id": {
-          "description": "UUID do ponto de desembarque",
-          "type": "string"
-        },
-        "ponto_origem_id": {
-          "description": "UUID do ponto de embarque",
-          "type": "string"
-        }
-      },
-      "required": [
-        "ponto_destino_id",
-        "ponto_origem_id"
-      ],
-      "type": "object"
-    },
     "EmbarqueManualRequest": {
       "properties": {
         "aluno_id": {
@@ -1168,6 +1151,7 @@
           "type": "string"
         },
         "negacoes_por_ponto": {
+          "description": "Presente só quando um plugin registra o indicador",
           "items": {
             "$ref": "#/definitions/IndicadorNegacaoPorPonto"
           },
@@ -1394,109 +1378,6 @@
       },
       "type": "object"
     },
-    "JanelaCreateRequest": {
-      "properties": {
-        "dia": {
-          "description": "Dia da semana",
-          "enum": [
-            "SEG",
-            "TER",
-            "QUA",
-            "QUI",
-            "SEX",
-            "SAB",
-            "DOM"
-          ],
-          "example": "SEG",
-          "type": "string"
-        },
-        "hora_fim": {
-          "description": "Fim (HH:MM, exclusivo)",
-          "type": "string"
-        },
-        "hora_inicio": {
-          "description": "Início (HH:MM, hora local)",
-          "type": "string"
-        },
-        "motorista_id": {
-          "description": "UUID do motorista",
-          "type": "string"
-        }
-      },
-      "required": [
-        "dia",
-        "hora_fim",
-        "hora_inicio",
-        "motorista_id"
-      ],
-      "type": "object"
-    },
-    "JanelaHoje": {
-      "properties": {
-        "hora_fim": {
-          "example": "12:00",
-          "type": "string"
-        },
-        "hora_inicio": {
-          "example": "08:00",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "JanelaListResponse": {
-      "properties": {
-        "items": {
-          "items": {
-            "$ref": "#/definitions/JanelaResponse"
-          },
-          "type": "array"
-        },
-        "total": {
-          "description": "Total de janelas",
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "JanelaResponse": {
-      "properties": {
-        "created_at": {
-          "description": "Data de criação",
-          "format": "date-time",
-          "type": "string"
-        },
-        "dia": {
-          "description": "Dia da semana",
-          "type": "string"
-        },
-        "hora_fim": {
-          "description": "Fim (HH:MM)",
-          "type": "string"
-        },
-        "hora_inicio": {
-          "description": "Início (HH:MM)",
-          "type": "string"
-        },
-        "id": {
-          "description": "UUID da janela",
-          "type": "string"
-        },
-        "motorista_id": {
-          "description": "UUID do motorista",
-          "type": "string"
-        },
-        "motorista_nome": {
-          "description": "Nome do motorista",
-          "type": "string"
-        },
-        "onibus_id": {
-          "description": "UUID do ônibus",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
     "LocalizacaoAlunoResponse": {
       "properties": {
         "embarcou": {
@@ -1644,22 +1525,6 @@
         "viagens_finalizadas": {
           "description": "Viagens finalizadas no período",
           "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "MinhaSolicitacao": {
-      "properties": {
-        "id": {
-          "description": "UUID da solicitação ativa do aluno",
-          "type": "string"
-        },
-        "status": {
-          "enum": [
-            "ATIVA"
-          ],
-          "example": "ATIVA",
-          "type": "string"
         }
       },
       "type": "object"
@@ -2049,19 +1914,6 @@
         "sem_foto": {
           "description": "Aluno sem foto cadastrada",
           "type": "boolean"
-        }
-      },
-      "type": "object"
-    },
-    "PessoaResumo": {
-      "properties": {
-        "id": {
-          "description": "UUID",
-          "type": "string"
-        },
-        "nome": {
-          "description": "Nome",
-          "type": "string"
         }
       },
       "type": "object"
@@ -2839,84 +2691,10 @@
       },
       "type": "object"
     },
-    "RodadaAtivaResponse": {
-      "properties": {
-        "janelas_hoje": {
-          "items": {
-            "$ref": "#/definitions/JanelaHoje"
-          },
-          "type": "array"
-        },
-        "minha_solicitacao": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/MinhaSolicitacao"
-            }
-          ],
-          "description": "Só para aluno com solicitação ativa"
-        },
-        "viagem": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/RodadaViagem"
-            }
-          ],
-          "description": "null quando o veículo está ocioso"
-        }
-      },
-      "type": "object"
-    },
-    "RodadaViagem": {
-      "properties": {
-        "buffer_fim": {
-          "description": "Fim da janela de buffer, se aberta",
-          "format": "date-time",
-          "type": "string"
-        },
-        "created_at": {
-          "description": "Momento da primeira solicitação",
-          "format": "date-time",
-          "type": "string"
-        },
-        "id": {
-          "description": "UUID da viagem",
-          "type": "string"
-        },
-        "inicio_real": {
-          "description": "Início do percurso em rota",
-          "format": "date-time",
-          "type": "string"
-        },
-        "motorista": {
-          "$ref": "#/definitions/PessoaResumo"
-        },
-        "rota_id": {
-          "description": "UUID da rota",
-          "type": "string"
-        },
-        "segundos_restantes_buffer": {
-          "description": "Segundos até o fim do buffer pelo relógio do servidor; null fora do buffer",
-          "type": "integer"
-        },
-        "status": {
-          "enum": [
-            "SOLICITADA",
-            "BUFFER_ABERTO",
-            "EM_ANDAMENTO"
-          ],
-          "example": "SOLICITADA",
-          "type": "string"
-        },
-        "veiculo": {
-          "$ref": "#/definitions/VeiculoResumo"
-        }
-      },
-      "type": "object"
-    },
     "RotaCreateRequest": {
       "properties": {
         "buffer_minutos": {
-          "description": "SOB_DEMANDA: duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX), padrão ROTA_BUFFER_MINUTOS_PADRAO",
+          "description": "Duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX), se o tipo usar",
           "type": "integer"
         },
         "duracao_estimada_minutos": {
@@ -2946,7 +2724,7 @@
           "type": "array"
         },
         "prazo_inicio_minutos": {
-          "description": "SOB_DEMANDA: prazo do motorista para iniciar, em minutos (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX), padrão ROTA_PRAZO_INICIO_MINUTOS_PADRAO",
+          "description": "Prazo do motorista para iniciar, em minutos, se o tipo usar (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)",
           "type": "integer"
         },
         "tipo": {
@@ -2971,7 +2749,7 @@
     "RotaDetailResponse": {
       "properties": {
         "buffer_minutos": {
-          "description": "SOB_DEMANDA: duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX)",
+          "description": "Duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX), se o tipo usar",
           "type": "integer"
         },
         "duracao_estimada_minutos": {
@@ -3019,7 +2797,7 @@
           "type": "array"
         },
         "prazo_inicio_minutos": {
-          "description": "SOB_DEMANDA: prazo do motorista para iniciar, em minutos (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)",
+          "description": "Prazo do motorista para iniciar, em minutos, se o tipo usar (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)",
           "type": "integer"
         },
         "tipo": {
@@ -3151,7 +2929,7 @@
     "RotaResponse": {
       "properties": {
         "buffer_minutos": {
-          "description": "SOB_DEMANDA: duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX)",
+          "description": "Duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX), se o tipo usar",
           "type": "integer"
         },
         "duracao_estimada_minutos": {
@@ -3187,7 +2965,7 @@
           "type": "string"
         },
         "prazo_inicio_minutos": {
-          "description": "SOB_DEMANDA: prazo do motorista para iniciar, em minutos (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)",
+          "description": "Prazo do motorista para iniciar, em minutos, se o tipo usar (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)",
           "type": "integer"
         },
         "tipo": {
@@ -3208,7 +2986,7 @@
     "RotaUpdateRequest": {
       "properties": {
         "buffer_minutos": {
-          "description": "SOB_DEMANDA: duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX)",
+          "description": "Duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX), se o tipo usar",
           "type": "integer"
         },
         "duracao_estimada_minutos": {
@@ -3228,7 +3006,7 @@
           "type": "string"
         },
         "prazo_inicio_minutos": {
-          "description": "SOB_DEMANDA: prazo do motorista para iniciar, em minutos (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)",
+          "description": "Prazo do motorista para iniciar, em minutos, se o tipo usar (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)",
           "type": "integer"
         },
         "tipo": {
@@ -3399,85 +3177,6 @@
             "$ref": "#/definitions/ResultadoEvento"
           },
           "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "SolicitacaoResponse": {
-      "properties": {
-        "created_at": {
-          "description": "Momento da solicitação",
-          "format": "date-time",
-          "type": "string"
-        },
-        "declarada_em": {
-          "description": "Momento da declaração do trajeto",
-          "format": "date-time",
-          "type": "string"
-        },
-        "id": {
-          "description": "UUID da solicitação",
-          "type": "string"
-        },
-        "ponto_destino_id": {
-          "description": "Destino declarado (RF-13)",
-          "type": "string"
-        },
-        "ponto_embarque_id": {
-          "description": "Origem declarada (RF-13)",
-          "type": "string"
-        },
-        "status": {
-          "description": "Status da solicitação",
-          "enum": [
-            "ATIVA",
-            "CANCELADA",
-            "DESISTENCIA",
-            "NEGADA"
-          ],
-          "example": "ATIVA",
-          "type": "string"
-        },
-        "viagem": {
-          "$ref": "#/definitions/SolicitacaoViagemResumo"
-        },
-        "viagem_id": {
-          "description": "UUID da viagem",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "SolicitacaoViagemResumo": {
-      "properties": {
-        "buffer_fim": {
-          "description": "Fim da janela de buffer, se aberta",
-          "format": "date-time",
-          "type": "string"
-        },
-        "id": {
-          "description": "UUID da viagem",
-          "type": "string"
-        },
-        "motorista_id": {
-          "description": "UUID do motorista da janela",
-          "type": "string"
-        },
-        "rota_id": {
-          "description": "UUID da rota",
-          "type": "string"
-        },
-        "status": {
-          "description": "Status da viagem",
-          "enum": [
-            "SOLICITADA",
-            "BUFFER_ABERTO",
-            "EM_ANDAMENTO",
-            "FINALIZADA",
-            "CANCELADA"
-          ],
-          "example": "SOLICITADA",
-          "type": "string"
         }
       },
       "type": "object"
@@ -3919,23 +3618,6 @@
       },
       "type": "object"
     },
-    "VeiculoResumo": {
-      "properties": {
-        "id": {
-          "description": "UUID do veículo",
-          "type": "string"
-        },
-        "modelo": {
-          "description": "Modelo",
-          "type": "string"
-        },
-        "placa": {
-          "description": "Placa",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
     "ViagemAcaoRequest": {
       "properties": {
         "acao": {
@@ -3978,7 +3660,7 @@
           "type": "string"
         },
         "horario_saida": {
-          "description": "Horário; null em viagem sob demanda",
+          "description": "Horário; null em rota sem grade de horários",
           "type": "string"
         },
         "ponto_embarque_id": {
@@ -3994,7 +3676,7 @@
           "type": "string"
         },
         "sentido": {
-          "description": "Sentido; null em viagem sob demanda",
+          "description": "Sentido; null em rota sem grade de horários",
           "type": "string"
         },
         "status_confirmacao": {
@@ -4103,7 +3785,7 @@
           "type": "string"
         },
         "motorista_id": {
-          "description": "UUID do motorista; obrigatório em rota sob demanda (viagem garantida)",
+          "description": "UUID do motorista",
           "type": "string"
         },
         "rota_id": {
@@ -4175,7 +3857,7 @@
           "type": "integer"
         },
         "buffer_fim": {
-          "description": "Fim do buffer de embarque (sob demanda, BUFFER_ABERTO)",
+          "description": "Fim do buffer de embarque (status BUFFER_ABERTO)",
           "format": "date-time",
           "type": "string"
         },
@@ -4188,7 +3870,7 @@
           "type": "string"
         },
         "garantida": {
-          "description": "Viagem sob demanda criada pelo gestor, sem mínimo de alunos",
+          "description": "Viagem criada pelo gestor, sem mínimo de alunos",
           "type": "boolean"
         },
         "horario_fim": {
@@ -4197,7 +3879,7 @@
           "type": "string"
         },
         "horario_inicio": {
-          "description": "Horário de saída (HH:MM:SS); null em viagem sob demanda",
+          "description": "Horário de saída (HH:MM:SS); null em rota sem grade de horários",
           "type": "string"
         },
         "id": {
@@ -4236,7 +3918,7 @@
           "type": "string"
         },
         "tipo": {
-          "description": "Sentido (IDA/VOLTA); null em viagem sob demanda",
+          "description": "Sentido (IDA/VOLTA); null em rota sem grade de horários",
           "type": "string"
         },
         "total_alunos": {
@@ -6189,84 +5871,6 @@
         ]
       }
     },
-    "/v1/onibus/{id}/janelas": {
-      "get": {
-        "operationId": "list_janelas",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/JanelaListResponse"
-            }
-          }
-        },
-        "summary": "Lists the bus's availability windows",
-        "tags": [
-          "onibus"
-        ]
-      },
-      "parameters": [
-        {
-          "in": "path",
-          "name": "id",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "post": {
-        "operationId": "create_janela",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/JanelaCreateRequest"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Created",
-            "schema": {
-              "$ref": "#/definitions/JanelaResponse"
-            }
-          }
-        },
-        "summary": "Creates an availability window for the bus",
-        "tags": [
-          "onibus"
-        ]
-      }
-    },
-    "/v1/onibus/{id}/janelas/{janela_id}": {
-      "delete": {
-        "operationId": "delete_janela",
-        "responses": {
-          "200": {
-            "description": "Success"
-          }
-        },
-        "summary": "Removes an availability window",
-        "tags": [
-          "onibus"
-        ]
-      },
-      "parameters": [
-        {
-          "in": "path",
-          "name": "id",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "in": "path",
-          "name": "janela_id",
-          "required": true,
-          "type": "string"
-        }
-      ]
-    },
     "/v1/politicas-ticket": {
       "get": {
         "operationId": "listar_politicas_ticket",
@@ -6811,56 +6415,6 @@
         {
           "in": "path",
           "name": "ponto_id",
-          "required": true,
-          "type": "string"
-        }
-      ]
-    },
-    "/v1/rotas/{id}/solicitacoes": {
-      "parameters": [
-        {
-          "in": "path",
-          "name": "id",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "post": {
-        "operationId": "solicitar_viagem",
-        "responses": {
-          "201": {
-            "description": "Created",
-            "schema": {
-              "$ref": "#/definitions/SolicitacaoResponse"
-            }
-          }
-        },
-        "summary": "(Student) Requests the on-demand route's vehicle within the availability window",
-        "tags": [
-          "rotas"
-        ]
-      }
-    },
-    "/v1/rotas/{id}/viagem-ativa": {
-      "get": {
-        "operationId": "rodada_ativa",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/RodadaAtivaResponse"
-            }
-          }
-        },
-        "summary": "Active round of the on-demand route (viagem null when idle) and today's windows",
-        "tags": [
-          "rotas"
-        ]
-      },
-      "parameters": [
-        {
-          "in": "path",
-          "name": "id",
           "required": true,
           "type": "string"
         }
@@ -7910,72 +7464,6 @@
         ]
       }
     },
-    "/v1/viagens/{id}/declaracao": {
-      "parameters": [
-        {
-          "in": "path",
-          "name": "id",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "post": {
-        "operationId": "declarar_trajeto",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/DeclaracaoTrajetoRequest"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Trajeto aceito",
-            "schema": {
-              "$ref": "#/definitions/SolicitacaoResponse"
-            }
-          },
-          "400": {
-            "description": "Viagem fora do buffer ou pontos inválidos"
-          },
-          "409": {
-            "description": "Sem lugar no trecho"
-          }
-        },
-        "summary": "(Student) Declares origin and destination during the buffer (RF-13/RF-14)",
-        "tags": [
-          "viagens"
-        ]
-      }
-    },
-    "/v1/viagens/{id}/iniciar-percurso": {
-      "parameters": [
-        {
-          "in": "path",
-          "name": "id",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "post": {
-        "operationId": "iniciar_percurso",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/ViagemResponse"
-            }
-          }
-        },
-        "summary": "(Driver) Starts the on-demand route and opens the buffer window (RF-11)",
-        "tags": [
-          "viagens"
-        ]
-      }
-    },
     "/v1/viagens/{id}/localizacao": {
       "get": {
         "operationId": "obter_localizacao_onibus",
@@ -8046,32 +7534,6 @@
           }
         },
         "summary": "Lists all boarding stops available for this trip",
-        "tags": [
-          "viagens"
-        ]
-      },
-      "parameters": [
-        {
-          "in": "path",
-          "name": "id",
-          "required": true,
-          "type": "string"
-        }
-      ]
-    },
-    "/v1/viagens/{id}/solicitacao": {
-      "delete": {
-        "description": "After the route starts it becomes a dropout.",
-        "operationId": "cancelar_solicitacao",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/SolicitacaoResponse"
-            }
-          }
-        },
-        "summary": "(Student) Cancels their own request",
         "tags": [
           "viagens"
         ]
