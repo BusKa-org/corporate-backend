@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Release workflow (`.github/workflows/release.yml`): a `v*` tag builds the Nuitka-compiled
+  image with corporate-deploy's recipe, checks it holds no source and pushes it to
+  `ghcr.io/<owner>/corporate-backend:<tag>`. A manual run only builds and checks.
 - Initial codebase, copied from `municipal-backend` at `v1.2.0`.
   Shared foundation: authentication, users, fleet, geographic points,
   notifications, tracking, error handling, logging, Docker, CI.
