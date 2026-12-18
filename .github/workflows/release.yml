@@ -81,14 +81,18 @@ jobs:
           echo "ref=$name:$version" >> "$GITHUB_OUTPUT"
           echo "Image: $name:$version (corporate-deploy $(git -C _corporate-deploy rev-parse --short HEAD))"
 
+      # The ref holds the tag name: pass it through env, never inline it in the script.
       - name: "Build and check for source"
-        run: _corporate-deploy/scripts/build-backend.sh . "${{ steps.image.outputs.ref }}"
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: _corporate-deploy/scripts/build-backend.sh . "$IMAGE"
 
       - name: "Push"
         if: github.event_name == 'push' || inputs.publish
         env:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ steps.image.outputs.ref }}
         run: |
-          _corporate-deploy/scripts/release-image.sh "${{ steps.image.outputs.ref }}" "${{ steps.image.outputs.ref }}"
-          echo "Pushed \`${{ steps.image.outputs.ref }}\`" >> "$GITHUB_STEP_SUMMARY"
+          _corporate-deploy/scripts/release-image.sh "$IMAGE" "$IMAGE"
+          echo "Pushed \`$IMAGE\`" >> "$GITHUB_STEP_SUMMARY"
