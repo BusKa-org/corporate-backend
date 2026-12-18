@@ -45,3 +45,6 @@ htmlcov/
 # Env files (use secrets management in production)
 .env
 .env.local
+
+# Release workflow checks corporate-deploy out here; not part of the image.
+_corporate-deploy/
