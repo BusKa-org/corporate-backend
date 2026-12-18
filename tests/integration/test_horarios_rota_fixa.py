@@ -297,12 +297,6 @@ def test_pontos_com_rota_id_invalido(gestor):
     assert r.status_code == 400
 
 
-def test_rota_sob_demanda_nao_tem_horario(gestor, horario_rota, rota_sob_demanda):
-    url = f"/v1/rotas/{rota_sob_demanda.id}/horarios/{horario_rota.id}"
-    assert gestor.client.put(url, json=NOVO).status_code == 400
-    assert gestor.client.delete(url).status_code == 400
-
-
 def test_horario_inativo_nao_encontrado(_db, gestor, rota, relogio):
     horario = _horario(_db, rota, [DiaDaSemana.SEG])
     _viagem(_db, horario, StatusViagem.FINALIZADA)
@@ -378,16 +372,3 @@ def test_rota_com_viagem_pendente_nao_e_removida(_db, gestor, horario_rota, relo
     assert gestor.client.delete(f"/v1/rotas/{horario_rota.rota_id}").status_code == 409
     _db.session.expire_all()
     assert _db.session.get(Rota, horario_rota.rota_id).ativa is True
-
-
-def test_alterar_horario_com_viagens_sem_custo_no_corpo_mantem_o_custo(_db, gestor, rota, relogio):
-    antigo = _horario(_db, rota, [DiaDaSemana.SEG])
-    antigo.custo_tickets = 3
-    _db.session.commit()
-    _viagem(_db, antigo, StatusViagem.FINALIZADA)
-
-    r = gestor.client.put(_url(antigo), json=NOVO)
-
-    assert r.status_code == 200, r.get_data(as_text=True)
-    assert r.get_json()["id"] != str(antigo.id)
-    assert r.get_json()["custo_tickets"] == 3

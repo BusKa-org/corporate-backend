@@ -38,37 +38,6 @@ class Settings(CoreSettings):
             self._errors.append(f"TIMEZONE is not a valid IANA timezone: '{self.TIMEZONE}'")
             self.TIMEZONE = "UTC"
 
-        # Intervals of the on-demand trip jobs: close expired buffers and alert the
-        # manager when the driver misses the start deadline (RF-11)
-        self.JOB_BUFFER_INTERVALO_SEGUNDOS = self._get_int(
-            "JOB_BUFFER_INTERVALO_SEGUNDOS", default=30, min_val=5, max_val=3600
-        )
-        self.JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS = self._get_int(
-            "JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS", default=60, min_val=5, max_val=3600
-        )
-
-        # On-demand routes (RF-11): buffer length and driver start deadline, in minutes.
-        # The default applies when the manager creates the route without a value.
-        self.ROTA_BUFFER_MINUTOS_MAX = self._get_int(
-            "ROTA_BUFFER_MINUTOS_MAX", default=30, min_val=1, max_val=1440
-        )
-        # The default stays in range when only the max is lowered (e.g. MAX=3).
-        self.ROTA_BUFFER_MINUTOS_PADRAO = self._get_int(
-            "ROTA_BUFFER_MINUTOS_PADRAO",
-            default=min(5, self.ROTA_BUFFER_MINUTOS_MAX),
-            min_val=1,
-            max_val=self.ROTA_BUFFER_MINUTOS_MAX,
-        )
-        self.ROTA_PRAZO_INICIO_MINUTOS_MAX = self._get_int(
-            "ROTA_PRAZO_INICIO_MINUTOS_MAX", default=120, min_val=1, max_val=1440
-        )
-        self.ROTA_PRAZO_INICIO_MINUTOS_PADRAO = self._get_int(
-            "ROTA_PRAZO_INICIO_MINUTOS_PADRAO",
-            default=min(10, self.ROTA_PRAZO_INICIO_MINUTOS_MAX),
-            min_val=1,
-            max_val=self.ROTA_PRAZO_INICIO_MINUTOS_MAX,
-        )
-
         # On-demand operation parameters, per organization: used until the manager saves them.
         self.OPERACAO_MINIMO_ALUNOS_PADRAO = self._get_int(
             "OPERACAO_MINIMO_ALUNOS_PADRAO",
@@ -148,24 +117,3 @@ class Settings(CoreSettings):
                 "RATELIMIT_STORAGE_URI cannot be memory:// in production "
                 "(each gunicorn worker would count separately); use redis://"
             )
-
-        # Upper bounds of the ticket policy fields. They keep values inside Postgres
-        # Integer and inside timedelta arithmetic (max 999999999 days).
-        self.TICKET_QUANTIDADE_MAX = self._get_int(
-            "TICKET_QUANTIDADE_MAX", default=1_000_000, min_val=1, max_val=2_000_000_000
-        )
-        self.TICKET_HORAS_MAX = self._get_int(
-            "TICKET_HORAS_MAX", default=87_600, min_val=1, max_val=1_000_000
-        )
-        self.TICKET_MINUTOS_MAX = self._get_int(
-            "TICKET_MINUTOS_MAX", default=1_000_000, min_val=1, max_val=100_000_000
-        )
-        self.TICKET_ANTECEDENCIA_MAX_DIAS = self._get_int(
-            "TICKET_ANTECEDENCIA_MAX_DIAS", default=3650, min_val=1, max_val=100_000
-        )
-        self.TICKET_CUSTO_MAX = self._get_int(
-            "TICKET_CUSTO_MAX", default=100, min_val=1, max_val=1_000_000
-        )
-        self.TICKET_CONCESSAO_MAX = self._get_int(
-            "TICKET_CONCESSAO_MAX", default=1000, min_val=1, max_val=2_000_000_000
-        )

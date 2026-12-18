@@ -37,17 +37,14 @@ app/
 │   ├── user.py             # User, Motorista, Gestor, Aluno
 │   ├── geo.py               # Ponto, Endereco (PostGIS), Instituicao
 │   ├── rota.py               # Rota, RotaPonto, HorarioRota, DiasOperacao, RotaAluno
-│   ├── viagem.py              # Viagem, SolicitacaoViagem, ViagemPonto, AlunosConfirmados, TelemetriaViagem
-│   ├── onibus.py               # Onibus (vehicle), JanelaDisponibilidade
+│   ├── viagem.py              # Viagem, ViagemPonto, AlunosConfirmados, TelemetriaViagem
+│   ├── onibus.py               # Onibus (vehicle)
 │   ├── credencial_embarque.py  # CredencialEmbarque (QR boarding)
 │   ├── telemetria.py           # TelemetriaVeiculo (battery)
 │   ├── consentimento.py        # Consentimento (LGPD)
 │   ├── retencao_legal.py       # RetencaoLegal (data kept after account deletion)
 │   ├── convite.py              # Convite (passenger invitations)
 │   ├── grupo.py                # Grupo, GrupoMembro, RegraEmailGrupo (passenger groups)
-│   ├── ticket.py               # PoliticaTicket, SaldoTicket, MovimentoTicket
-│   ├── projeto.py              # Projeto (student projects)
-│   ├── parametros_operacao.py  # ParametrosOperacao (on-demand settings per organization)
 │   ├── ocorrencia.py           # Ocorrencia
 │   ├── notificacao.py          # Notificacao
 │   └── password_reset.py        # PasswordResetToken
@@ -102,7 +99,7 @@ in a shared core versus a product module.
 User (usuario)
 ├── Motorista (motorista) — driver, operates trips
 ├── Gestor (gestor)       — manager, full access to the organizacao's data
-└── Aluno (aluno)         — passenger: confirms trips and requests on-demand rides
+└── Aluno (aluno)         — passenger: confirms trips and boards
 ```
 
 Joined-table inheritance on `usuario_id`.

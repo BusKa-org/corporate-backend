@@ -9,16 +9,13 @@ from types import SimpleNamespace
 import pytest
 
 from app.models.convite import PENDENTE, Convite
-from app.models.enum import StatusSolicitacao, TipoInstituicao, UserStatus
+from app.models.enum import TipoInstituicao
 from app.models.geo import Instituicao
-from app.models.onibus import JanelaDisponibilidade
 from app.models.password_reset import PasswordResetToken
 from app.models.retencao_legal import RetencaoLegal
 from app.models.user import Aluno, User
-from app.models.viagem import SolicitacaoViagem
 from app.services import convite_service
 from tests.factories.user_factory import SENHA_PADRAO
-from tests.factories.viagem_factory import SolicitacaoViagemFactory
 from tests.helpers import imagens
 from tests.integration.concurrency.conftest import ao_mesmo_tempo, status_de
 
@@ -32,9 +29,9 @@ SENHA = "StrongPass123!"
 def convite(_db, organizacao, gestor):
     instituicao = Instituicao(
         fonte="MANUAL",
-        codigo_externo="UFCG-1",
-        nome="Universidade Federal de Campina Grande",
-        sigla="UFCG",
+        codigo_externo="UNIV-1",
+        nome="Universidade Exemplo",
+        sigla="UNIV",
         tipo=TipoInstituicao.UNIVERSIDADE_PUBLICA,
         uf="PB",
         organizacao_id=organizacao.id,
@@ -42,7 +39,7 @@ def convite(_db, organizacao, gestor):
     _db.session.add(instituicao)
     _db.session.flush()
     c = Convite(
-        email="corrida@parque.test",
+        email="corrida@exemplo.test",
         estado=PENDENTE,
         organizacao_id=organizacao.id,
         criado_por_id=gestor.user.id,
@@ -180,74 +177,6 @@ def test_exclusao_dupla_da_conta_anonimiza_uma_vez(app, _db, aluno):
     assert retencao.email == email
 
 
-def test_exclusao_contra_solicitacao_nao_deixa_conta_excluida_com_solicitacao_ativa(
-    app, _db, aluno, rota_sob_demanda, janela, relogio
-):
-    email = aluno.user.email
-
-    def excluir():
-        return app.test_client().delete(
-            "/v1/users/me", json={"email": email, "senha": SENHA_PADRAO}, headers=aluno.headers
-        )
-
-    def solicitar():
-        return app.test_client().post(
-            f"/v1/rotas/{rota_sob_demanda.id}/solicitacoes", headers=aluno.headers
-        )
-
-    respostas = ao_mesmo_tempo(app, [excluir, solicitar])
-
-    # Any order is fine (deletion first: 403 on the request; request first: the deletion
-    # cancels or asks to retry), as long as none gives a 500.
-    for codigo in status_de(respostas):
-        assert codigo in (200, 201, 403, 409)
-    _db.session.expire_all()
-    excluida = _db.session.get(User, aluno.user.id).status == UserStatus.DELETED
-    ativas = (
-        _db.session.query(SolicitacaoViagem)
-        .filter_by(aluno_id=aluno.user.id, status=StatusSolicitacao.ATIVA)
-        .count()
-    )
-    assert not (excluida and ativas)
-
-
-def test_exclusao_contra_declaracao_nao_deixa_conta_excluida_com_lugar(
-    app, _db, aluno, viagem_buffer_aberto, pontos_circuito
-):
-    _db.session.add(
-        SolicitacaoViagemFactory(viagem_id=viagem_buffer_aberto.id, aluno_id=aluno.user.id)
-    )
-    _db.session.commit()
-    email = aluno.user.email
-    p1, p2, _, _ = pontos_circuito
-
-    def excluir():
-        return app.test_client().delete(
-            "/v1/users/me", json={"email": email, "senha": SENHA_PADRAO}, headers=aluno.headers
-        )
-
-    def declarar():
-        return app.test_client().post(
-            f"/v1/viagens/{viagem_buffer_aberto.id}/declaracao",
-            json={"ponto_origem_id": str(p1.id), "ponto_destino_id": str(p2.id)},
-            headers=aluno.headers,
-        )
-
-    exclusao, declaracao = ao_mesmo_tempo(app, [excluir, declarar])
-
-    # Declaration first: the deletion gives the leg back. After: 401 (token) or 403 (service).
-    assert exclusao.status_code == 200, exclusao.get_data(as_text=True)
-    assert declaracao.status_code in (200, 401, 403), declaracao.get_data(as_text=True)
-    _db.session.expire_all()
-    assert _db.session.get(User, aluno.user.id).status == UserStatus.DELETED
-    ativas = (
-        _db.session.query(SolicitacaoViagem)
-        .filter_by(aluno_id=aluno.user.id, status=StatusSolicitacao.ATIVA)
-        .count()
-    )
-    assert ativas == 0
-
-
 # ---------- photo ----------
 
 
@@ -297,54 +226,3 @@ def test_link_de_troca_de_senha_usado_duas_vezes_ao_mesmo_tempo(app, _db, aluno)
     _db.session.expire_all()
     assert _db.session.query(PasswordResetToken).count() == 0
     assert _db.session.get(User, aluno.user.id) is not None
-
-
-# ---------- availability window ----------
-
-
-def test_janelas_sobrepostas_criadas_ao_mesmo_tempo(app, _db, gestor, onibus, motorista):
-    def criar(inicio, fim):
-        return lambda: app.test_client().post(
-            f"/v1/onibus/{onibus.id}/janelas",
-            json={
-                "motorista_id": str(motorista.user.id),
-                "dia": "SEG",
-                "hora_inicio": inicio,
-                "hora_fim": fim,
-            },
-            headers=gestor.headers,
-        )
-
-    respostas = ao_mesmo_tempo(app, [criar("08:00", "12:00"), criar("10:00", "14:00")])
-
-    assert status_de(respostas) == [201, 409]
-    _db.session.expire_all()
-    assert _db.session.query(JanelaDisponibilidade).filter_by(onibus_id=onibus.id).count() == 1
-
-
-def test_desativar_motorista_e_criar_janela_ao_mesmo_tempo(app, _db, gestor, onibus, motorista):
-    def desativar():
-        return app.test_client().post(
-            f"/v1/users/{motorista.user.id}/desativar", headers=gestor.headers
-        )
-
-    def criar_janela():
-        return app.test_client().post(
-            f"/v1/onibus/{onibus.id}/janelas",
-            json={
-                "motorista_id": str(motorista.user.id),
-                "dia": "SEG",
-                "hora_inicio": "08:00",
-                "hora_fim": "12:00",
-            },
-            headers=gestor.headers,
-        )
-
-    respostas = ao_mesmo_tempo(app, [desativar, criar_janela])
-
-    # Whichever locks the driver first wins; never a disabled driver with a window.
-    assert status_de(respostas) in ([200, 400], [201, 409])
-    _db.session.expire_all()
-    desativado = _db.session.get(User, motorista.user.id).status == UserStatus.DISABLED
-    tem_janela = _db.session.query(JanelaDisponibilidade).filter_by(onibus_id=onibus.id).count()
-    assert desativado != bool(tem_janela)

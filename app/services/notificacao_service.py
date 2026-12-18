@@ -7,13 +7,14 @@ from buska_core.notifications import NotificationService
 from buska_core.push import FcmPushSender
 from flask import current_app
 
+from app.core import providers
 from app.core.exceptions import AppError, ForbiddenError, NotFoundError, ValidationError
 from app.models.base import db
-from app.models.enum import StatusSolicitacao, StatusViagem, UserRole, UserStatus
+from app.models.enum import StatusViagem, UserRole, UserStatus
 from app.models.notificacao import Notificacao
 from app.models.rota import Rota, RotaAluno
 from app.models.user import User
-from app.models.viagem import AlunosConfirmados, SolicitacaoViagem, Viagem
+from app.models.viagem import AlunosConfirmados, Viagem
 from app.utils import audit_logger
 from app.utils.validators import validate_uuid
 
@@ -80,11 +81,9 @@ def _publico_da_viagem(user: User, viagem_id: str) -> set:
     confirmados = AlunosConfirmados.query.filter_by(viagem_id=viagem_id, confirmacao=True).all()
     for confirmado in confirmados:
         usuarios.add(confirmado.aluno_id)
-    solicitacoes = SolicitacaoViagem.query.filter_by(
-        viagem_id=viagem_id, status=StatusSolicitacao.ATIVA
-    ).all()
-    for solicitacao in solicitacoes:
-        usuarios.add(solicitacao.aluno_id)
+    for destinatarios in providers.trip_recipients.values():
+        for usuario_id in destinatarios(viagem_id):
+            usuarios.add(usuario_id)
     return usuarios
 
 

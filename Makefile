@@ -89,14 +89,14 @@ db-reset:
 		echo "  still waiting..."; sleep 2; \
 	done
 	@echo "Database is ready."
-	uv run alembic upgrade head
+	uv run alembic upgrade heads
 	@echo "Database reset complete. Run 'make seed' to populate data."
 
 db-create:
 	$(DOCKER) -f infra/database.yml up -d db redis
 	@echo "Waiting for database to start..."
 	sleep 5
-	uv run alembic upgrade head
+	uv run alembic upgrade heads
 
 db-shell:
 	PGPASSWORD=$${DB_PASSWORD:-buska_pass} psql -h $${DB_HOST:-localhost} -p $${DB_PORT:-5432} -U $${DB_USER:-buska_user} -d $${DB_NAME:-buska_db}
@@ -106,7 +106,7 @@ seed:
 
 # Alembic migrations
 migrate:
-	uv run alembic upgrade head
+	uv run alembic upgrade heads
 
 migrate-create:
 	@read -p "Migration message: " msg; \

@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Release workflow (`.github/workflows/release.yml`): a `v*` tag builds the Nuitka-compiled
+  image with corporate-deploy's recipe, checks it holds no source and pushes it to
+  `ghcr.io/<owner>/corporate-backend:<tag>`. A manual run only builds and checks.
 - Initial codebase, copied from `municipal-backend` at `v1.2.0`.
   Shared foundation: authentication, users, fleet, geographic points,
   notifications, tracking, error handling, logging, Docker, CI.
@@ -161,6 +164,11 @@ All notable changes to this project will be documented in this file.
   locks use its `lock_rows`.
 
 ### Removed
+- `GET`/`PUT /v1/parametros-operacao` and the `ParametrosOperacao` model moved to the PaqTcPB
+  plugin (`/v1/paqtcpb/parametros-operacao`). The product reads the parameters from a provider
+  a plugin can replace (`parametros_operacao_service.registrar_provedor`); without one it uses
+  the `OPERACAO_*_PADRAO` settings. The `parametros_operacao` table stays; deploy the plugin
+  together with this change, or saved rows stop applying.
 - dev's first on-demand implementation, replaced by the one above before any release:
   `POST /v1/viagens/solicitar`, `GET /v1/viagens/rodada-ativa`, `DELETE /v1/viagens/<id>/declaracao`
   and `/v1/janelas` (see `docs/api_contracts.md` for the replacements), the `OCIOSA` and
@@ -175,6 +183,44 @@ All notable changes to this project will be documented in this file.
   Migration `e4f5a6b7c8d9` drops `aluno.guardian_token`, `aluno.email_responsavel` and
   `aluno.guardian_consented_at`. **Deploying it deletes those columns and their data for good**;
   the downgrade only recreates them empty.
+- Student projects (`/v1/projetos`, `PUT /v1/alunos/<id>/projeto`, `GET /v1/alunos/?projeto_id=`
+  and `projeto_id`/`projeto` in the aluno responses) moved to the PaqTcPB plugin, under
+  `/v1/paqtcpb/`. The `projeto` table and `aluno.projeto_id` stay in the database untouched.
+- Trip tickets left the product (the PaqTcPB plugin brings them back on the same paths):
+  `/v1/politicas-ticket`, `/v1/tickets/{concessoes,movimentos,consumo}`,
+  `/v1/alunos/me/tickets[/movimentos]`, `/v1/alunos/<id>/tickets[/movimentos]`,
+  `PUT /v1/viagens/<id>/custo`, the `job_tickets` job and the `TICKET_*_MAX` settings except
+  `TICKET_CUSTO_MAX` (still bounds a timetable's `custo_tickets`). Confirming a trip no longer
+  spends tickets without the plugin. The `politica_ticket`, `saldo_ticket` and
+  `movimento_ticket` tables and the `custo_tickets`, `politica_ticket_id` and `tickets_gastos`
+  columns stay in the database untouched.
+- The on-demand model (ride requests, buffer window, start deadline, guaranteed trip,
+  availability windows, per-segment capacity) left the product; it is ported to the PaqTcPB
+  plugin, which keeps the same paths. Removed routes: `POST /v1/rotas/<id>/solicitacoes`,
+  `GET /v1/rotas/<id>/viagem-ativa`, `POST /v1/viagens/<id>/declaracao`,
+  `DELETE /v1/viagens/<id>/solicitacao`, `POST /v1/viagens/<id>/iniciar-percurso`,
+  `GET`/`POST /v1/onibus/<id>/janelas` and `DELETE /v1/onibus/<id>/janelas/<janela_id>`;
+  the `job_fechar_buffers` and `job_prazo_inicio` jobs; the settings
+  `JOB_BUFFER_INTERVALO_SEGUNDOS`, `JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS`,
+  `ROTA_BUFFER_MINUTOS_PADRAO` and `ROTA_PRAZO_INICIO_MINUTOS_PADRAO`
+  (`ROTA_*_MAX` stay: they bound the route columns). Without the plugin, creating a
+  `SOB_DEMANDA` route returns 400 and `negacoes_por_ponto` is absent from
+  `/v1/dashboard/indicadores`. The `solicitacao_viagem` and `janela_disponibilidade` tables
+  and the columns `rota.buffer_minutos`, `rota.prazo_inicio_minutos`, `viagem.buffer_fim`,
+  `viagem.garantida` and `viagem.aviso_prazo_enviado` stay in the database untouched; deploy
+  the plugin together with this change: without it, existing `SOB_DEMANDA` routes refuse trip
+  generation and timetables (400), and open `SOLICITADA`/`BUFFER_ABERTO` trips are left as they
+  are, since only the plugin's jobs close them.
+- The nine on-demand and ticket columns left the product models: `viagem.custo_tickets`,
+  `buffer_fim`, `garantida`, `aviso_prazo_enviado`, `rota.buffer_minutos`,
+  `prazo_inicio_minutos`, `horario_rota.custo_tickets`, `alunos_confirmados.politica_ticket_id`
+  and `tickets_gastos`. The PaqTcPB plugin maps them back. They stay in the database (no
+  migration; `PLUGIN_COLUMNS` in `migrations/env.py` keeps `alembic check` quiet). Without the
+  plugin, `/v1/rotas`, its timetables and `/v1/viagens` neither accept nor return them, and
+  the settings `ROTA_BUFFER_MINUTOS_MAX`, `ROTA_PRAZO_INICIO_MINUTOS_MAX` and `TICKET_CUSTO_MAX`
+  are gone (the plugin reads them). A plugin adds such fields to the route, timetable and trip
+  API through `providers.entity_fields` (see `docs/plugins.md`). Deploy with the plugin
+  version that maps the columns.
 
 ### Fixed
 - A driver or vehicle is no longer booked on two trips that overlap in time (RF-05): a trip

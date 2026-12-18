@@ -2,15 +2,11 @@
 
 from flask_restx import fields
 
+from app.api.contracts import entity_model
 from app.api.contracts.ponto_contract import register_models as register_ponto_models
 from app.models.enum import TipoViagem
 
 TIPOS_VIAGEM = [t.value for t in TipoViagem]
-BUFFER_DESC = "SOB_DEMANDA: duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX)"
-PRAZO_DESC = (
-    "SOB_DEMANDA: prazo do motorista para iniciar, em minutos "
-    "(1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)"
-)
 DURACAO_DESC = (
     "Quanto tempo uma viagem ocupa motorista e veículo, em minutos (1 a 1440); "
     "null usa VIAGEM_DURACAO_PADRAO_MINUTOS"
@@ -51,17 +47,12 @@ def register_models(api):
         },
     )
 
-    rota_create_request = api.model(
+    rota_create_request = entity_model(
+        api,
         "RotaCreateRequest",
         {
             "nome": fields.String(required=True, description="Nome da rota"),
             "tipo": fields.String(enum=TIPOS_VIAGEM, description="Padrão: FIXA"),
-            "buffer_minutos": fields.Integer(
-                description=f"{BUFFER_DESC}, padrão ROTA_BUFFER_MINUTOS_PADRAO"
-            ),
-            "prazo_inicio_minutos": fields.Integer(
-                description=f"{PRAZO_DESC}, padrão ROTA_PRAZO_INICIO_MINUTOS_PADRAO"
-            ),
             "duracao_estimada_minutos": fields.Integer(description=DURACAO_DESC),
             "motorista_padrao_id": fields.String(description="UUID do motorista padrão"),
             "veiculo_padrao_id": fields.String(description="UUID do veículo padrão"),
@@ -72,9 +63,12 @@ def register_models(api):
                 fields.Nested(rota_horario_create_request), description="Grade de horários"
             ),
         },
+        "rota",
+        "create",
     )
 
-    rota_update_request = api.model(
+    rota_update_request = entity_model(
+        api,
         "RotaUpdateRequest",
         {
             "nome": fields.String(description="Nome da rota"),
@@ -82,8 +76,6 @@ def register_models(api):
                 enum=TIPOS_VIAGEM,
                 description="Não pode ser alterado: só o tipo atual é aceito (outro valor dá 400)",
             ),
-            "buffer_minutos": fields.Integer(description=BUFFER_DESC),
-            "prazo_inicio_minutos": fields.Integer(description=PRAZO_DESC),
             "duracao_estimada_minutos": fields.Integer(description=DURACAO_DESC),
             "motorista_padrao_id": fields.String(
                 description="UUID do motorista padrão (null remove)"
@@ -93,16 +85,17 @@ def register_models(api):
                 description="Liga ou desliga a rota; desligada não aceita novas viagens"
             ),
         },
+        "rota",
+        "update",
     )
 
-    rota_response = api.model(
+    rota_response = entity_model(
+        api,
         "RotaResponse",
         {
             "id": fields.String(description="UUID"),
             "nome": fields.String(description="Nome"),
             "tipo": fields.String(enum=TIPOS_VIAGEM),
-            "buffer_minutos": fields.Integer(description=BUFFER_DESC),
-            "prazo_inicio_minutos": fields.Integer(description=PRAZO_DESC),
             "duracao_estimada_minutos": fields.Integer(description=DURACAO_DESC),
             "ligada": fields.Boolean(description="Rota ligada (aceita novas viagens)"),
             "motorista_id": fields.String(description="UUID do motorista padrão"),
@@ -111,6 +104,8 @@ def register_models(api):
             "municipio_nome": fields.String(description="Nome do município"),
             "municipio_uf": fields.String(description="UF do município"),
         },
+        "rota",
+        "output",
     )
 
     rota_list_response = api.model(
@@ -147,13 +142,16 @@ def register_models(api):
         },
     )
 
-    rota_detail_response = api.model(
+    rota_detail_response = entity_model(
+        api,
         "RotaDetailResponse",
         {
             **rota_response,
             "pontos": fields.List(fields.Nested(ponto_flat_response)),
             "horarios": fields.List(fields.Nested(rota_horario_response)),
         },
+        "rota",
+        "output",
     )
 
     return {

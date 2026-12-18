@@ -1,0 +1,98 @@
+name: Release compiled image
+
+# A version tag (v*) builds the Nuitka-compiled backend image with
+# BusKa-org/corporate-deploy's release recipe, checks it holds no product
+# source, and pushes it to ghcr.io/<owner>/corporate-backend:<tag>.
+# A manual run builds and checks only, unless `publish` is ticked.
+#
+# One-time setup:
+# - The GitHub App behind BUSKA_CORE_APP_CLIENT_ID must also be installed on
+#   corporate-deploy with Contents: Read-only.
+# - On the ghcr package page: Package settings → Manage Actions access → add
+#   this repository with the Write role, so GITHUB_TOKEN can push.
+# - Optional repository variable CORPORATE_DEPLOY_REF (default main): the
+#   corporate-deploy branch, tag or SHA whose recipe builds the image.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Push the image to ghcr.io (tag: dispatch-<short sha>)"
+        type: boolean
+        default: false
+
+# Never two builds of the same ref; a newer tag does not cancel a running release.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  release:
+    name: "Build, check and push"
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: "Fetch buska-core"
+        uses: BusKa-org/buska-core/.github/actions/fetch-buska-core@v0.5.0
+        with:
+          app-client-id: ${{ secrets.BUSKA_CORE_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.BUSKA_CORE_APP_PRIVATE_KEY }}
+
+      # The release recipe (Dockerfile, source check) lives in corporate-deploy
+      # so every company's deploy and this workflow build the image the same way.
+      - name: "Token for corporate-deploy"
+        id: deploy-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.BUSKA_CORE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BUSKA_CORE_APP_PRIVATE_KEY }}
+          owner: BusKa-org
+          repositories: corporate-deploy
+
+      - uses: actions/checkout@v7
+        with:
+          repository: BusKa-org/corporate-deploy
+          ref: ${{ vars.CORPORATE_DEPLOY_REF || 'main' }}
+          token: ${{ steps.deploy-token.outputs.token }}
+          path: _corporate-deploy
+          persist-credentials: false
+
+      - name: "Image name"
+        id: image
+        env:
+          OWNER: ${{ github.repository_owner }}
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Docker refuses upper-case repository names (BusKa-org).
+          name="ghcr.io/${OWNER,,}/corporate-backend"
+          if [ "$EVENT" = "push" ]; then
+            version="$TAG"
+          else
+            version="dispatch-${GITHUB_SHA::7}"
+          fi
+          echo "ref=$name:$version" >> "$GITHUB_OUTPUT"
+          echo "Image: $name:$version (corporate-deploy $(git -C _corporate-deploy rev-parse --short HEAD))"
+
+      # The ref holds the tag name: pass it through env, never inline it in the script.
+      - name: "Build and check for source"
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: _corporate-deploy/scripts/build-backend.sh . "$IMAGE"
+
+      - name: "Push"
+        if: github.event_name == 'push' || inputs.publish
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          _corporate-deploy/scripts/release-image.sh "$IMAGE" "$IMAGE"
+          echo "Pushed \`$IMAGE\`" >> "$GITHUB_STEP_SUMMARY"

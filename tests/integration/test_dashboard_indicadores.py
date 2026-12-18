@@ -11,10 +11,11 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from marshmallow import ValidationError as MarshmallowValidationError
 
+from app.core import providers
 from app.core.exceptions import ForbiddenError
-from app.models.enum import StatusSolicitacao, StatusViagem
+from app.models.enum import StatusViagem
 from app.models.onibus import Onibus
-from app.models.viagem import AlunosConfirmados, SolicitacaoViagem, Viagem, ViagemPonto
+from app.models.viagem import AlunosConfirmados, Viagem, ViagemPonto
 from app.services.dashboard_service import exportar_indicadores_csv, indicadores_periodo
 from tests.factories.geo_factory import PontoFactory
 from tests.factories.organizacao_factory import OrganizacaoFactory
@@ -37,17 +38,6 @@ def _viagem(_db, **kwargs):
     v = Viagem(**kwargs)
     _db.session.add(v)
     return v
-
-
-def _negada(_db, viagem, aluno, ponto_embarque):
-    linha = SolicitacaoViagem(
-        viagem_id=viagem.id,
-        aluno_id=aluno.id,
-        status=StatusSolicitacao.NEGADA,
-        ponto_embarque_id=ponto_embarque.id,
-    )
-    _db.session.add(linha)
-    return linha
 
 
 def _embarcado(_db, viagem, aluno, ponto_embarque):
@@ -94,13 +84,12 @@ def cenario(_db, organizacao, gestor, motorista):
 
     comum = {"rota_id": rota.id, "veiculo_id": onibus.id, "motorista_id": motorista.user.id}
 
-    # Lower bound: 3 boardings, 10 km, 3 denials.
+    # Lower bound: 3 boardings, 10 km.
     v1 = _viagem(_db, data=INICIO, status=StatusViagem.FINALIZADA, km_real=10, **comum)
-    # Upper bound: 2 boardings, no km recorded, 1 denial.
+    # Upper bound: 2 boardings, no km recorded.
     v2 = _viagem(_db, data=FIM, status=StatusViagem.FINALIZADA, km_real=None, **comum)
-    # Cancelled round: counts in "trips by status" and in denials, but not in
-    # occupancy or IPK.
-    v3 = _viagem(_db, data=MEIO, status=StatusViagem.CANCELADA, km_real=None, **comum)
+    # Cancelled trip: counts in "trips by status", but not in occupancy or IPK.
+    _viagem(_db, data=MEIO, status=StatusViagem.CANCELADA, km_real=None, **comum)
     # Inherited scheduled trip: comes via horario_rota_id, without rota_id.
     v6 = _viagem(
         _db,
@@ -122,20 +111,14 @@ def cenario(_db, organizacao, gestor, motorista):
 
     for aluno in alunos[:3]:
         _embarcado(_db, v1, aluno, pontos[0])
-    _negada(_db, v1, alunos[3], pontos[0])
-    _negada(_db, v1, alunos[4], pontos[0])
-    _negada(_db, v1, alunos[5], pontos[1])
 
     for aluno in alunos[:2]:
         _embarcado(_db, v2, aluno, pontos[0])
-    _negada(_db, v2, alunos[3], pontos[0])
 
-    _negada(_db, v3, alunos[0], pontos[0])
     _embarcado(_db, v6, alunos[0], pontos[0])
 
     for fora in (v4, v5):
         _embarcado(_db, fora, alunos[0], pontos[0])
-        _negada(_db, fora, alunos[1], pontos[1])
 
     # Legs: v1 does P1->P2 in 10 min and P2->P3 in 15 min; v2 does P1->P2 in
     # 20 min and records no arrival at P3. Average P1->P2 = 15 min.
@@ -174,7 +157,6 @@ def cenario(_db, organizacao, gestor, motorista):
     alunos_outros = [AlunoFactory(organizacao_id=outra.id) for _ in range(2)]
     _db.session.add_all(alunos_outros)
     _db.session.flush()
-    _negada(_db, v7, alunos_outros[0], ponto_outro)
     _embarcado(_db, v7, alunos_outros[1], ponto_outro)
 
     _db.session.commit()
@@ -196,11 +178,8 @@ def test_indicadores_do_periodo_batem_com_o_calculo_manual(app, cenario, gestor)
         "CANCELADA": 1,
     }
 
-    # 2. Denials per stop: P1 gets 2 (v1) + 1 (v2) + 1 (v3), P2 gets 1.
-    assert dados["negacoes_por_ponto"] == [
-        {"ponto_id": str(cenario["pontos"][0].id), "apelido": "P1", "negacoes": 4},
-        {"ponto_id": str(cenario["pontos"][1].id), "apelido": "P2", "negacoes": 1},
-    ]
+    # 2. Denials per stop come from a plugin indicator: absent without one.
+    assert "negacoes_por_ponto" not in dados
 
     # 3. Average time per leg: (10 + 20) / 2 and 15 min.
     trechos = dados["tempo_medio_por_trecho"]
@@ -262,7 +241,6 @@ def test_periodo_sem_dados_responde_com_mensagem_e_sugestao(app, cenario, gestor
     assert "Nenhuma viagem registrada" in dados["mensagem"]
     assert dados["periodo_sugerido"] == {"inicio": "2026-03-09", "fim": "2026-03-13"}
     assert dados["total_viagens"] == 0
-    assert dados["negacoes_por_ponto"] == []
     assert dados["ocupacao"]["taxa_ocupacao"] is None
     assert dados["ipk"]["ipk"] is None
 
@@ -282,10 +260,9 @@ def test_gestor_nao_ve_dados_de_outra_organizacao(app, cenario, gestor, other_ge
         alheios = indicadores_periodo(str(other_gestor.user.id), INICIO, FIM)
 
     assert alheios["total_viagens"] == 0
-    assert alheios["negacoes_por_ponto"] == []
     # The third organization's trip (50 km, 1 boarding) did not leak in here.
     assert meus["ipk"]["km"] == 15.0
-    assert all(i["apelido"] != "P_OUTRA" for i in meus["negacoes_por_ponto"])
+    assert all(t["ponto_origem"] != "P_OUTRA" for t in meus["tempo_medio_por_trecho"])
 
 
 def test_apenas_gestores_acessam_os_indicadores(app, _db, motorista):
@@ -318,8 +295,7 @@ def test_exportacao_csv_traz_os_blocos_do_relatorio(app, cenario, gestor):
     assert ["periodo_inicio", "2026-03-10"] in linhas
     assert ["periodo_fim", "2026-03-12"] in linhas
     assert ["total_viagens", "4"] in linhas
-    assert ["negacoes_por_ponto"] in linhas
-    assert [str(cenario["pontos"][0].id), "P1", "4"] in linhas
+    assert ["negacoes_por_ponto"] not in linhas
     assert ["FINALIZADA", "3"] in linhas
     assert ["ipk", str(round(4 / 15, 4))] in linhas
     assert ["viagens_sem_km", "1"] in linhas
@@ -338,7 +314,8 @@ def test_endpoints_http_do_painel(app, cenario, gestor):
     assert export.status_code == 200
     assert export.mimetype == "text/csv"
     assert "attachment" in export.headers["Content-Disposition"]
-    assert "negacoes_por_ponto" in export.get_data(as_text=True)
+    assert "negacoes_por_ponto" not in corpo
+    assert "negacoes_por_ponto" not in export.get_data(as_text=True)
 
 
 def test_periodo_invertido_e_recusado(app, gestor):
@@ -360,4 +337,21 @@ def test_exportacao_csv_neutraliza_formula_no_apelido(app, _db, cenario, gestor)
         texto = exportar_indicadores_csv(str(gestor.user.id), INICIO, FIM)
 
     linhas = list(csv.reader(io.StringIO(texto)))
-    assert [str(cenario["pontos"][0].id), "'" + formula, "4"] in linhas
+    assert ["1", "'" + formula, "P2", "15.0", "2"] in linhas
+
+
+def _negacoes_fixas(viagens):
+    return [{"ponto_id": "p-1", "apelido": "=1+1", "negacoes": 3}]
+
+
+def test_indicador_de_plugin_entra_na_resposta_e_no_csv(app, cenario, gestor, monkeypatch):
+    monkeypatch.setitem(providers.dashboard_indicators, "negacoes_por_ponto", _negacoes_fixas)
+
+    with app.app_context():
+        dados = indicadores_periodo(str(gestor.user.id), INICIO, FIM)
+        texto = exportar_indicadores_csv(str(gestor.user.id), INICIO, FIM)
+
+    assert dados["negacoes_por_ponto"] == _negacoes_fixas(None)
+    linhas = list(csv.reader(io.StringIO(texto)))
+    assert ["negacoes_por_ponto"] in linhas
+    assert ["p-1", "'=1+1", "3"] in linhas

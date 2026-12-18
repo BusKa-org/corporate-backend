@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import update
 
 from app.core.exceptions import NotFoundError
-from app.models.enum import StatusViagem, UserStatus
+from app.models.enum import StatusViagem
 from app.models.notificacao import Notificacao
 from app.models.viagem import AlunosConfirmados, Viagem
 from app.services import viagens_service
@@ -27,7 +27,7 @@ def test_travar_viagem_removida_da_404(_db):
 
 @pytest.mark.integration
 def test_cancelar_trava_rota_antes_da_viagem_e_rele_o_status(
-    gestor, viagem_solicitada, monkeypatch, _db
+    gestor, viagem_sem_horario, monkeypatch, _db
 ):
     ordem: list[str] = []
     travar_rota_original = viagens_service.travar_rota
@@ -39,7 +39,7 @@ def test_cancelar_trava_rota_antes_da_viagem_e_rele_o_status(
         # Someone else cancels the trip while we wait for the route lock.
         _db.session.execute(
             update(Viagem)
-            .where(Viagem.id == viagem_solicitada.id)
+            .where(Viagem.id == viagem_sem_horario.id)
             .values(status=StatusViagem.CANCELADA)
         )
         return resultado
@@ -51,7 +51,7 @@ def test_cancelar_trava_rota_antes_da_viagem_e_rele_o_status(
     monkeypatch.setattr(viagens_service, "travar_rota", travar_rota)
     monkeypatch.setattr(viagens_service, "_travar_viagem", travar_viagem)
 
-    r = _cancelar(gestor, viagem_solicitada)
+    r = _cancelar(gestor, viagem_sem_horario)
     assert r.status_code == 409, r.get_data(as_text=True)
     assert ordem == ["rota", "viagem"]
 
@@ -63,19 +63,6 @@ def test_localizacao_de_viagem_de_outra_organizacao_da_404(
     url = f"/v1/viagens/{viagem_futura_iniciada_com_motorista.id}/localizacao"
     assert other_aluno.client.get(url).status_code == 404
     assert other_motorista.client.get(url).status_code == 404
-
-
-@pytest.mark.integration
-def test_aluno_excluido_sai_da_lista_do_projeto(gestor, aluno, _db):
-    projeto = gestor.client.post("/v1/projetos", json={"nome": "Projeto Alfa"}).get_json()
-    r = gestor.client.put(f"/v1/alunos/{aluno.user.id}/projeto", json={"projeto_id": projeto["id"]})
-    assert r.status_code == 200, r.get_data(as_text=True)
-    aluno.user.status = UserStatus.DELETED
-    _db.session.commit()
-
-    listagem = gestor.client.get(f"/v1/alunos/?projeto_id={projeto['id']}")
-    assert listagem.status_code == 200
-    assert listagem.get_json()["items"] == []
 
 
 @pytest.mark.integration
@@ -108,18 +95,17 @@ def test_erro_500_nao_vaza_detalhes(gestor, viagem_futura_agendada_com_motorista
 
 
 @pytest.mark.integration
-def test_cancelar_sob_demanda_em_andamento_avisa_o_passageiro_uma_vez(
-    gestor, aluno, viagem_solicitada, _db
+def test_cancelar_viagem_em_andamento_avisa_o_passageiro_uma_vez(
+    gestor, aluno, viagem_sem_horario, _db
 ):
-    # After the buffer closes the passenger is confirmed and keeps the active request.
-    viagem_solicitada.status = StatusViagem.EM_ANDAMENTO
-    viagem_solicitada.inicio_real = datetime.now(UTC) - timedelta(minutes=10)
+    viagem_sem_horario.status = StatusViagem.EM_ANDAMENTO
+    viagem_sem_horario.inicio_real = datetime.now(UTC) - timedelta(minutes=10)
     _db.session.add(
-        AlunosConfirmados(viagem_id=viagem_solicitada.id, aluno_id=aluno.user.id, confirmacao=True)
+        AlunosConfirmados(viagem_id=viagem_sem_horario.id, aluno_id=aluno.user.id, confirmacao=True)
     )
     _db.session.commit()
 
-    r = _cancelar(gestor, viagem_solicitada)
+    r = _cancelar(gestor, viagem_sem_horario)
     assert r.status_code == 200, r.get_data(as_text=True)
     assert r.get_json()["alunos_notificados"] == 1
     assert Notificacao.query.filter_by(usuario_id=aluno.user.id).count() == 1

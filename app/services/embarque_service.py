@@ -3,8 +3,8 @@
 The credential is `CredencialEmbarque`: the student app fetches the secret from
 `GET /v1/viagens/<id>/credencial-embarque` and draws the QR
 `<credencial_id>.<codigo>`, with a code that changes every step
-(`credencial_embarque_service`). This module issues it when the buffer is
-consolidated and holds the rules that consume it at boarding.
+(`credencial_embarque_service`). This module issues it when a trip's passenger
+list is closed and holds the rules that consume it at boarding.
 
 QR boarding in two steps (RF-17): the check-in checks the credential and returns
 the passenger with the photo, boarding no one; boarding is only recorded when the
@@ -122,7 +122,7 @@ def _ponto_atual(viagem: Viagem) -> ViagemPonto | None:
 def consolidar_embarque(viagem: Viagem, confirmados: list[AlunosConfirmados]) -> int:
     """Issue the round's credentials and materialize the driver's itinerary.
 
-    Called by the buffer consolidation (RF-15), inside its transaction. One new
+    Called when the passenger list closes (RF-15), inside the caller's transaction. One new
     credential per confirmed passenger: valid only for this student, on this trip
     and at this boarding stop, and never reused.
     """
@@ -139,8 +139,8 @@ def consolidar_embarque(viagem: Viagem, confirmados: list[AlunosConfirmados]) ->
 def _materializar_pontos(viagem: Viagem) -> None:
     """Copy the circuit into `viagem_ponto`, where progress is recorded.
 
-    The on-demand round is born without stops (it does not come from the
-    timetable), so the RF-16 itinerary only exists after consolidation.
+    A trip without a timetable is born without stops, so the RF-16 itinerary
+    only exists after consolidation.
     """
     if viagem.pontos_visitados:
         return

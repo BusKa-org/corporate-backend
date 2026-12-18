@@ -9,16 +9,16 @@ from flask import current_app
 from sqlalchemy import Float, Select, Time, and_, case, cast, func, literal, select, union_all
 from sqlalchemy.orm import aliased
 
+from app.core import providers
 from app.core.exceptions import NotFoundError
 from app.models.base import db
-from app.models.enum import StatusSolicitacao, StatusViagem
+from app.models.enum import StatusViagem
 from app.models.geo import Ponto
 from app.models.onibus import Onibus
 from app.models.rota import HorarioRota, Rota
 from app.models.user import Aluno
 from app.models.viagem import (
     AlunosConfirmados,
-    SolicitacaoViagem,
     TelemetriaViagem,
     Viagem,
     ViagemPonto,
@@ -168,10 +168,9 @@ def obter_telemetria_viagem(gestor_id: str, viagem_id: str) -> list[dict]:
 #
 # Decisions that apply to all indicators below:
 #
-# * Route scope. A trip reaches the circuit two ways: the on-demand round points
-#   straight to `rota_id`, the inherited scheduled trip via `horario_rota_id`.
-#   The dashboard covers both: the current operation is DRT, but the same base
-#   still holds scheduled trips, and a report ignoring them would under-report.
+# * Route scope. A trip reaches the circuit two ways: a trip of a route without a
+#   timetable points straight to `rota_id`, the inherited scheduled trip via `horario_rota_id`.
+#   The dashboard covers both, so no route type is under-reported.
 # * Period. `Viagem.data` is a `DATE`; both bounds are inclusive, compared as
 #   calendar dates, with no time zone involved.
 # * Anonymization (RF-20). Nothing here touches `Aluno`/`User`: `alunos_confirmados`
@@ -233,29 +232,6 @@ def _viagens_por_status(viagens: Any) -> list[dict]:
         .order_by(viagens.c.status)
     ).all()
     return [{"status": s.value, "total": total} for s, total in linhas]
-
-
-def _negacoes_por_ponto(viagens: Any) -> list[dict]:
-    """Bottlenecks: where demand exceeded capacity (RF-14).
-
-    Denials without a declared boarding stop are left out: they cannot be assigned
-    to a stop, and by construction they should not exist, since denial only happens
-    after origin/destination is declared (RF-13).
-    """
-    total = func.count().label("negacoes")
-    linhas = db.session.execute(
-        select(SolicitacaoViagem.ponto_embarque_id, Ponto.apelido, total)
-        .select_from(SolicitacaoViagem)
-        .join(viagens, viagens.c.id == SolicitacaoViagem.viagem_id)
-        .join(Ponto, Ponto.id == SolicitacaoViagem.ponto_embarque_id)
-        .where(SolicitacaoViagem.status == StatusSolicitacao.NEGADA)
-        .group_by(SolicitacaoViagem.ponto_embarque_id, Ponto.apelido)
-        .order_by(total.desc(), Ponto.apelido)
-    ).all()
-    return [
-        {"ponto_id": str(ponto_id), "apelido": apelido, "negacoes": negacoes}
-        for ponto_id, apelido, negacoes in linhas
-    ]
 
 
 def _tempo_medio_por_trecho(viagens: Any) -> list[dict]:
@@ -420,18 +396,20 @@ def indicadores_periodo(gestor_id: str, inicio: date, fim: date) -> dict:
 
     ocupacao, ipk = _ocupacao_e_ipk(operadas)
 
-    return {
+    resultado: dict[str, Any] = {
         "periodo": {"inicio": inicio.isoformat(), "fim": fim.isoformat()},
         "sem_dados": total_viagens == 0,
         "mensagem": mensagem,
         "periodo_sugerido": sugestao,
         "total_viagens": total_viagens,
         "viagens_por_status": por_status,
-        "negacoes_por_ponto": _negacoes_por_ponto(viagens),
-        "tempo_medio_por_trecho": _tempo_medio_por_trecho(viagens),
-        "ocupacao": ocupacao,
-        "ipk": ipk,
     }
+    for nome, indicador in providers.dashboard_indicators.items():
+        resultado[nome] = indicador(viagens)
+    resultado["tempo_medio_por_trecho"] = _tempo_medio_por_trecho(viagens)
+    resultado["ocupacao"] = ocupacao
+    resultado["ipk"] = ipk
+    return resultado
 
 
 _PREFIXOS_FORMULA = ("=", "+", "-", "@", "\t", "\r")
@@ -463,7 +441,7 @@ def exportar_indicadores_csv(gestor_id: str, inicio: date, fim: date) -> str:
 
     buffer = io.StringIO()
     escritor = csv.writer(buffer)
-    _escrever_linha(escritor, ["relatorio", "MeBusKa - indicadores operacionais (RF-21)"])
+    _escrever_linha(escritor, ["relatorio", "indicadores operacionais (RF-21)"])
     _escrever_linha(escritor, ["periodo_inicio", dados["periodo"]["inicio"]])
     _escrever_linha(escritor, ["periodo_fim", dados["periodo"]["fim"]])
     _escrever_linha(escritor, ["total_viagens", dados["total_viagens"]])
@@ -475,11 +453,6 @@ def exportar_indicadores_csv(gestor_id: str, inicio: date, fim: date) -> str:
             "viagens_por_status",
             ["status", "total"],
             [[i["status"], i["total"]] for i in dados["viagens_por_status"]],
-        ),
-        (
-            "negacoes_por_ponto",
-            ["ponto_id", "ponto", "negacoes"],
-            [[i["ponto_id"], i["apelido"], i["negacoes"]] for i in dados["negacoes_por_ponto"]],
         ),
         (
             "tempo_medio_por_trecho",
@@ -506,6 +479,12 @@ def exportar_indicadores_csv(gestor_id: str, inicio: date, fim: date) -> str:
             [[chave, valor] for chave, valor in dados["ipk"].items()],
         ),
     ]
+    # Only present when a plugin registers it.
+    if "negacoes_por_ponto" in dados:
+        negacoes: list[list] = []
+        for item in dados["negacoes_por_ponto"]:
+            negacoes.append([item["ponto_id"], item["apelido"], item["negacoes"]])
+        blocos.insert(1, ("negacoes_por_ponto", ["ponto_id", "ponto", "negacoes"], negacoes))
 
     for nome, cabecalho, linhas in blocos:
         _escrever_linha(escritor, [])
@@ -522,14 +501,14 @@ def listar_ausencias(gestor_id: str, inicio: date, fim: date, page: int, per_pag
 
     Derived, not stored: a no-show is an `alunos_confirmados` row still confirmed
     but not boarded on a finished trip. A dropout is `alunos_confirmados.desistencia_em`
-    on a fixed trip, or a DESISTENCIA request (RF-19) on an on-demand one; both clear
+    on a fixed trip, or a row from a plugin `dropout_sources` entry; both clear
     `confirmacao`, so nobody is listed twice.
     Unlike the RF-21 indicators this list names students, so it is manager only.
 
     `registrado_em` never moves after the fact: the trip's end for a no-show and the
-    dropout time for a dropout (`desistencia_em`, or the request's `cancelada_em`, never
-    its `created_at`), falling back to the scheduled departure in local time
-    (the trip date at 00:00 for on-demand trips), which is never null.
+    dropout time for a dropout (`desistencia_em`, or the source's `registrado_em`),
+    falling back to the scheduled departure in local time
+    (the trip date at 00:00 for trips without a timetable), which is never null.
     """
     gestor = _get_gestor_or_403(gestor_id, "Apenas gestores podem visualizar ausências")
     organizacao_id = gestor.organizacao_id
@@ -578,32 +557,26 @@ def listar_ausencias(gestor_id: str, inicio: date, fim: date, page: int, per_pag
         )
     )
 
-    # One row per (trip, student) even if old data holds several DESISTENCIA requests.
-    desistencias = (
-        select(
-            SolicitacaoViagem.viagem_id,
-            SolicitacaoViagem.aluno_id,
-            func.max(SolicitacaoViagem.cancelada_em).label("registrado_em"),
+    ramos = [nao_embarcou, desistiu_fixa]
+    for fonte in providers.dropout_sources.values():
+        desistencias = fonte()
+        ramos.append(
+            ausencias_do_periodo(
+                "DESISTENCIA", desistencias.c.aluno_id, desistencias.c.registrado_em
+            )
+            .join(desistencias, desistencias.c.viagem_id == Viagem.id)
+            .outerjoin(
+                AlunosConfirmados,
+                and_(
+                    AlunosConfirmados.viagem_id == Viagem.id,
+                    AlunosConfirmados.aluno_id == desistencias.c.aluno_id,
+                ),
+            )
+            # Rows from before the cancel flow refused dropping out after boarding.
+            .where(AlunosConfirmados.embarcou.is_not(True))
         )
-        .where(SolicitacaoViagem.status == StatusSolicitacao.DESISTENCIA)
-        .group_by(SolicitacaoViagem.viagem_id, SolicitacaoViagem.aluno_id)
-        .subquery()
-    )
-    desistiu_sob_demanda = (
-        ausencias_do_periodo("DESISTENCIA", desistencias.c.aluno_id, desistencias.c.registrado_em)
-        .join(desistencias, desistencias.c.viagem_id == Viagem.id)
-        .outerjoin(
-            AlunosConfirmados,
-            and_(
-                AlunosConfirmados.viagem_id == Viagem.id,
-                AlunosConfirmados.aluno_id == desistencias.c.aluno_id,
-            ),
-        )
-        # Rows from before the cancel flow refused dropping out after boarding.
-        .where(AlunosConfirmados.embarcou.is_not(True))
-    )
 
-    ausencias = union_all(nao_embarcou, desistiu_fixa, desistiu_sob_demanda).subquery()
+    ausencias = union_all(*ramos).subquery()
 
     total = db.session.execute(
         select(func.count())

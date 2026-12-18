@@ -3,10 +3,10 @@ from datetime import date, timedelta
 import pytest
 
 from app.core.exceptions import ForbiddenError, ValidationError
-from app.models.enum import StatusSolicitacao, StatusViagem, UserStatus
+from app.models.enum import StatusViagem, UserStatus
 from app.models.user import User
-from app.models.viagem import AlunosConfirmados, SolicitacaoViagem, Viagem
-from app.services import solicitacoes_service, viagens_service
+from app.models.viagem import AlunosConfirmados
+from app.services import viagens_service
 from tests.factories.user_factory import SENHA_PADRAO, AlunoFactory, GestorFactory
 from tests.factories.viagem_factory import AlunosConfirmadosFactory, ViagemFactory
 
@@ -126,24 +126,17 @@ def test_desativar_em_viagem_em_andamento_retorna_409(
 
 @pytest.mark.integration
 def test_desativar_motorista_com_viagem_futura_retorna_409(
-    _db, gestor, motorista, viagem_solicitada, relogio
+    _db, gestor, motorista, viagem_futura_agendada_com_motorista
 ):
     r = gestor.client.post(f"/v1/users/{motorista.user.id}/desativar")
     assert r.status_code == 409, r.get_data(as_text=True)
+    assert "Reatribua as viagens futuras" in r.get_json()["error"]["message"]
     _db.session.expire_all()
     assert motorista.user.status == UserStatus.ACTIVE
 
 
 @pytest.mark.integration
-def test_desativar_motorista_com_janela_retorna_409(gestor, motorista, janela):
-    r = gestor.client.post(f"/v1/users/{motorista.user.id}/desativar")
-    assert r.status_code == 409, r.get_data(as_text=True)
-
-
-@pytest.mark.integration
-def test_desativar_aluno_libera_solicitacoes_e_confirmacoes(
-    _db, gestor, aluno, horario_rota, viagem_solicitada, relogio
-):
+def test_desativar_aluno_libera_confirmacoes(_db, gestor, aluno, horario_rota, relogio):
     agendada = ViagemFactory(
         horario_rota_id=horario_rota.id,
         data=relogio.agora.date() + timedelta(days=1),
@@ -161,10 +154,6 @@ def test_desativar_aluno_libera_solicitacoes_e_confirmacoes(
     assert r.status_code == 200, r.get_data(as_text=True)
 
     _db.session.expire_all()
-    solicitacao = SolicitacaoViagem.query.filter_by(viagem_id=viagem_solicitada.id).one()
-    assert solicitacao.status == StatusSolicitacao.CANCELADA
-    # Same RF-19 effect as the student cancelling: the trip left with no one is cancelled.
-    assert _db.session.get(Viagem, viagem_solicitada.id).status == StatusViagem.CANCELADA
     assert _db.session.get(AlunosConfirmados, (agendada.id, aluno.user.id)).confirmacao is False
     assert _db.session.get(User, aluno.user.id).fcm_token is None
 
@@ -188,7 +177,7 @@ def test_viagem_iniciada_ao_travar_a_confirmacao_fixa_retorna_409(
         )
     )
     _db.session.commit()
-    travar_original = solicitacoes_service.travar_viagens_do_aluno
+    travar_original = viagens_service.travar_viagens_do_aluno
 
     def travar_e_iniciar(aluno_id):
         # The trip started (and committed) just before this lock was granted.
@@ -197,7 +186,7 @@ def test_viagem_iniciada_ao_travar_a_confirmacao_fixa_retorna_409(
             travada.status = StatusViagem.EM_ANDAMENTO
         return travadas
 
-    monkeypatch.setattr(solicitacoes_service, "travar_viagens_do_aluno", travar_e_iniciar)
+    monkeypatch.setattr(viagens_service, "travar_viagens_do_aluno", travar_e_iniciar)
 
     r = gestor.client.post(f"/v1/users/{aluno.user.id}/desativar")
     assert r.status_code == 409, r.get_data(as_text=True)
@@ -235,30 +224,6 @@ def test_gerar_viagem_com_motorista_desativado_e_rejeitada(
 
 
 @pytest.mark.integration
-def test_solicitacao_nao_vai_para_motorista_desativado(
-    _db, aluno, motorista, rota_sob_demanda, janela, relogio
-):
-    motorista.user.status = UserStatus.DISABLED
-    _db.session.commit()
-
-    r = aluno.client.post(f"/v1/rotas/{rota_sob_demanda.id}/solicitacoes")
-    assert r.status_code == 400, r.get_data(as_text=True)
-    assert Viagem.query.filter_by(rota_id=rota_sob_demanda.id).count() == 0
-
-
-@pytest.mark.integration
-def test_rodada_sob_demanda_de_ontem_ainda_bloqueia_o_motorista(
-    _db, gestor, motorista, viagem_solicitada, relogio
-):
-    # The round was requested yesterday and never started: it still waits for this driver.
-    relogio.avancar(days=1)
-
-    r = gestor.client.post(f"/v1/users/{motorista.user.id}/desativar")
-    assert r.status_code == 409, r.get_data(as_text=True)
-    assert "Reatribua as viagens futuras" in r.get_json()["error"]["message"]
-
-
-@pytest.mark.integration
 def test_desativar_conta_ja_desativada_nao_trava_viagens(_db, gestor, aluno, monkeypatch):
     aluno.user.status = UserStatus.DISABLED
     _db.session.commit()
@@ -266,7 +231,7 @@ def test_desativar_conta_ja_desativada_nao_trava_viagens(_db, gestor, aluno, mon
     def nao_deveria_travar(aluno_id):
         raise AssertionError("trips locked for an account that is already disabled")
 
-    monkeypatch.setattr(solicitacoes_service, "travar_viagens_do_aluno", nao_deveria_travar)
+    monkeypatch.setattr(viagens_service, "travar_viagens_do_aluno", nao_deveria_travar)
 
     r = gestor.client.post(f"/v1/users/{aluno.user.id}/desativar")
     assert r.status_code == 409, r.get_data(as_text=True)

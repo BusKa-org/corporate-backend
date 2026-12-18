@@ -37,15 +37,13 @@ from .api.controllers.instituicao_controller import api as inst_ns
 from .api.controllers.notificacao_controller import api as notificacoes_ns
 from .api.controllers.ocorrencia_controller import api as ocorrencias_ns
 from .api.controllers.onibus_controller import api as onibus_ns
-from .api.controllers.parametros_operacao_controller import api as parametros_operacao_ns
 from .api.controllers.pontos_controller import api as pontos_ns
-from .api.controllers.projeto_controller import api as projetos_ns
 from .api.controllers.rotas_controller import api as rotas_ns
 from .api.controllers.routing_controller import api as routing_ns
 from .api.controllers.telemetria_controller import api as telemetria_ns
-from .api.controllers.ticket_controller import api as politicas_ticket_ns, tickets_api as tickets_ns
 from .api.controllers.user_controller import api as user_ns
 from .api.controllers.viagens_controller import api as viagem_ns
+from .core import providers
 from .core.config import Settings
 from .models import Ocorrencia  # noqa: F401 — registers table with SQLAlchemy
 from .models.base import db
@@ -73,17 +71,11 @@ def create_app(
     configure_base(app, settings)
     app.config["MAIL_TIMEOUT_SECONDS"] = settings.MAIL_TIMEOUT_SECONDS
     app.config["APP_DOWNLOAD_URL"] = settings.APP_DOWNLOAD_URL
-    app.config["JOB_BUFFER_INTERVALO_SEGUNDOS"] = settings.JOB_BUFFER_INTERVALO_SEGUNDOS
-    app.config["JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS"] = settings.JOB_PRAZO_INICIO_INTERVALO_SEGUNDOS
     app.config["MOTORISTA_HORAS_MAX_DIRECAO"] = settings.MOTORISTA_HORAS_MAX_DIRECAO
     app.config["MOTORISTA_DESCANSO_MINUTOS"] = settings.MOTORISTA_DESCANSO_MINUTOS
     app.config["VIAGEM_DURACAO_PADRAO_MINUTOS"] = settings.VIAGEM_DURACAO_PADRAO_MINUTOS
     app.config["TIMEZONE"] = settings.TIMEZONE
     app.config["PUSH_DATA_TTL_SECONDS"] = settings.PUSH_DATA_TTL_SECONDS
-    app.config["ROTA_BUFFER_MINUTOS_PADRAO"] = settings.ROTA_BUFFER_MINUTOS_PADRAO
-    app.config["ROTA_BUFFER_MINUTOS_MAX"] = settings.ROTA_BUFFER_MINUTOS_MAX
-    app.config["ROTA_PRAZO_INICIO_MINUTOS_PADRAO"] = settings.ROTA_PRAZO_INICIO_MINUTOS_PADRAO
-    app.config["ROTA_PRAZO_INICIO_MINUTOS_MAX"] = settings.ROTA_PRAZO_INICIO_MINUTOS_MAX
     app.config["OPERACAO_MINIMO_ALUNOS_PADRAO"] = settings.OPERACAO_MINIMO_ALUNOS_PADRAO
     app.config["OPERACAO_PAUSA_ENTRE_VIAGENS_MINUTOS_PADRAO"] = (
         settings.OPERACAO_PAUSA_ENTRE_VIAGENS_MINUTOS_PADRAO
@@ -95,12 +87,6 @@ def create_app(
         app.instance_path, "fotos_aluno"
     )
     app.config["FOTO_ALUNO_MAX_BYTES"] = settings.FOTO_ALUNO_MAX_BYTES
-    app.config["TICKET_QUANTIDADE_MAX"] = settings.TICKET_QUANTIDADE_MAX
-    app.config["TICKET_HORAS_MAX"] = settings.TICKET_HORAS_MAX
-    app.config["TICKET_MINUTOS_MAX"] = settings.TICKET_MINUTOS_MAX
-    app.config["TICKET_ANTECEDENCIA_MAX_DIAS"] = settings.TICKET_ANTECEDENCIA_MAX_DIAS
-    app.config["TICKET_CUSTO_MAX"] = settings.TICKET_CUSTO_MAX
-    app.config["TICKET_CONCESSAO_MAX"] = settings.TICKET_CONCESSAO_MAX
     app.config["FOTO_ALUNO_MAX_PIXELS"] = settings.FOTO_ALUNO_MAX_PIXELS
     app.config["QR_PASSO_SEGUNDOS"] = settings.QR_PASSO_SEGUNDOS
     app.config["QR_DIGITOS"] = settings.QR_DIGITOS
@@ -184,19 +170,20 @@ def create_app(
         title="MeBusKá API",
         version="1.0.0",
         description="""
-## Sistema de Mobilidade Corporativa sob Demanda
+## Transporte Corporativo
 
-API para solicitação de viagens, janela de buffer, validação de capacidade por
-segmento, embarque por QR Code e rastreamento de veículos institucionais.
+API de transporte corporativo: rotas, viagens, embarque por QR Code com
+sincronização offline, capacidade de assentos, grupos, notificações e
+rastreamento e telemetria de veículos.
 
 ### Autenticação
 Todos os endpoints (exceto `/auth/login`) requerem autenticação JWT.
 Inclua o header: `Authorization: Bearer <seu_token>`
 
 ### Roles
-- **ALUNO**: Solicita viagens, declara origem/destino, acompanha o veículo
+- **ALUNO**: Passageiro; consulta viagens, embarca e acompanha o veículo
 - **MOTORISTA**: Inicia percurso, valida embarques, executa o roteiro
-- **GESTOR**: Acesso completo à organização (pontos, janelas, frota, relatórios)
+- **GESTOR**: Acesso completo à organização (pontos, rotas, frota, relatórios)
         """,
         doc="/docs",
         authorizations=authorizations,
@@ -209,8 +196,6 @@ Inclua o header: `Authorization: Bearer <seu_token>`
     api.add_namespace(consentimento_ns, path="/v1/consentimento")
     api.add_namespace(convites_ns, path="/v1/convites")
     api.add_namespace(grupos_ns, path="/v1/grupos")
-    api.add_namespace(politicas_ticket_ns, path="/v1/politicas-ticket")
-    api.add_namespace(tickets_ns, path="/v1/tickets")
     api.add_namespace(notificacoes_ns, path="/v1/notificacoes")
     api.add_namespace(onibus_ns, path="/v1/onibus")
     api.add_namespace(rotas_ns, path="/v1/rotas")
@@ -223,10 +208,13 @@ Inclua o header: `Authorization: Bearer <seu_token>`
     api.add_namespace(dashboard_ns, path="/v1/dashboard")
     api.add_namespace(embarque_ns, path="/v1/embarque")
     api.add_namespace(telemetria_ns, path="/v1/telemetria")
-    api.add_namespace(parametros_operacao_ns, path="/v1/parametros-operacao")
-    api.add_namespace(projetos_ns, path="/v1/projetos")
+
+    # Before the plugins, so a plugin starts from an empty registry.
+    providers.clear()
 
     # Client-specific extensions — see `plugins` param contract on the signature.
+    # Read by registrar_job, so plugin jobs exist only in the scheduler process.
+    app.config["RUN_SCHEDULER"] = settings.RUN_SCHEDULER
     for register in discover_plugins("mebuska.plugins") if plugins is None else plugins:
         register(app, api)
 

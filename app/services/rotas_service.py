@@ -3,9 +3,9 @@
 import logging
 from typing import Any
 
-from flask import current_app
 from sqlalchemy import and_, or_, select
 
+from app.core import hooks, providers
 from app.core.exceptions import (
     AppError,
     ConflictError,
@@ -25,19 +25,39 @@ from app.utils import audit_logger, tempo, validate_uuid
 
 logger = logging.getLogger(__name__)
 
-PARAMETROS_SOB_DEMANDA = ("buffer_minutos", "prazo_inicio_minutos")
+SEM_GRADE = "Este tipo de rota não possui grade de horários"
 
-# RF-04, secondary flow 1: while a trip using the stop is active, the change waits.
-STATUS_VIAGEM_ATIVA = (
-    StatusViagem.SOLICITADA,
-    StatusViagem.BUFFER_ABERTO,
-    StatusViagem.EM_ANDAMENTO,
-)
+
+def _tem_grade(tipo: Any) -> bool:
+    handler = hooks.tipos_de_viagem.get(tipo)
+    if handler is None:
+        # A type whose plugin is not installed has no timetable either.
+        return tipo == TipoViagem.FIXA
+    return handler.tem_grade
+
+
+def _validar_parametros_do_tipo(tipo: Any, data: dict[str, Any], rota: Rota | None) -> dict:
+    """Route columns owned by the route's type (see `hooks.TipoViagemHandler`); none by default.
+
+    Plugin route fields (`providers.entity_fields["rota"]`) are refused without a handler.
+    """
+    handler = hooks.tipos_de_viagem.get(tipo)
+    if handler is not None and handler.validar_parametros_rota is not None:
+        return handler.validar_parametros_rota(data, rota)
+    for campo in providers.entity_fields["rota"]:
+        # Create ignores explicit nulls (the schema's load_default); update sees only sent keys.
+        if rota is None:
+            informado = data.get(campo) is not None
+        else:
+            informado = campo in data
+        if informado:
+            raise ValidationError(f"O campo {campo} não se aplica a este tipo de rota")
+    return {}
 
 
 def _existe_viagem_ativa(rota_ids: list) -> bool:
-    """Active trip on any of the routes, both the on-demand round (`Viagem.rota_id`)
-    and the scheduled trip (via the timetable).
+    """Active trip on any of the routes, linked directly (`Viagem.rota_id`) or via the
+    timetable. RF-04, secondary flow 1: while a trip using the stop is active, the change waits.
     """
     if not rota_ids:
         return False
@@ -46,7 +66,7 @@ def _existe_viagem_ativa(rota_ids: list) -> bool:
         db.session.query(Viagem.id)
         .outerjoin(HorarioRota, Viagem.horario_rota_id == HorarioRota.id)
         .filter(
-            Viagem.status.in_(STATUS_VIAGEM_ATIVA),
+            Viagem.status.in_(viagens_service.estados_que_ocupam_veiculo()),
             or_(Viagem.rota_id.in_(rota_ids), HorarioRota.rota_id.in_(rota_ids)),
         )
         .first()
@@ -178,22 +198,11 @@ def create_rota(gestor_id: str, data: dict[str, Any]) -> Rota:
         raise ValidationError("Nome da rota é obrigatório")
 
     tipo = data.get("tipo", TipoViagem.FIXA)
-    parametros = {}
-    if tipo == TipoViagem.SOB_DEMANDA:
-        if data.get("horarios"):
-            raise ValidationError("Rotas sob demanda não possuem grade de horários")
-        buffer_minutos = data.get("buffer_minutos")
-        if buffer_minutos is None:
-            buffer_minutos = current_app.config["ROTA_BUFFER_MINUTOS_PADRAO"]
-        prazo_inicio_minutos = data.get("prazo_inicio_minutos")
-        if prazo_inicio_minutos is None:
-            prazo_inicio_minutos = current_app.config["ROTA_PRAZO_INICIO_MINUTOS_PADRAO"]
-        parametros = {
-            "buffer_minutos": buffer_minutos,
-            "prazo_inicio_minutos": prazo_inicio_minutos,
-        }
-    elif any(data.get(k) is not None for k in PARAMETROS_SOB_DEMANDA):
-        raise ValidationError("Parâmetros de buffer só se aplicam a rotas sob demanda")
+    if tipo != TipoViagem.FIXA and tipo not in hooks.tipos_de_viagem:
+        raise ValidationError("Tipo de rota não suportado")
+    parametros = _validar_parametros_do_tipo(tipo, data, None)
+    if data.get("horarios") and not _tem_grade(tipo):
+        raise ValidationError(SEM_GRADE)
 
     try:
         veiculo_id = data.get("veiculo_padrao_id") or None
@@ -337,11 +346,11 @@ def remover_ponto(gestor_id: str, rota_id: str, ponto_id: str) -> None:
     )
 
 
-def _get_rota_fixa_do_gestor(gestor_id: str, rota_id: str) -> Rota:
+def _get_rota_com_grade_do_gestor(gestor_id: str, rota_id: str) -> Rota:
     """Raises: ValidationError, ForbiddenError, NotFoundError"""
     rota = _get_rota_do_gestor(gestor_id, rota_id, "Apenas gestores gerenciam horários")
-    if rota.tipo == TipoViagem.SOB_DEMANDA:
-        raise ValidationError("Rotas sob demanda não possuem grade de horários")
+    if not _tem_grade(rota.tipo):
+        raise ValidationError(SEM_GRADE)
     return rota
 
 
@@ -453,13 +462,19 @@ def _preencher_dias(horario: HorarioRota, dias: list[str]) -> None:
         horario.dias.append(DiasOperacao(dia=DiaDaSemana(dia_str)))
 
 
+def _copiar_campos_de_plugin(horario: HorarioRota, data: dict[str, Any]) -> None:
+    for campo in providers.entity_fields["horario"]:
+        if campo in data:
+            setattr(horario, campo, data[campo])
+
+
 def _criar_horario(rota_id: Any, data: dict[str, Any]) -> HorarioRota:
     novo_horario = HorarioRota(
         rota_id=rota_id,
         horario_saida=data.get("horario_saida"),
         sentido=SentidoViagem(data.get("sentido")),
-        custo_tickets=data.get("custo_tickets", 1),
     )
+    _copiar_campos_de_plugin(novo_horario, data)
     _preencher_dias(novo_horario, data["dias"])
     db.session.add(novo_horario)
     return novo_horario
@@ -471,7 +486,7 @@ def add_horario(gestor_id: str, rota_id: str, data: dict[str, Any]) -> HorarioRo
 
     Raises: ForbiddenError, NotFoundError, ValidationError, ConflictError, AppError
     """
-    rota = _get_rota_fixa_do_gestor(gestor_id, rota_id)
+    rota = _get_rota_com_grade_do_gestor(gestor_id, rota_id)
 
     travar_e_reler_rota(rota)
     _garantir_horario_nao_duplicado(rota.id, data["horario_saida"], data["sentido"], data["dias"])
@@ -495,7 +510,7 @@ def _get_horario_do_gestor(gestor_id: str, rota_id: str, horario_id: str) -> Hor
     Raises: ValidationError, ForbiddenError, NotFoundError
     """
     validate_uuid(horario_id, "Horário ID")
-    rota = _get_rota_fixa_do_gestor(gestor_id, rota_id)
+    rota = _get_rota_com_grade_do_gestor(gestor_id, rota_id)
     travar_e_reler_rota(rota)
 
     horario = (
@@ -518,7 +533,7 @@ def _filtro_viagem_pendente() -> Any:
     """
     hoje = tempo.agora_local().date()
     return or_(
-        Viagem.status.in_(STATUS_VIAGEM_ATIVA),
+        Viagem.status.in_(viagens_service.estados_que_ocupam_veiculo()),
         and_(Viagem.status == StatusViagem.AGENDADA, Viagem.data >= hoje),
     )
 
@@ -568,14 +583,15 @@ def update_horario(
         if _horario_tem_viagens(horario):
             horario.ativo = False
             novos_dados = dict(data)
-            if "custo_tickets" not in novos_dados:
-                novos_dados["custo_tickets"] = horario.custo_tickets
+            # The replacement keeps the plugin columns the request did not send.
+            for campo in providers.entity_fields["horario"]:
+                if campo not in novos_dados:
+                    novos_dados[campo] = getattr(horario, campo)
             horario = _criar_horario(horario.rota_id, novos_dados)
         else:
             horario.horario_saida = data.get("horario_saida")
             horario.sentido = SentidoViagem(data.get("sentido"))
-            if "custo_tickets" in data:
-                horario.custo_tickets = data["custo_tickets"]
+            _copiar_campos_de_plugin(horario, data)
             horario.dias.clear()
             db.session.flush()
             _preencher_dias(horario, dias_list)
@@ -707,8 +723,7 @@ def update_rota(user_id: str, rota_id: str, data: dict[str, Any]) -> Rota:
     if "tipo" in data and data["tipo"] != rota.tipo:
         raise ValidationError("O tipo da rota não pode ser alterado; crie uma nova rota")
 
-    if rota.tipo != TipoViagem.SOB_DEMANDA and any(k in data for k in PARAMETROS_SOB_DEMANDA):
-        raise ValidationError("Parâmetros de buffer só se aplicam a rotas sob demanda")
+    parametros = _validar_parametros_do_tipo(rota.tipo, data, rota)
 
     travar_e_reler_rota(rota)
 
@@ -760,10 +775,9 @@ def update_rota(user_id: str, rota_id: str, data: dict[str, Any]) -> Rota:
             rota.duracao_estimada_minutos = data["duracao_estimada_minutos"]
             updated_fields.append("duracao_estimada_minutos")
             viagens_service.exigir_viagens_agendadas_sem_sobreposicao(rota)
-        for campo in PARAMETROS_SOB_DEMANDA:
-            if campo in data:
-                setattr(rota, campo, data[campo])
-                updated_fields.append(campo)
+        for campo, valor in parametros.items():
+            setattr(rota, campo, valor)
+            updated_fields.append(campo)
 
         db.session.commit()
 

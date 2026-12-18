@@ -9,9 +9,10 @@ from buska_core import auth as core_auth
 from buska_core.auth.models import as_utc
 from buska_core.transaction import lock_rows
 from flask_jwt_extended import create_access_token
-from sqlalchemy import and_, or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import with_polymorphic
 
+from app.core import hooks
 from app.core.exceptions import (
     AppError,
     ConflictError,
@@ -21,14 +22,14 @@ from app.core.exceptions import (
 )
 from app.models.base import db
 from app.models.enum import StatusViagem, UserRole, UserStatus
-from app.models.onibus import JanelaDisponibilidade
 from app.models.password_reset import PasswordResetToken
 from app.models.rota import DiasOperacao, HorarioRota, Rota
 from app.models.user import Aluno, Gestor, Motorista, User
 from app.models.viagem import Viagem
-from app.services import solicitacoes_service
+from app.services import viagens_service
 from app.services.auth_service import senha_como_cadastrada
 from app.services.viagens_service import (
+    EM_VIAGEM,
     _get_dia_semana_enum,
     motivo_fora_do_expediente,
     motoristas_em_viagem,
@@ -481,32 +482,24 @@ def _exigir_motorista_sem_compromissos(motorista_id: Any) -> None:
         .first()
     )
     if em_andamento:
-        raise ConflictError(solicitacoes_service.EM_VIAGEM)
+        raise ConflictError(EM_VIAGEM)
 
     viagem_futura = (
         db.session.query(Viagem.id)
         .filter(
             Viagem.motorista_id == motorista_id,
-            or_(
-                and_(
-                    Viagem.status == StatusViagem.AGENDADA,
-                    Viagem.data >= tempo.agora_local().date(),
-                ),
-                # An open on-demand round blocks whatever its date (it may cross midnight).
-                Viagem.status.in_([StatusViagem.SOLICITADA, StatusViagem.BUFFER_ABERTO]),
-            ),
+            Viagem.status == StatusViagem.AGENDADA,
+            Viagem.data >= tempo.agora_local().date(),
         )
         .first()
     )
-    janela = (
-        db.session.query(JanelaDisponibilidade.id)
-        .filter(JanelaDisponibilidade.motorista_id == motorista_id)
-        .first()
-    )
-    if viagem_futura or janela:
+    compromisso = viagem_futura is not None
+    for tem_compromisso in hooks.compromissos_do_motorista:
+        if tem_compromisso(motorista_id):
+            compromisso = True
+    if compromisso:
         raise ConflictError(
-            "Reatribua as viagens futuras e as janelas de disponibilidade do motorista "
-            "antes de desativá-lo"
+            "Reatribua as viagens futuras e os compromissos do motorista antes de desativá-lo"
         )
 
     rotas = (
@@ -548,7 +541,7 @@ def _mudar_status(
         viagens_travadas: dict[Any, Viagem] = {}
         if para == UserStatus.DISABLED and isinstance(user, Aluno):
             # Same lock order as the rest of the system: vehicle and trip before the student.
-            viagens_travadas = solicitacoes_service.travar_viagens_do_aluno(user.id)
+            viagens_travadas = viagens_service.travar_viagens_do_aluno(user.id)
 
         # Plain FOR UPDATE: it waits for the KEY SHARE locks that new trips/windows/routes take.
         db.session.execute(select(User.id).where(User.id == user.id).with_for_update())
@@ -558,7 +551,7 @@ def _mudar_status(
 
         if para == UserStatus.DISABLED:
             if isinstance(user, Aluno):
-                solicitacoes_service.liberar_aluno(user, viagens_travadas)
+                viagens_service.liberar_aluno(user, viagens_travadas)
             else:
                 _exigir_motorista_sem_compromissos(user.id)
             # Stop push notifications; the app registers a new token on the next login.

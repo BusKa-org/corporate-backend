@@ -18,7 +18,7 @@ from app.schemas.telemetria_schema import (
 )
 from app.services import telemetria_service
 
-api = Namespace("telemetria", description="Telemetria do Veículo Elétrico")
+api = Namespace("telemetria", description="Telemetria de bateria dos veículos")
 
 # API contracts (Swagger documentation)
 models = telemetria_contract.register_models(api)

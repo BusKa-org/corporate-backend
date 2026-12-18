@@ -23,7 +23,7 @@ echo "[init-db] Garantindo extensão uuid-ossp..."
 docker exec "$CONTAINER_DB" psql -U "$DB_USER" -d "$DB_NAME" -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";' 2>/dev/null || true
 
 echo "[init-db] Aplicando migrações (Alembic)..."
-python -m alembic upgrade head
+python -m alembic upgrade heads
 
 echo "[init-db] Rodando seed (será ignorado se já houver dados)..."
 python seed.py

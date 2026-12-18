@@ -156,14 +156,12 @@ def test_viagem_finalizada_nao_bloqueia(_db, gestor, rota, motorista, saida_8h, 
     assert _gerar(gestor, rota, motorista=motorista).status_code == 201
 
 
-def test_rodada_sob_demanda_em_andamento_bloqueia_o_motorista(
+def test_viagem_sem_horario_em_andamento_bloqueia_o_motorista(
     _db, gestor, organizacao, rota, motorista, saida_8h, relogio
 ):
     outra = RotaFactory(
         organizacao_id=organizacao.id,
-        tipo=TipoViagem.SOB_DEMANDA,
-        buffer_minutos=5,
-        prazo_inicio_minutos=10,
+        tipo=TipoViagem.FIXA,
         motorista_padrao_id=None,
         veiculo_padrao_id=None,
     )
@@ -181,33 +179,6 @@ def test_rodada_sob_demanda_em_andamento_bloqueia_o_motorista(
     _db.session.commit()
 
     r = _gerar(gestor, rota, motorista=motorista)
-
-    assert r.status_code == 409, r.get_data(as_text=True)
-    assert "se sobrepõe" in r.get_json()["error"]["message"]
-
-
-def test_viagem_garantida_ve_a_viagem_fixa_em_curso(
-    _db, gestor, rota_sob_demanda, motorista, saida_8h, relogio
-):
-    # rota_sob_demanda and `rota` share the vehicle; the fixed 09:30 trip still runs at 10:00.
-    saida_8h.horario_saida = time(9, 30)
-    viagem = ViagemFactory(
-        horario_rota_id=saida_8h.id,
-        rota_id=saida_8h.rota_id,
-        data=SEGUNDA,
-        motorista_id=motorista.user.id,
-    )
-    _db.session.add(viagem)
-    _db.session.commit()
-
-    r = gestor.client.post(
-        "/v1/viagens/",
-        json={
-            "rota_id": str(rota_sob_demanda.id),
-            "data": str(SEGUNDA),
-            "motorista_id": str(motorista.user.id),
-        },
-    )
 
     assert r.status_code == 409, r.get_data(as_text=True)
     assert "se sobrepõe" in r.get_json()["error"]["message"]
@@ -290,21 +261,6 @@ def test_rota_sem_veiculo_padrao_e_rejeitada(_db, gestor, rota, dia_operacao):
 
     assert r.status_code == 400, r.get_data(as_text=True)
     assert r.get_json()["error"]["message"] == "Rota sem veículo padrão definido"
-
-
-def test_saida_fora_da_janela_do_veiculo_e_rejeitada(_db, gestor, rota, saida_8h, janela):
-    # janela: Monday 08:00-12:00; move it so 08:00 falls outside.
-    janela.hora_inicio = time(9, 0)
-    _db.session.commit()
-
-    r = _gerar(gestor, rota)
-
-    assert r.status_code == 400, r.get_data(as_text=True)
-    assert "fora da janela de disponibilidade" in r.get_json()["error"]["message"]
-
-
-def test_saida_dentro_da_janela_do_veiculo_e_aceita(gestor, rota, saida_8h, janela):
-    assert _gerar(gestor, rota).status_code == 201
 
 
 def test_jornada_que_deixa_viagem_agendada_de_fora_e_rejeitada(

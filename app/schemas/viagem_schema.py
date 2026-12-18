@@ -7,7 +7,7 @@ from marshmallow import ValidationError as MarshmallowValidationError, fields, v
 from marshmallow.validate import Length, OneOf, Range
 
 from app.models.enum import StatusViagem
-from app.schemas.common import BaseSchema, PaginacaoQuerySchema
+from app.schemas.common import BaseSchema, EntitySchema, PaginacaoQuerySchema
 
 # -------------------------
 # Common helpers / fields
@@ -168,19 +168,18 @@ class ViagemPontoResponseSchema(BaseSchema):
     chegada_real = fields.DateTime()
 
 
-class ViagemResponseSchema(BaseSchema):
+class ViagemResponseSchema(EntitySchema):
+    entity = "viagem"
+
     id = fields.String()
     data = fields.Date()
     status = fields.Method("get_status")
-    custo_tickets = fields.Integer()
     motorista_nome = fields.String(attribute="motorista.nome", dump_default="Sem Motorista")
     veiculo_placa = fields.String(attribute="veiculo.placa", dump_default="Sem Veículo")
 
     horario_inicio = fields.Method("get_horario_inicio")
     horario_fim = fields.DateTime(attribute="fim_real")
     inicio_real = fields.DateTime()  # Actual start time for elapsed calculation
-    buffer_fim = fields.DateTime()
-    garantida = fields.Boolean()
     tipo = fields.Method("get_tipo")
     rota_id = fields.Method("get_rota_id")
     rota_nome = fields.Method("get_rota_nome")
@@ -332,23 +331,6 @@ class ViagemAgendaAlunoResponseSchema(BaseSchema):
     def get_ponto_embarque_id(self, obj):
         c = self._find_confirmacao(obj)
         return str(c.ponto_embarque_id) if (c and c.ponto_embarque_id) else None
-
-
-# On-demand route declaration (RF-13)
-
-
-class DeclaracaoTrajetoRequestSchema(BaseSchema):
-    """RF-13: origin and destination among the circuit's fixed stops."""
-
-    ponto_origem_id = fields.UUID(required=True)
-    ponto_destino_id = fields.UUID(required=True)
-
-    @validates_schema
-    def validate_pontos(self, data: dict[str, Any], **kwargs) -> None:
-        if data.get("ponto_origem_id") == data.get("ponto_destino_id"):
-            raise MarshmallowValidationError(
-                {"ponto_destino_id": ["A origem e o destino precisam ser pontos diferentes."]}
-            )
 
 
 class ViagemListResponseSchema(BaseSchema):

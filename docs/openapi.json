@@ -70,18 +70,6 @@
       },
       "type": "object"
     },
-    "AlunoProjetoRequest": {
-      "properties": {
-        "projeto_id": {
-          "description": "UUID do projeto; null tira o aluno do projeto",
-          "type": "string"
-        }
-      },
-      "required": [
-        "projeto_id"
-      ],
-      "type": "object"
-    },
     "AlunoResponse": {
       "properties": {
         "cpf": {
@@ -139,14 +127,6 @@
           "type": "string"
         },
         "observacao_acessibilidade": {
-          "type": "string"
-        },
-        "projeto": {
-          "description": "Nome do projeto do aluno (ou null)",
-          "type": "string"
-        },
-        "projeto_id": {
-          "description": "UUID do projeto do aluno (ou null)",
           "type": "string"
         },
         "signup_completed_at": {
@@ -297,52 +277,6 @@
       },
       "type": "object"
     },
-    "ConcessaoTicketRequest": {
-      "properties": {
-        "grupo_id": {
-          "description": "Ou os membros atuais de um grupo",
-          "type": "string"
-        },
-        "motivo": {
-          "maxLength": 255,
-          "type": "string"
-        },
-        "politica_id": {
-          "description": "UUID da política",
-          "type": "string"
-        },
-        "quantidade": {
-          "description": "Tickets somados ao bônus",
-          "minimum": 1,
-          "type": "integer"
-        },
-        "usuario_id": {
-          "description": "Uma pessoa",
-          "type": "string"
-        }
-      },
-      "required": [
-        "politica_id",
-        "quantidade"
-      ],
-      "type": "object"
-    },
-    "ConcessaoTicketResponse": {
-      "properties": {
-        "passageiros": {
-          "description": "Quantos passageiros receberam",
-          "type": "integer"
-        },
-        "politica_id": {
-          "type": "string"
-        },
-        "quantidade": {
-          "description": "Tickets por passageiro",
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
     "ConsentimentoEstadoResponse": {
       "properties": {
         "pendente": {
@@ -352,70 +286,6 @@
         "versao_vigente": {
           "description": "Versão vigente do termo",
           "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "ConsumoPoliticaResponse": {
-      "properties": {
-        "alvo": {
-          "description": "Sem politica_id na consulta",
-          "type": "string"
-        },
-        "concedidos": {
-          "type": "integer"
-        },
-        "consumo_liquido": {
-          "type": "integer"
-        },
-        "devolvidos": {
-          "type": "integer"
-        },
-        "gastos": {
-          "type": "integer"
-        },
-        "no_shows": {
-          "type": "integer"
-        },
-        "nome": {
-          "description": "Nome da política, ou do passageiro",
-          "type": "string"
-        },
-        "passageiros": {
-          "description": "Sem politica_id na consulta",
-          "type": "integer"
-        },
-        "penalidades": {
-          "type": "integer"
-        },
-        "politica_id": {
-          "description": "Sem politica_id na consulta",
-          "type": "string"
-        },
-        "tipo": {
-          "description": "Sem politica_id na consulta",
-          "type": "string"
-        },
-        "usuario_id": {
-          "description": "Com politica_id na consulta: o passageiro",
-          "type": "string"
-        },
-        "viagens": {
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "ConsumoTicketListResponse": {
-      "properties": {
-        "items": {
-          "items": {
-            "$ref": "#/definitions/ConsumoPoliticaResponse"
-          },
-          "type": "array"
-        },
-        "total": {
-          "type": "integer"
         }
       },
       "type": "object"
@@ -698,48 +568,6 @@
           "type": "boolean"
         }
       },
-      "type": "object"
-    },
-    "CustoViagemRequest": {
-      "properties": {
-        "custo_tickets": {
-          "description": "Tickets por viagem",
-          "minimum": 1,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "custo_tickets"
-      ],
-      "type": "object"
-    },
-    "CustoViagemResponse": {
-      "properties": {
-        "custo_tickets": {
-          "type": "integer"
-        },
-        "id": {
-          "description": "UUID da viagem",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "DeclaracaoTrajetoRequest": {
-      "properties": {
-        "ponto_destino_id": {
-          "description": "UUID do ponto de desembarque",
-          "type": "string"
-        },
-        "ponto_origem_id": {
-          "description": "UUID do ponto de embarque",
-          "type": "string"
-        }
-      },
-      "required": [
-        "ponto_destino_id",
-        "ponto_origem_id"
-      ],
       "type": "object"
     },
     "EmbarqueManualRequest": {
@@ -1188,6 +1016,7 @@
           "type": "string"
         },
         "negacoes_por_ponto": {
+          "description": "Presente só quando um plugin registra o indicador",
           "items": {
             "$ref": "#/definitions/IndicadorNegacaoPorPonto"
           },
@@ -1414,109 +1243,6 @@
       },
       "type": "object"
     },
-    "JanelaCreateRequest": {
-      "properties": {
-        "dia": {
-          "description": "Dia da semana",
-          "enum": [
-            "SEG",
-            "TER",
-            "QUA",
-            "QUI",
-            "SEX",
-            "SAB",
-            "DOM"
-          ],
-          "example": "SEG",
-          "type": "string"
-        },
-        "hora_fim": {
-          "description": "Fim (HH:MM, exclusivo)",
-          "type": "string"
-        },
-        "hora_inicio": {
-          "description": "Início (HH:MM, hora local)",
-          "type": "string"
-        },
-        "motorista_id": {
-          "description": "UUID do motorista",
-          "type": "string"
-        }
-      },
-      "required": [
-        "dia",
-        "hora_fim",
-        "hora_inicio",
-        "motorista_id"
-      ],
-      "type": "object"
-    },
-    "JanelaHoje": {
-      "properties": {
-        "hora_fim": {
-          "example": "12:00",
-          "type": "string"
-        },
-        "hora_inicio": {
-          "example": "08:00",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "JanelaListResponse": {
-      "properties": {
-        "items": {
-          "items": {
-            "$ref": "#/definitions/JanelaResponse"
-          },
-          "type": "array"
-        },
-        "total": {
-          "description": "Total de janelas",
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "JanelaResponse": {
-      "properties": {
-        "created_at": {
-          "description": "Data de criação",
-          "format": "date-time",
-          "type": "string"
-        },
-        "dia": {
-          "description": "Dia da semana",
-          "type": "string"
-        },
-        "hora_fim": {
-          "description": "Fim (HH:MM)",
-          "type": "string"
-        },
-        "hora_inicio": {
-          "description": "Início (HH:MM)",
-          "type": "string"
-        },
-        "id": {
-          "description": "UUID da janela",
-          "type": "string"
-        },
-        "motorista_id": {
-          "description": "UUID do motorista",
-          "type": "string"
-        },
-        "motorista_nome": {
-          "description": "Nome do motorista",
-          "type": "string"
-        },
-        "onibus_id": {
-          "description": "UUID do ônibus",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
     "LocalizacaoAlunoResponse": {
       "properties": {
         "embarcou": {
@@ -1668,22 +1394,6 @@
       },
       "type": "object"
     },
-    "MinhaSolicitacao": {
-      "properties": {
-        "id": {
-          "description": "UUID da solicitação ativa do aluno",
-          "type": "string"
-        },
-        "status": {
-          "enum": [
-            "ATIVA"
-          ],
-          "example": "ATIVA",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
     "MotoristaCreateRequest": {
       "properties": {
         "cnh": {
@@ -1762,67 +1472,6 @@
         },
         "telefone": {
           "description": "Telefone",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "MovimentoTicketListResponse": {
-      "properties": {
-        "items": {
-          "items": {
-            "$ref": "#/definitions/MovimentoTicketResponse"
-          },
-          "type": "array"
-        },
-        "total": {
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "MovimentoTicketResponse": {
-      "properties": {
-        "created_at": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "criado_por": {
-          "description": "UUID de quem concedeu",
-          "type": "string"
-        },
-        "id": {
-          "type": "string"
-        },
-        "motivo": {
-          "type": "string"
-        },
-        "politica_id": {
-          "type": "string"
-        },
-        "politica_nome": {
-          "type": "string"
-        },
-        "quantidade": {
-          "type": "integer"
-        },
-        "tipo": {
-          "enum": [
-            "GASTO",
-            "DEVOLUCAO",
-            "CONCESSAO",
-            "NO_SHOW"
-          ],
-          "example": "GASTO",
-          "type": "string"
-        },
-        "usuario_id": {
-          "type": "string"
-        },
-        "usuario_nome": {
-          "type": "string"
-        },
-        "viagem_id": {
           "type": "string"
         }
       },
@@ -2036,58 +1685,6 @@
       },
       "type": "object"
     },
-    "ParametrosOperacaoRequest": {
-      "properties": {
-        "antecedencia_motorista_minutos": {
-          "description": "Antecedência mínima com que o motorista precisa ser avisado, em minutos (ainda não aplicado; aguardando definição do gestor)",
-          "type": "integer"
-        },
-        "minimo_alunos": {
-          "description": "Mínimo de alunos para iniciar o percurso e no fechamento do buffer (só viagens sob demanda)",
-          "type": "integer"
-        },
-        "pausa_entre_viagens_minutos": {
-          "description": "Pausa mínima do motorista após uma viagem sob demanda, em minutos (só bloqueia novas viagens sob demanda)",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "antecedencia_motorista_minutos",
-        "minimo_alunos",
-        "pausa_entre_viagens_minutos"
-      ],
-      "type": "object"
-    },
-    "ParametrosOperacaoResponse": {
-      "properties": {
-        "antecedencia_motorista_minutos": {
-          "description": "Antecedência mínima com que o motorista precisa ser avisado, em minutos (ainda não aplicado; aguardando definição do gestor)",
-          "type": "integer"
-        },
-        "minimo_alunos": {
-          "description": "Mínimo de alunos para iniciar o percurso e no fechamento do buffer (só viagens sob demanda)",
-          "type": "integer"
-        },
-        "organizacao_id": {
-          "type": "string"
-        },
-        "pausa_entre_viagens_minutos": {
-          "description": "Pausa mínima do motorista após uma viagem sob demanda, em minutos (só bloqueia novas viagens sob demanda)",
-          "type": "integer"
-        },
-        "updated_at": {
-          "description": "Última alteração; null enquanto valem os padrões",
-          "format": "date-time",
-          "type": "string"
-        }
-      },
-      "required": [
-        "antecedencia_motorista_minutos",
-        "minimo_alunos",
-        "pausa_entre_viagens_minutos"
-      ],
-      "type": "object"
-    },
     "PassageiroDoPonto": {
       "properties": {
         "aluno_id": {
@@ -2125,19 +1722,6 @@
       },
       "type": "object"
     },
-    "PessoaResumo": {
-      "properties": {
-        "id": {
-          "description": "UUID",
-          "type": "string"
-        },
-        "nome": {
-          "description": "Nome",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
     "PinSolicitarRequest": {
       "properties": {
         "email": {
@@ -2171,370 +1755,6 @@
       "properties": {
         "token": {
           "description": "Token do convite, usado em /aceite/<token>",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "PoliticaTicketCreateRequest": {
-      "properties": {
-        "antecedencia_max_dias": {
-          "description": "Antecedência máxima para confirmar",
-          "type": "integer"
-        },
-        "antecedencia_min_horas": {
-          "description": "Antecedência mínima para confirmar",
-          "type": "integer"
-        },
-        "cancelamento_prazo_horas": {
-          "description": "Até quantas horas antes cancelar devolve o ticket",
-          "type": "integer"
-        },
-        "devolve_ao_finalizar": {
-          "description": "Devolve o ticket quando a viagem acaba",
-          "type": "boolean"
-        },
-        "grupo_id": {
-          "description": "Alvo: grupo",
-          "type": "string"
-        },
-        "horario_ate": {
-          "description": "Só viagens até este horário (HH:MM:SS)",
-          "type": "string"
-        },
-        "horario_de": {
-          "description": "Só viagens a partir deste horário (HH:MM:SS)",
-          "type": "string"
-        },
-        "janela": {
-          "description": "Janela (COTA)",
-          "enum": [
-            "DIA",
-            "SEMANA",
-            "MES",
-            "HORAS"
-          ],
-          "example": "DIA",
-          "type": "string"
-        },
-        "janela_horas": {
-          "description": "Tamanho da janela HORAS",
-          "type": "integer"
-        },
-        "no_show_penalidade": {
-          "description": "Tickets tirados a cada no-show",
-          "type": "integer"
-        },
-        "nome": {
-          "maxLength": 100,
-          "minLength": 1,
-          "type": "string"
-        },
-        "recarga_dias_semana": {
-          "description": "Dias da recarga, 0 = segunda ... 6 = domingo",
-          "items": {
-            "type": "integer"
-          },
-          "type": "array"
-        },
-        "recarga_intervalo_minutos": {
-          "description": "Intervalo entre recargas",
-          "type": "integer"
-        },
-        "recarga_quantidade": {
-          "description": "Tickets por recarga (RECARGA)",
-          "type": "integer"
-        },
-        "rota_id": {
-          "description": "Só viagens desta rota",
-          "type": "string"
-        },
-        "sentido": {
-          "description": "Só este sentido",
-          "enum": [
-            "IDA",
-            "VOLTA",
-            "CIRCULAR"
-          ],
-          "example": "IDA",
-          "type": "string"
-        },
-        "teto": {
-          "description": "Máximo de tickets acumulados (RECARGA)",
-          "type": "integer"
-        },
-        "tipo": {
-          "enum": [
-            "RECARGA",
-            "COTA",
-            "ILIMITADO"
-          ],
-          "example": "RECARGA",
-          "type": "string"
-        },
-        "usuario_id": {
-          "description": "Alvo: pessoa. Sem os dois, a organização",
-          "type": "string"
-        },
-        "vigencia_fim": {
-          "description": "Fim da vigência (mandar no PUT encerra a política)",
-          "format": "date",
-          "type": "string"
-        },
-        "vigencia_inicio": {
-          "description": "Início da vigência",
-          "format": "date",
-          "type": "string"
-        }
-      },
-      "required": [
-        "nome",
-        "tipo"
-      ],
-      "type": "object"
-    },
-    "PoliticaTicketListResponse": {
-      "properties": {
-        "items": {
-          "items": {
-            "$ref": "#/definitions/PoliticaTicketResponse"
-          },
-          "type": "array"
-        },
-        "total": {
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "PoliticaTicketResponse": {
-      "properties": {
-        "alvo": {
-          "enum": [
-            "ORGANIZACAO",
-            "GRUPO",
-            "PESSOA"
-          ],
-          "example": "ORGANIZACAO",
-          "type": "string"
-        },
-        "antecedencia_max_dias": {
-          "description": "Antecedência máxima para confirmar",
-          "type": "integer"
-        },
-        "antecedencia_min_horas": {
-          "description": "Antecedência mínima para confirmar",
-          "type": "integer"
-        },
-        "cancelamento_prazo_horas": {
-          "description": "Até quantas horas antes cancelar devolve o ticket",
-          "type": "integer"
-        },
-        "created_at": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "devolve_ao_finalizar": {
-          "description": "Devolve o ticket quando a viagem acaba",
-          "type": "boolean"
-        },
-        "grupo_id": {
-          "type": "string"
-        },
-        "horario_ate": {
-          "description": "Só viagens até este horário (HH:MM:SS)",
-          "type": "string"
-        },
-        "horario_de": {
-          "description": "Só viagens a partir deste horário (HH:MM:SS)",
-          "type": "string"
-        },
-        "id": {
-          "description": "UUID",
-          "type": "string"
-        },
-        "janela": {
-          "description": "Janela (COTA)",
-          "enum": [
-            "DIA",
-            "SEMANA",
-            "MES",
-            "HORAS"
-          ],
-          "example": "DIA",
-          "type": "string"
-        },
-        "janela_horas": {
-          "description": "Tamanho da janela HORAS",
-          "type": "integer"
-        },
-        "no_show_penalidade": {
-          "description": "Tickets tirados a cada no-show",
-          "type": "integer"
-        },
-        "nome": {
-          "type": "string"
-        },
-        "recarga_dias_semana": {
-          "description": "Dias da recarga, 0 = segunda ... 6 = domingo",
-          "items": {
-            "type": "integer"
-          },
-          "type": "array"
-        },
-        "recarga_intervalo_minutos": {
-          "description": "Intervalo entre recargas",
-          "type": "integer"
-        },
-        "recarga_quantidade": {
-          "description": "Tickets por recarga (RECARGA)",
-          "type": "integer"
-        },
-        "rota_id": {
-          "description": "Só viagens desta rota",
-          "type": "string"
-        },
-        "sentido": {
-          "description": "Só este sentido",
-          "enum": [
-            "IDA",
-            "VOLTA",
-            "CIRCULAR"
-          ],
-          "example": "IDA",
-          "type": "string"
-        },
-        "teto": {
-          "description": "Máximo de tickets acumulados (RECARGA)",
-          "type": "integer"
-        },
-        "tipo": {
-          "description": "Tipo da política",
-          "enum": [
-            "RECARGA",
-            "COTA",
-            "ILIMITADO"
-          ],
-          "example": "RECARGA",
-          "type": "string"
-        },
-        "usuario_id": {
-          "type": "string"
-        },
-        "vigencia_fim": {
-          "description": "Fim da vigência (mandar no PUT encerra a política)",
-          "format": "date",
-          "type": "string"
-        },
-        "vigencia_inicio": {
-          "description": "Início da vigência",
-          "format": "date",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "PoliticaTicketUpdateRequest": {
-      "properties": {
-        "antecedencia_max_dias": {
-          "description": "Antecedência máxima para confirmar",
-          "type": "integer"
-        },
-        "antecedencia_min_horas": {
-          "description": "Antecedência mínima para confirmar",
-          "type": "integer"
-        },
-        "cancelamento_prazo_horas": {
-          "description": "Até quantas horas antes cancelar devolve o ticket",
-          "type": "integer"
-        },
-        "devolve_ao_finalizar": {
-          "description": "Devolve o ticket quando a viagem acaba",
-          "type": "boolean"
-        },
-        "horario_ate": {
-          "description": "Só viagens até este horário (HH:MM:SS)",
-          "type": "string"
-        },
-        "horario_de": {
-          "description": "Só viagens a partir deste horário (HH:MM:SS)",
-          "type": "string"
-        },
-        "janela": {
-          "description": "Janela (COTA)",
-          "enum": [
-            "DIA",
-            "SEMANA",
-            "MES",
-            "HORAS"
-          ],
-          "example": "DIA",
-          "type": "string"
-        },
-        "janela_horas": {
-          "description": "Tamanho da janela HORAS",
-          "type": "integer"
-        },
-        "no_show_penalidade": {
-          "description": "Tickets tirados a cada no-show",
-          "type": "integer"
-        },
-        "nome": {
-          "maxLength": 100,
-          "minLength": 1,
-          "type": "string"
-        },
-        "recarga_dias_semana": {
-          "description": "Dias da recarga, 0 = segunda ... 6 = domingo",
-          "items": {
-            "type": "integer"
-          },
-          "type": "array"
-        },
-        "recarga_intervalo_minutos": {
-          "description": "Intervalo entre recargas",
-          "type": "integer"
-        },
-        "recarga_quantidade": {
-          "description": "Tickets por recarga (RECARGA)",
-          "type": "integer"
-        },
-        "rota_id": {
-          "description": "Só viagens desta rota",
-          "type": "string"
-        },
-        "sentido": {
-          "description": "Só este sentido",
-          "enum": [
-            "IDA",
-            "VOLTA",
-            "CIRCULAR"
-          ],
-          "example": "IDA",
-          "type": "string"
-        },
-        "teto": {
-          "description": "Máximo de tickets acumulados (RECARGA)",
-          "type": "integer"
-        },
-        "tipo": {
-          "description": "Tipo da política",
-          "enum": [
-            "RECARGA",
-            "COTA",
-            "ILIMITADO"
-          ],
-          "example": "RECARGA",
-          "type": "string"
-        },
-        "vigencia_fim": {
-          "description": "Fim da vigência (mandar no PUT encerra a política)",
-          "format": "date",
-          "type": "string"
-        },
-        "vigencia_inicio": {
-          "description": "Início da vigência",
-          "format": "date",
           "type": "string"
         }
       },
@@ -2740,72 +1960,6 @@
       },
       "type": "object"
     },
-    "ProjetoCreateRequest": {
-      "properties": {
-        "nome": {
-          "description": "Nome do projeto, único na organização (sem diferenciar maiúsculas)",
-          "maxLength": 100,
-          "minLength": 1,
-          "type": "string"
-        }
-      },
-      "required": [
-        "nome"
-      ],
-      "type": "object"
-    },
-    "ProjetoListResponse": {
-      "properties": {
-        "items": {
-          "items": {
-            "$ref": "#/definitions/ProjetoResponse"
-          },
-          "type": "array"
-        },
-        "total": {
-          "description": "Total de projetos",
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "ProjetoResponse": {
-      "properties": {
-        "ativo": {
-          "description": "Projeto ativo",
-          "type": "boolean"
-        },
-        "created_at": {
-          "description": "Data de criação",
-          "format": "date-time",
-          "type": "string"
-        },
-        "id": {
-          "description": "UUID",
-          "type": "string"
-        },
-        "nome": {
-          "description": "Nome",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "ProjetoUpdateRequest": {
-      "properties": {
-        "ativo": {
-          "description": "false desativa, true reativa",
-          "type": "boolean"
-        },
-        "nome": {
-          "description": "Novo nome",
-          "maxLength": 100,
-          "minLength": 1,
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
     "QrEmbarqueRequest": {
       "properties": {
         "qr_token": {
@@ -2977,86 +2131,8 @@
       },
       "type": "object"
     },
-    "RodadaAtivaResponse": {
-      "properties": {
-        "janelas_hoje": {
-          "items": {
-            "$ref": "#/definitions/JanelaHoje"
-          },
-          "type": "array"
-        },
-        "minha_solicitacao": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/MinhaSolicitacao"
-            }
-          ],
-          "description": "Só para aluno com solicitação ativa"
-        },
-        "viagem": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/RodadaViagem"
-            }
-          ],
-          "description": "null quando o veículo está ocioso"
-        }
-      },
-      "type": "object"
-    },
-    "RodadaViagem": {
-      "properties": {
-        "buffer_fim": {
-          "description": "Fim da janela de buffer, se aberta",
-          "format": "date-time",
-          "type": "string"
-        },
-        "created_at": {
-          "description": "Momento da primeira solicitação",
-          "format": "date-time",
-          "type": "string"
-        },
-        "id": {
-          "description": "UUID da viagem",
-          "type": "string"
-        },
-        "inicio_real": {
-          "description": "Início do percurso em rota",
-          "format": "date-time",
-          "type": "string"
-        },
-        "motorista": {
-          "$ref": "#/definitions/PessoaResumo"
-        },
-        "rota_id": {
-          "description": "UUID da rota",
-          "type": "string"
-        },
-        "segundos_restantes_buffer": {
-          "description": "Segundos até o fim do buffer pelo relógio do servidor; null fora do buffer",
-          "type": "integer"
-        },
-        "status": {
-          "enum": [
-            "SOLICITADA",
-            "BUFFER_ABERTO",
-            "EM_ANDAMENTO"
-          ],
-          "example": "SOLICITADA",
-          "type": "string"
-        },
-        "veiculo": {
-          "$ref": "#/definitions/VeiculoResumo"
-        }
-      },
-      "type": "object"
-    },
     "RotaCreateRequest": {
       "properties": {
-        "buffer_minutos": {
-          "description": "SOB_DEMANDA: duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX), padrão ROTA_BUFFER_MINUTOS_PADRAO",
-          "type": "integer"
-        },
         "duracao_estimada_minutos": {
           "description": "Quanto tempo uma viagem ocupa motorista e veículo, em minutos (1 a 1440); null usa VIAGEM_DURACAO_PADRAO_MINUTOS",
           "type": "integer"
@@ -3083,10 +2159,6 @@
           },
           "type": "array"
         },
-        "prazo_inicio_minutos": {
-          "description": "SOB_DEMANDA: prazo do motorista para iniciar, em minutos (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX), padrão ROTA_PRAZO_INICIO_MINUTOS_PADRAO",
-          "type": "integer"
-        },
         "tipo": {
           "description": "Padrão: FIXA",
           "enum": [
@@ -3108,10 +2180,6 @@
     },
     "RotaDetailResponse": {
       "properties": {
-        "buffer_minutos": {
-          "description": "SOB_DEMANDA: duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX)",
-          "type": "integer"
-        },
         "duracao_estimada_minutos": {
           "description": "Quanto tempo uma viagem ocupa motorista e veículo, em minutos (1 a 1440); null usa VIAGEM_DURACAO_PADRAO_MINUTOS",
           "type": "integer"
@@ -3155,10 +2223,6 @@
             "$ref": "#/definitions/PontoFlatResponse"
           },
           "type": "array"
-        },
-        "prazo_inicio_minutos": {
-          "description": "SOB_DEMANDA: prazo do motorista para iniciar, em minutos (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)",
-          "type": "integer"
         },
         "tipo": {
           "enum": [
@@ -3288,10 +2352,6 @@
     },
     "RotaResponse": {
       "properties": {
-        "buffer_minutos": {
-          "description": "SOB_DEMANDA: duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX)",
-          "type": "integer"
-        },
         "duracao_estimada_minutos": {
           "description": "Quanto tempo uma viagem ocupa motorista e veículo, em minutos (1 a 1440); null usa VIAGEM_DURACAO_PADRAO_MINUTOS",
           "type": "integer"
@@ -3324,10 +2384,6 @@
           "description": "UUID da organização",
           "type": "string"
         },
-        "prazo_inicio_minutos": {
-          "description": "SOB_DEMANDA: prazo do motorista para iniciar, em minutos (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)",
-          "type": "integer"
-        },
         "tipo": {
           "enum": [
             "FIXA",
@@ -3345,10 +2401,6 @@
     },
     "RotaUpdateRequest": {
       "properties": {
-        "buffer_minutos": {
-          "description": "SOB_DEMANDA: duração do buffer em minutos (1 até ROTA_BUFFER_MINUTOS_MAX)",
-          "type": "integer"
-        },
         "duracao_estimada_minutos": {
           "description": "Quanto tempo uma viagem ocupa motorista e veículo, em minutos (1 a 1440); null usa VIAGEM_DURACAO_PADRAO_MINUTOS",
           "type": "integer"
@@ -3364,10 +2416,6 @@
         "nome": {
           "description": "Nome da rota",
           "type": "string"
-        },
-        "prazo_inicio_minutos": {
-          "description": "SOB_DEMANDA: prazo do motorista para iniciar, em minutos (1 até ROTA_PRAZO_INICIO_MINUTOS_MAX)",
-          "type": "integer"
         },
         "tipo": {
           "description": "Não pode ser alterado: só o tipo atual é aceito (outro valor dá 400)",
@@ -3445,61 +2493,6 @@
       },
       "type": "object"
     },
-    "SaldoTicketListResponse": {
-      "properties": {
-        "items": {
-          "items": {
-            "$ref": "#/definitions/SaldoTicketResponse"
-          },
-          "type": "array"
-        },
-        "total": {
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "SaldoTicketResponse": {
-      "properties": {
-        "bonus": {
-          "description": "Tickets concedidos pelo gestor",
-          "type": "integer"
-        },
-        "horario_ate": {
-          "type": "string"
-        },
-        "horario_de": {
-          "type": "string"
-        },
-        "nome": {
-          "type": "string"
-        },
-        "politica_id": {
-          "type": "string"
-        },
-        "proxima_recarga_em": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "quantidade": {
-          "description": "Saldo; null em ILIMITADO",
-          "type": "integer"
-        },
-        "rota_id": {
-          "type": "string"
-        },
-        "sentido": {
-          "type": "string"
-        },
-        "teto": {
-          "type": "integer"
-        },
-        "tipo": {
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
     "SincronizacaoRequest": {
       "properties": {
         "eventos": {
@@ -3537,85 +2530,6 @@
             "$ref": "#/definitions/ResultadoEvento"
           },
           "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "SolicitacaoResponse": {
-      "properties": {
-        "created_at": {
-          "description": "Momento da solicitação",
-          "format": "date-time",
-          "type": "string"
-        },
-        "declarada_em": {
-          "description": "Momento da declaração do trajeto",
-          "format": "date-time",
-          "type": "string"
-        },
-        "id": {
-          "description": "UUID da solicitação",
-          "type": "string"
-        },
-        "ponto_destino_id": {
-          "description": "Destino declarado (RF-13)",
-          "type": "string"
-        },
-        "ponto_embarque_id": {
-          "description": "Origem declarada (RF-13)",
-          "type": "string"
-        },
-        "status": {
-          "description": "Status da solicitação",
-          "enum": [
-            "ATIVA",
-            "CANCELADA",
-            "DESISTENCIA",
-            "NEGADA"
-          ],
-          "example": "ATIVA",
-          "type": "string"
-        },
-        "viagem": {
-          "$ref": "#/definitions/SolicitacaoViagemResumo"
-        },
-        "viagem_id": {
-          "description": "UUID da viagem",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "SolicitacaoViagemResumo": {
-      "properties": {
-        "buffer_fim": {
-          "description": "Fim da janela de buffer, se aberta",
-          "format": "date-time",
-          "type": "string"
-        },
-        "id": {
-          "description": "UUID da viagem",
-          "type": "string"
-        },
-        "motorista_id": {
-          "description": "UUID do motorista da janela",
-          "type": "string"
-        },
-        "rota_id": {
-          "description": "UUID da rota",
-          "type": "string"
-        },
-        "status": {
-          "description": "Status da viagem",
-          "enum": [
-            "SOLICITADA",
-            "BUFFER_ABERTO",
-            "EM_ANDAMENTO",
-            "FINALIZADA",
-            "CANCELADA"
-          ],
-          "example": "SOLICITADA",
-          "type": "string"
         }
       },
       "type": "object"
@@ -4057,23 +2971,6 @@
       },
       "type": "object"
     },
-    "VeiculoResumo": {
-      "properties": {
-        "id": {
-          "description": "UUID do veículo",
-          "type": "string"
-        },
-        "modelo": {
-          "description": "Modelo",
-          "type": "string"
-        },
-        "placa": {
-          "description": "Placa",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
     "ViagemAcaoRequest": {
       "properties": {
         "acao": {
@@ -4116,7 +3013,7 @@
           "type": "string"
         },
         "horario_saida": {
-          "description": "Horário; null em viagem sob demanda",
+          "description": "Horário; null em rota sem grade de horários",
           "type": "string"
         },
         "ponto_embarque_id": {
@@ -4132,7 +3029,7 @@
           "type": "string"
         },
         "sentido": {
-          "description": "Sentido; null em viagem sob demanda",
+          "description": "Sentido; null em rota sem grade de horários",
           "type": "string"
         },
         "status_confirmacao": {
@@ -4241,7 +3138,7 @@
           "type": "string"
         },
         "motorista_id": {
-          "description": "UUID do motorista; obrigatório em rota sob demanda (viagem garantida)",
+          "description": "UUID do motorista",
           "type": "string"
         },
         "rota_id": {
@@ -4312,11 +3209,6 @@
           "description": "Alunos embarcados",
           "type": "integer"
         },
-        "buffer_fim": {
-          "description": "Fim do buffer de embarque (sob demanda, BUFFER_ABERTO)",
-          "format": "date-time",
-          "type": "string"
-        },
         "data": {
           "description": "Data",
           "type": "string"
@@ -4325,17 +3217,13 @@
           "description": "Apelido do último ponto da rota",
           "type": "string"
         },
-        "garantida": {
-          "description": "Viagem sob demanda criada pelo gestor, sem mínimo de alunos",
-          "type": "boolean"
-        },
         "horario_fim": {
           "description": "Fim real da viagem",
           "format": "date-time",
           "type": "string"
         },
         "horario_inicio": {
-          "description": "Horário de saída (HH:MM:SS); null em viagem sob demanda",
+          "description": "Horário de saída (HH:MM:SS); null em rota sem grade de horários",
           "type": "string"
         },
         "id": {
@@ -4374,7 +3262,7 @@
           "type": "string"
         },
         "tipo": {
-          "description": "Sentido (IDA/VOLTA); null em viagem sob demanda",
+          "description": "Sentido (IDA/VOLTA); null em rota sem grade de horários",
           "type": "string"
         },
         "total_alunos": {
@@ -4390,7 +3278,7 @@
     }
   },
   "info": {
-    "description": "\n## Sistema de Mobilidade Corporativa sob Demanda\n\nAPI para solicitação de viagens, janela de buffer, validação de capacidade por\nsegmento, embarque por QR Code e rastreamento de veículos institucionais.\n\n### Autenticação\nTodos os endpoints (exceto `/auth/login`) requerem autenticação JWT.\nInclua o header: `Authorization: Bearer <seu_token>`\n\n### Roles\n- **ALUNO**: Solicita viagens, declara origem/destino, acompanha o veículo\n- **MOTORISTA**: Inicia percurso, valida embarques, executa o roteiro\n- **GESTOR**: Acesso completo à organização (pontos, janelas, frota, relatórios)\n        ",
+    "description": "\n## Transporte Corporativo\n\nAPI de transporte corporativo: rotas, viagens, embarque por QR Code com\nsincronização offline, capacidade de assentos, grupos, notificações e\nrastreamento e telemetria de veículos.\n\n### Autenticação\nTodos os endpoints (exceto `/auth/login`) requerem autenticação JWT.\nInclua o header: `Authorization: Bearer <seu_token>`\n\n### Roles\n- **ALUNO**: Passageiro; consulta viagens, embarca e acompanha o veículo\n- **MOTORISTA**: Inicia percurso, valida embarques, executa o roteiro\n- **GESTOR**: Acesso completo à organização (pontos, rotas, frota, relatórios)\n        ",
     "title": "MeBusKá API",
     "version": "1.0.0"
   },
@@ -4399,12 +3287,6 @@
       "get": {
         "operationId": "list_alunos_gestor",
         "parameters": [
-          {
-            "description": "Filtra pelo projeto (UUID de um projeto da organização)",
-            "in": "query",
-            "name": "projeto_id",
-            "type": "string"
-          },
           {
             "description": "Filter by status (PENDING_APPROVAL, ACTIVE, ...)",
             "in": "query",
@@ -4477,48 +3359,6 @@
           }
         },
         "summary": "Student uploads their own photo (multipart, field `foto`)",
-        "tags": [
-          "alunos"
-        ]
-      }
-    },
-    "/v1/alunos/me/tickets": {
-      "get": {
-        "operationId": "aluno_tickets",
-        "responses": {
-          "200": {
-            "description": "Saldo por política vigente",
-            "schema": {
-              "$ref": "#/definitions/SaldoTicketListResponse"
-            }
-          }
-        },
-        "summary": "Saldo de tickets do passageiro, uma linha por política vigente",
-        "tags": [
-          "alunos"
-        ]
-      }
-    },
-    "/v1/alunos/me/tickets/movimentos": {
-      "get": {
-        "operationId": "aluno_tickets_movimentos",
-        "parameters": [
-          {
-            "description": "Máximo de linhas (padrão 100)",
-            "in": "query",
-            "name": "limite",
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/MovimentoTicketListResponse"
-            }
-          }
-        },
-        "summary": "Histórico de tickets do passageiro, do mais novo ao mais velho",
         "tags": [
           "alunos"
         ]
@@ -4618,120 +3458,6 @@
           }
         },
         "summary": "Student photo (the student, the organization's manager, or the trip's driver)",
-        "tags": [
-          "alunos"
-        ]
-      },
-      "parameters": [
-        {
-          "in": "path",
-          "name": "aluno_id",
-          "required": true,
-          "type": "string"
-        }
-      ]
-    },
-    "/v1/alunos/{aluno_id}/projeto": {
-      "parameters": [
-        {
-          "in": "path",
-          "name": "aluno_id",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "put": {
-        "operationId": "set_aluno_projeto",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/AlunoProjetoRequest"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/AlunoResponse"
-            }
-          },
-          "400": {
-            "description": "Dados inválidos ou projeto desativado"
-          },
-          "403": {
-            "description": "Não é gestor ativo"
-          },
-          "404": {
-            "description": "Aluno ou projeto não encontrado na organização"
-          }
-        },
-        "summary": "(Manager) Assigns the student to a project, or removes them with null",
-        "tags": [
-          "alunos"
-        ]
-      }
-    },
-    "/v1/alunos/{aluno_id}/tickets": {
-      "get": {
-        "operationId": "get_aluno_tickets",
-        "responses": {
-          "200": {
-            "description": "Saldo por política vigente",
-            "schema": {
-              "$ref": "#/definitions/SaldoTicketListResponse"
-            }
-          },
-          "403": {
-            "description": "Não é gestor"
-          },
-          "404": {
-            "description": "Não encontrado"
-          }
-        },
-        "summary": "(Gestor) Saldo de tickets de um passageiro da organização",
-        "tags": [
-          "alunos"
-        ]
-      },
-      "parameters": [
-        {
-          "in": "path",
-          "name": "aluno_id",
-          "required": true,
-          "type": "string"
-        }
-      ]
-    },
-    "/v1/alunos/{aluno_id}/tickets/movimentos": {
-      "get": {
-        "operationId": "get_aluno_tickets_movimentos",
-        "parameters": [
-          {
-            "description": "Máximo de linhas (padrão 100)",
-            "in": "query",
-            "name": "limite",
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/MovimentoTicketListResponse"
-            }
-          },
-          "403": {
-            "description": "Não é gestor"
-          },
-          "404": {
-            "description": "Não encontrado"
-          }
-        },
-        "summary": "(Gestor) Histórico de tickets de um passageiro da organização",
         "tags": [
           "alunos"
         ]
@@ -6377,279 +5103,6 @@
         ]
       }
     },
-    "/v1/onibus/{id}/janelas": {
-      "get": {
-        "operationId": "list_janelas",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/JanelaListResponse"
-            }
-          }
-        },
-        "summary": "Lists the bus's availability windows",
-        "tags": [
-          "onibus"
-        ]
-      },
-      "parameters": [
-        {
-          "in": "path",
-          "name": "id",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "post": {
-        "operationId": "create_janela",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/JanelaCreateRequest"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Created",
-            "schema": {
-              "$ref": "#/definitions/JanelaResponse"
-            }
-          }
-        },
-        "summary": "Creates an availability window for the bus",
-        "tags": [
-          "onibus"
-        ]
-      }
-    },
-    "/v1/onibus/{id}/janelas/{janela_id}": {
-      "delete": {
-        "operationId": "delete_janela",
-        "responses": {
-          "200": {
-            "description": "Success"
-          }
-        },
-        "summary": "Removes an availability window",
-        "tags": [
-          "onibus"
-        ]
-      },
-      "parameters": [
-        {
-          "in": "path",
-          "name": "id",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "in": "path",
-          "name": "janela_id",
-          "required": true,
-          "type": "string"
-        }
-      ]
-    },
-    "/v1/parametros-operacao": {
-      "get": {
-        "operationId": "get_parametros_operacao",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/ParametrosOperacaoResponse"
-            }
-          },
-          "403": {
-            "description": "Não é gestor nem motorista"
-          }
-        },
-        "summary": "On-demand operation parameters of the logged-in user's organization",
-        "tags": [
-          "parametros-operacao"
-        ]
-      },
-      "put": {
-        "operationId": "put_parametros_operacao",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/ParametrosOperacaoRequest"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/ParametrosOperacaoResponse"
-            }
-          },
-          "400": {
-            "description": "Valores inválidos"
-          },
-          "403": {
-            "description": "Não é gestor"
-          }
-        },
-        "summary": "Saves the organization's on-demand operation parameters (gestor)",
-        "tags": [
-          "parametros-operacao"
-        ]
-      }
-    },
-    "/v1/politicas-ticket": {
-      "get": {
-        "operationId": "listar_politicas_ticket",
-        "parameters": [
-          {
-            "description": "Só as do grupo",
-            "in": "query",
-            "name": "grupo_id",
-            "type": "string"
-          },
-          {
-            "description": "Só as da pessoa",
-            "in": "query",
-            "name": "usuario_id",
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Políticas da organização",
-            "schema": {
-              "$ref": "#/definitions/PoliticaTicketListResponse"
-            }
-          },
-          "403": {
-            "description": "Não é gestor"
-          }
-        },
-        "summary": "(Gestor) Lista as políticas de ticket da organização",
-        "tags": [
-          "politicas-ticket"
-        ]
-      },
-      "post": {
-        "description": "Sem grupo_id nem usuario_id, vale para a organização.",
-        "operationId": "criar_politica_ticket",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/PoliticaTicketCreateRequest"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Política criada",
-            "schema": {
-              "$ref": "#/definitions/PoliticaTicketResponse"
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "404": {
-            "description": "Alvo não encontrado"
-          }
-        },
-        "summary": "(Gestor) Cria uma política",
-        "tags": [
-          "politicas-ticket"
-        ]
-      }
-    },
-    "/v1/politicas-ticket/{politica_id}": {
-      "delete": {
-        "operationId": "apagar_politica_ticket",
-        "responses": {
-          "200": {
-            "description": "Apagada"
-          },
-          "404": {
-            "description": "Não encontrada"
-          },
-          "409": {
-            "description": "Tem histórico"
-          }
-        },
-        "summary": "(Gestor) Apaga uma política sem histórico",
-        "tags": [
-          "politicas-ticket"
-        ]
-      },
-      "get": {
-        "operationId": "obter_politica_ticket",
-        "responses": {
-          "200": {
-            "description": "Política",
-            "schema": {
-              "$ref": "#/definitions/PoliticaTicketResponse"
-            }
-          },
-          "404": {
-            "description": "Não encontrada"
-          }
-        },
-        "summary": "(Gestor) Detalha uma política",
-        "tags": [
-          "politicas-ticket"
-        ]
-      },
-      "parameters": [
-        {
-          "in": "path",
-          "name": "politica_id",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "put": {
-        "description": "Encerrar é mandar vigencia_fim.",
-        "operationId": "atualizar_politica_ticket",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/PoliticaTicketUpdateRequest"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Política atualizada",
-            "schema": {
-              "$ref": "#/definitions/PoliticaTicketResponse"
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "404": {
-            "description": "Não encontrada"
-          }
-        },
-        "summary": "(Gestor) Muda só os campos enviados",
-        "tags": [
-          "politicas-ticket"
-        ]
-      }
-    },
     "/v1/pontos/": {
       "get": {
         "operationId": "list_pontos",
@@ -6746,107 +5199,6 @@
         },
         "tags": [
           "pontos"
-        ]
-      }
-    },
-    "/v1/projetos": {
-      "get": {
-        "operationId": "list_projetos",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/ProjetoListResponse"
-            }
-          },
-          "403": {
-            "description": "Não é gestor"
-          }
-        },
-        "summary": "Lists the organization's projects, active and inactive (gestor)",
-        "tags": [
-          "projetos"
-        ]
-      },
-      "post": {
-        "operationId": "create_projeto",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/ProjetoCreateRequest"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Created",
-            "schema": {
-              "$ref": "#/definitions/ProjetoResponse"
-            }
-          },
-          "400": {
-            "description": "Nome inválido"
-          },
-          "403": {
-            "description": "Não é gestor ativo"
-          },
-          "409": {
-            "description": "Nome já usado"
-          }
-        },
-        "summary": "Creates a project in the organization (gestor)",
-        "tags": [
-          "projetos"
-        ]
-      }
-    },
-    "/v1/projetos/{projeto_id}": {
-      "parameters": [
-        {
-          "in": "path",
-          "name": "projeto_id",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "patch": {
-        "operationId": "update_projeto",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/ProjetoUpdateRequest"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/ProjetoResponse"
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "403": {
-            "description": "Não é gestor ativo"
-          },
-          "404": {
-            "description": "Projeto não encontrado na organização"
-          },
-          "409": {
-            "description": "Nome já usado"
-          }
-        },
-        "summary": "Renames, deactivates or reactivates a project (gestor)",
-        "tags": [
-          "projetos"
         ]
       }
     },
@@ -7156,56 +5508,6 @@
         }
       ]
     },
-    "/v1/rotas/{id}/solicitacoes": {
-      "parameters": [
-        {
-          "in": "path",
-          "name": "id",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "post": {
-        "operationId": "solicitar_viagem",
-        "responses": {
-          "201": {
-            "description": "Created",
-            "schema": {
-              "$ref": "#/definitions/SolicitacaoResponse"
-            }
-          }
-        },
-        "summary": "(Student) Requests the on-demand route's vehicle within the availability window",
-        "tags": [
-          "rotas"
-        ]
-      }
-    },
-    "/v1/rotas/{id}/viagem-ativa": {
-      "get": {
-        "operationId": "rodada_ativa",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/RodadaAtivaResponse"
-            }
-          }
-        },
-        "summary": "Active round of the on-demand route (viagem null when idle) and today's windows",
-        "tags": [
-          "rotas"
-        ]
-      },
-      "parameters": [
-        {
-          "in": "path",
-          "name": "id",
-          "required": true,
-          "type": "string"
-        }
-      ]
-    },
     "/v1/routing/route": {
       "get": {
         "operationId": "get_route",
@@ -7366,127 +5668,6 @@
         "summary": "(Manager) Latest reading of each fleet vehicle",
         "tags": [
           "telemetria"
-        ]
-      }
-    },
-    "/v1/tickets/concessoes": {
-      "post": {
-        "description": "Corpo: politica_id, quantidade, motivo? e usuario_id ou grupo_id",
-        "operationId": "conceder_tickets",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/ConcessaoTicketRequest"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Tickets concedidos",
-            "schema": {
-              "$ref": "#/definitions/ConcessaoTicketResponse"
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "404": {
-            "description": "Não encontrado"
-          }
-        },
-        "summary": "(Gestor) Soma tickets ao bônus de uma pessoa ou dos membros atuais de um grupo",
-        "tags": [
-          "tickets"
-        ]
-      }
-    },
-    "/v1/tickets/consumo": {
-      "get": {
-        "description": "Com politica_id, detalha por passageiro.\nTickets contam pela data do movimento e viagens pela data da viagem.",
-        "operationId": "consumo_de_tickets",
-        "parameters": [
-          {
-            "description": "Início do período (AAAA-MM-DD)",
-            "in": "query",
-            "name": "de",
-            "type": "string"
-          },
-          {
-            "description": "Fim do período, inclusive (AAAA-MM-DD)",
-            "in": "query",
-            "name": "ate",
-            "type": "string"
-          },
-          {
-            "description": "Só as políticas deste grupo",
-            "in": "query",
-            "name": "grupo_id",
-            "type": "string"
-          },
-          {
-            "description": "Detalha esta política por passageiro",
-            "in": "query",
-            "name": "politica_id",
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Consumo",
-            "schema": {
-              "$ref": "#/definitions/ConsumoTicketListResponse"
-            }
-          },
-          "400": {
-            "description": "Período inválido"
-          },
-          "404": {
-            "description": "Política não encontrada"
-          }
-        },
-        "summary": "(Gestor) Consumo de tickets por política",
-        "tags": [
-          "tickets"
-        ]
-      }
-    },
-    "/v1/tickets/movimentos": {
-      "get": {
-        "operationId": "listar_movimentos_ticket",
-        "parameters": [
-          {
-            "description": "Só de um passageiro",
-            "in": "query",
-            "name": "usuario_id",
-            "type": "string"
-          },
-          {
-            "description": "Só de uma política",
-            "in": "query",
-            "name": "politica_id",
-            "type": "string"
-          },
-          {
-            "description": "Máximo de linhas (padrão 100, teto 500)",
-            "in": "query",
-            "name": "limite",
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/MovimentoTicketListResponse"
-            }
-          }
-        },
-        "summary": "(Gestor) Histórico de gasto, devolução, concessão e no-show, do mais novo ao mais velho",
-        "tags": [
-          "tickets"
         ]
       }
     },
@@ -8205,117 +6386,6 @@
         }
       ]
     },
-    "/v1/viagens/{id}/custo": {
-      "parameters": [
-        {
-          "in": "path",
-          "name": "id",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "put": {
-        "description": "Corpo: {\"custo_tickets\"}",
-        "operationId": "definir_custo_viagem",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/CustoViagemRequest"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Custo atualizado",
-            "schema": {
-              "$ref": "#/definitions/CustoViagemResponse"
-            }
-          },
-          "400": {
-            "description": "Custo inválido ou viagem não agendada"
-          },
-          "403": {
-            "description": "Não é gestor"
-          },
-          "404": {
-            "description": "Não encontrada"
-          }
-        },
-        "summary": "(Gestor) Define quantos tickets esta viagem agendada custa",
-        "tags": [
-          "viagens"
-        ]
-      }
-    },
-    "/v1/viagens/{id}/declaracao": {
-      "parameters": [
-        {
-          "in": "path",
-          "name": "id",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "post": {
-        "operationId": "declarar_trajeto",
-        "parameters": [
-          {
-            "in": "body",
-            "name": "payload",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/DeclaracaoTrajetoRequest"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Trajeto aceito",
-            "schema": {
-              "$ref": "#/definitions/SolicitacaoResponse"
-            }
-          },
-          "400": {
-            "description": "Viagem fora do buffer ou pontos inválidos"
-          },
-          "409": {
-            "description": "Sem lugar no trecho"
-          }
-        },
-        "summary": "(Student) Declares origin and destination during the buffer (RF-13/RF-14)",
-        "tags": [
-          "viagens"
-        ]
-      }
-    },
-    "/v1/viagens/{id}/iniciar-percurso": {
-      "parameters": [
-        {
-          "in": "path",
-          "name": "id",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "post": {
-        "operationId": "iniciar_percurso",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/ViagemResponse"
-            }
-          }
-        },
-        "summary": "(Driver) Starts the on-demand route and opens the buffer window (RF-11)",
-        "tags": [
-          "viagens"
-        ]
-      }
-    },
     "/v1/viagens/{id}/localizacao": {
       "get": {
         "operationId": "obter_localizacao_onibus",
@@ -8386,32 +6456,6 @@
           }
         },
         "summary": "Lists all boarding stops available for this trip",
-        "tags": [
-          "viagens"
-        ]
-      },
-      "parameters": [
-        {
-          "in": "path",
-          "name": "id",
-          "required": true,
-          "type": "string"
-        }
-      ]
-    },
-    "/v1/viagens/{id}/solicitacao": {
-      "delete": {
-        "description": "After the route starts it becomes a dropout.",
-        "operationId": "cancelar_solicitacao",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "schema": {
-              "$ref": "#/definitions/SolicitacaoResponse"
-            }
-          }
-        },
-        "summary": "(Student) Cancels their own request",
         "tags": [
           "viagens"
         ]
@@ -8514,14 +6558,6 @@
       "name": "grupos"
     },
     {
-      "description": "Políticas de ticket de viagem",
-      "name": "politicas-ticket"
-    },
-    {
-      "description": "Concessões, histórico e consumo de tickets",
-      "name": "tickets"
-    },
-    {
       "description": "Avisos e comunicados",
       "name": "notificacoes"
     },
@@ -8566,16 +6602,8 @@
       "name": "embarque"
     },
     {
-      "description": "Telemetria do Veículo Elétrico",
+      "description": "Telemetria de bateria dos veículos",
       "name": "telemetria"
-    },
-    {
-      "description": "Parâmetros da operação sob demanda",
-      "name": "parametros-operacao"
-    },
-    {
-      "description": "Projetos dos alunos da organização",
-      "name": "projetos"
     }
   ]
 }

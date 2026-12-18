@@ -115,7 +115,11 @@ def register_models(api):
             ),
             "total_viagens": fields.Integer,
             "viagens_por_status": fields.List(fields.Nested(viagem_por_status)),
-            "negacoes_por_ponto": fields.List(fields.Nested(negacao_por_ponto)),
+            # Filled by a plugin indicator (providers.dashboard_indicators); absent otherwise.
+            "negacoes_por_ponto": fields.List(
+                fields.Nested(negacao_por_ponto),
+                description="Presente só quando um plugin registra o indicador",
+            ),
             "tempo_medio_por_trecho": fields.List(fields.Nested(tempo_trecho)),
             "ocupacao": fields.Nested(ocupacao),
             "ipk": fields.Nested(ipk),

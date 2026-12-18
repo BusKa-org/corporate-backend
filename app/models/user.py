@@ -59,7 +59,7 @@ class Motorista(User):
 
     # End of the mandatory rest, saved when a trip ends. Null = no rest owed.
     descanso_ate = db.Column(db.DateTime(timezone=True), nullable=True)
-    # Organization pause after an on-demand trip; only on-demand flows read it.
+    # Organization pause after a trip; read only by route-type extensions.
     pausa_ate = db.Column(db.DateTime(timezone=True), nullable=True)
     # Computed by the service for the response (trips + descanso_ate); not a column.
     # __allow_unmapped__ lets SQLAlchemy ignore this annotation without Mapped[].
@@ -107,13 +107,11 @@ class Aluno(User):
 
     instituicao_id = db.Column(UUID(as_uuid=True), db.ForeignKey("instituicao.id"))
     ponto_casa_id = db.Column(UUID(as_uuid=True), db.ForeignKey("ponto.id"))
-    projeto_id = db.Column(
-        UUID(as_uuid=True), db.ForeignKey("projeto.id", ondelete="SET NULL"), index=True
-    )
+    # Legacy column kept for existing data; client plugins own the projeto table it points to.
+    projeto_id = db.Column(UUID(as_uuid=True), index=True)
 
     instituicao = db.relationship("Instituicao")
     ponto_casa = db.relationship("Ponto")
-    projeto = db.relationship("Projeto")
 
     __mapper_args__ = {
         "polymorphic_identity": UserRole.ALUNO,
