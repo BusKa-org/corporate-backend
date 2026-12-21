@@ -263,7 +263,7 @@ jobs:
       # PRs read the newest map and run only the tests the change can reach.
       - name: "Restore test map"
         if: github.event_name == 'pull_request'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .testmap
           key: testmap-${{ github.sha }}
@@ -352,7 +352,7 @@ jobs:
 
       - name: "Save test map"
         if: github.event_name == 'push'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .testmap
           key: testmap-${{ github.sha }}
